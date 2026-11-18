@@ -18,7 +18,8 @@ static void handleStop(int signalNumber) {
 }
 
 static void printUsage(const char* program) {
-    fprintf(stderr, "usage: %s [--root DIR] [--config PATH] [--dry-run] [--verbose] <command>\n",
+    fprintf(stderr,
+            "usage: %s [--root DIR] [--config PATH] [--dry-run] [--verbose] <command>\n",
             program);
     fprintf(stderr, "commands: status, apply [ac|battery|auto], watch\n");
 }
@@ -81,7 +82,7 @@ int main(int argc, char* argv[]) {
             logError("cannot determine power source");
             return 1;
         }
-        return powerApplyProfile(&cfg, source, dryRun) == 0 ? 0 : 1;
+        return powerApply(&cfg, source, dryRun) == 0 ? 0 : 1;
     }
 
     if (strcmp(command, "watch") == 0) {

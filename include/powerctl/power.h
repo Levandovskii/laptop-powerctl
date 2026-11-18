@@ -3,8 +3,8 @@
 
 #include "powerctl/config.h"
 
-#include <stdbool.h>
 #include <signal.h>
+#include <stdbool.h>
 
 typedef enum { POWER_AC, POWER_BATTERY, POWER_UNKNOWN } PowerSource;
 
@@ -21,6 +21,7 @@ PowerSource powerSourceOf(const char* sysfsRoot);
 const char* powerProfileFor(const Config* cfg, PowerSource src);
 int powerCurrentProfile(char* buf, size_t bufSize);
 int powerApplyProfile(const Config* cfg, PowerSource src, bool dryRun);
+int powerApply(const Config* cfg, PowerSource src, bool dryRun);
 int powerWatchRun(const Config* cfg, const PowerWatchIo* io, int maxTicks);
 int powerWatch(const Config* cfg, const char* sysfsRoot, volatile sig_atomic_t* stopFlag);
 

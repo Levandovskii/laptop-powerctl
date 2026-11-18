@@ -1,22 +1,15 @@
 #include "powerctl/power.h"
 
+#include "powerctl/display.h"
+#include "powerctl/exec.h"
 #include "powerctl/log.h"
+#include "powerctl/notify.h"
 #include "powerctl/sysfs.h"
 
-#include <fcntl.h>
-#include <signal.h>
-#include <spawn.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <time.h>
-#include <unistd.h>
 
-extern char** environ;
-
-#define COMMAND_TIMEOUT_MS 5000
-#define POLL_SLICE_MS 50
 #define DRIFT_RETRY_TICKS 15
 
 PowerSource powerSourceOf(const char* sysfsRoot) {
@@ -30,53 +23,8 @@ const char* powerProfileFor(const Config* cfg, PowerSource src) {
     return src == POWER_BATTERY ? cfg->batteryProfile : cfg->acProfile;
 }
 
-static void sleepMs(int ms) {
-    struct timespec duration;
-    duration.tv_sec = ms / 1000;
-    duration.tv_nsec = (long)(ms % 1000) * 1000000L;
-    nanosleep(&duration, NULL);
-}
-
-static int runCommand(char* const argv[], int timeoutMs) {
-    posix_spawn_file_actions_t actions;
-    posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-    pid_t pid = 0;
-    int spawnResult = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
-    posix_spawn_file_actions_destroy(&actions);
-    if (spawnResult != 0)
-        return -1;
-    int waited = 0;
-    while (waited < timeoutMs) {
-        int status = 0;
-        pid_t result = waitpid(pid, &status, WNOHANG);
-        if (result == pid) {
-            if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-                return 0;
-            return -1;
-        }
-        sleepMs(POLL_SLICE_MS);
-        waited += POLL_SLICE_MS;
-    }
-    kill(pid, SIGTERM);
-    waitpid(pid, NULL, 0);
-    return -1;
-}
-
 int powerCurrentProfile(char* buf, size_t bufSize) {
-    FILE* pipe = popen("powerprofilesctl get 2>/dev/null", "r");
-    if (pipe == NULL)
-        return -1;
-    char* result = fgets(buf, (int)bufSize, pipe);
-    pclose(pipe);
-    if (result == NULL)
-        return -1;
-    size_t len = strlen(buf);
-    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' '))
-        buf[--len] = '\0';
-    return 0;
+    return commandCaptureLine("powerprofilesctl get 2>/dev/null", buf, bufSize);
 }
 
 int powerApplyProfile(const Config* cfg, PowerSource src, bool dryRun) {
@@ -86,11 +34,27 @@ int powerApplyProfile(const Config* cfg, PowerSource src, bool dryRun) {
         return 0;
     }
     char* argv[] = {"powerprofilesctl", "set", (char*)profile, NULL};
-    if (runCommand(argv, COMMAND_TIMEOUT_MS) != 0) {
+    if (commandRun(argv, EXEC_TIMEOUT_MS) != 0) {
         logWarn("failed to set power profile: %s", profile);
-        return 0;
+        return -1;
     }
     logInfo("power profile set to %s", profile);
+    return 0;
+}
+
+int powerApply(const Config* cfg, PowerSource src, bool dryRun) {
+    powerApplyProfile(cfg, src, dryRun);
+    displayApply(cfg, src, dryRun);
+    if (dryRun || cfg->notify == 0)
+        return 0;
+    const char* summary = src == POWER_BATTERY ? "Power: battery" : "Power: AC";
+    const char* profile = powerProfileFor(cfg, src);
+    const char* mode = src == POWER_BATTERY ? cfg->batteryMode : cfg->acMode;
+    char body[128];
+    int written = snprintf(body, sizeof body, "profile=%s mode=%s", profile, mode);
+    if (written < 0 || (size_t)written >= sizeof body)
+        snprintf(body, sizeof body, "profile=%s", profile);
+    notifySend(summary, body);
     return 0;
 }
 
@@ -139,12 +103,15 @@ static int realReadProfile(void* ctx, char* buf, size_t bufSize) {
 
 static int realApply(void* ctx, const Config* cfg, PowerSource source) {
     (void)ctx;
-    return powerApplyProfile(cfg, source, false);
+    return powerApply(cfg, source, false);
 }
 
 static void realSleep(void* ctx, int ms) {
     (void)ctx;
-    sleepMs(ms);
+    struct timespec duration;
+    duration.tv_sec = ms / 1000;
+    duration.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&duration, NULL);
 }
 
 int powerWatch(const Config* cfg, const char* sysfsRoot, volatile sig_atomic_t* stopFlag) {

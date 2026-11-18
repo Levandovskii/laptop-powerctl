@@ -14,7 +14,10 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 add_library(powerctl_core STATIC
     src/sysfs.c
     src/config.c
+    src/exec.c
     src/log.c
+    src/display.c
+    src/notify.c
     src/power.c
     src/status.c
 )
@@ -27,7 +30,7 @@ target_link_libraries(powerctl PRIVATE powerctl_core)
 
 enable_testing()
 
-set(POWERCTL_TESTS test_sysfs test_config test_power)
+set(POWERCTL_TESTS test_sysfs test_config test_power test_display test_exec)
 
 foreach(test_name IN LISTS POWERCTL_TESTS)
     add_executable(${test_name} tests/${test_name}.c)
@@ -38,3 +41,5 @@ foreach(test_name IN LISTS POWERCTL_TESTS)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
 endforeach()
+
+set_tests_properties(test_exec PROPERTIES TIMEOUT 10)

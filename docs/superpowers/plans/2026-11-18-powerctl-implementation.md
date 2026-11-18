@@ -397,7 +397,7 @@ git commit -m "feat: add dgpu manager, setuid helper and eco session mode"
 
 ---
 
-### Task 5: Заряд, sysfs-PM, установка
+### Task 5: sysfs-PM, установка
 
 **Files:**
 - Create: `include/powerctl/charge.h`, `include/powerctl/pm.h`, `src/charge.c`, `src/pm.c`, `tests/test_charge.c`, `etc/powerctl.conf`, `etc/powerctl.cron`, `install.sh`, `README.md`
