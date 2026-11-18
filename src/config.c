@@ -113,5 +113,7 @@ int configLoad(const char* path, Config* out) {
             logWarn("unknown config key: %s", key);
     }
     fclose(file);
+    if (out->pollIntervalMs < CONFIG_MIN_POLL_MS)
+        out->pollIntervalMs = CONFIG_MIN_POLL_MS;
     return 0;
 }

@@ -36,9 +36,16 @@ static void testConfigKeepsDefaultsForMissingKeys(void) {
     ASSERT_INT_EQ(cfg.wifiPowerSave, 0);
 }
 
+static void testConfigClampsPollInterval(void) {
+    Config cfg;
+    ASSERT_INT_EQ(configLoad("tests/fixtures/powerctl_zero.conf", &cfg), 0);
+    ASSERT_INT_EQ(cfg.pollIntervalMs, 200);
+}
+
 int main(void) {
     testConfigDefaults();
     testConfigOverrides();
     testConfigKeepsDefaultsForMissingKeys();
+    testConfigClampsPollInterval();
     return testReport("test_config");
 }

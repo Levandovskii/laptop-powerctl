@@ -40,10 +40,17 @@
 - Заряд: `Long_Life` по умолчанию; `charge full --for <N>` через `Standard` с авто-возвратом по `cron`; экспериментальный софт-порог 72% через переключение `charge_types` (калибруется на живой машине).
 - Привилегированные файлы (helper, конфиг, cron, sudo/группа, kernel-модуль) ставит пользователь по чеклисту.
 
-## Что проверяется на живой машине (нельзя проверить без root)
+## Что проверено на живой машине
 
-1. Есть ли на 82JD методы `GBMD`/`SBMC` → появится ли `charge_types`.
-2. Реальная реакция EC на `Long_Life` при заряде выше 60% (стоп, разряд до 60 или игнор).
-3. Работает ли `Long_Life`/`Fast` как ожидается и сохраняется ли между перезагрузками.
-4. Освобождает ли niri dGPU при `ignore-drm-device` (проверка `/proc/<niri>/fd`).
-5. Успешность `modprobe -r nvidia_drm` в eco-сессии и повторная загрузка через helper.
+Результаты и подробности — в `docs/measurements.md`.
+
+1. Модуль `ideapad-laptop` загружен, `charge_types` = `Fast [Standard] Long_Life`, `conservation_mode` доступен.
+2. `platform_profile` отсутствует: `ideapad_acpi VPC2004:00: DYTC interface is not available`.
+3. `trickle_charge` в PPD выключен, Rapid Charge не включается сам.
+
+## Что остаётся проверить (нельзя проверить без root)
+
+1. Реальная реакция EC на `Long_Life` при заряде выше 60% (стоп, разряд до 60 или игнор).
+2. Допустимые значения `fan_mode` и `usb_charging`.
+3. Освобождает ли niri dGPU при `ignore-drm-device` (проверка `/proc/<niri>/fd`).
+4. Успешность `modprobe -r nvidia_drm` в eco-сессии и повторная загрузка через helper.

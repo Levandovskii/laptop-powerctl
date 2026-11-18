@@ -7,6 +7,7 @@
 #define CONFIG_OUTPUT_LEN 32
 #define CONFIG_MODE_LEN 48
 #define CONFIG_LINE_LEN 256
+#define CONFIG_MIN_POLL_MS 200
 
 typedef struct {
     char acProfile[CONFIG_PROFILE_LEN];

@@ -15,6 +15,7 @@ add_library(powerctl_core STATIC
     src/sysfs.c
     src/config.c
     src/log.c
+    src/power.c
     src/status.c
 )
 
@@ -26,7 +27,7 @@ target_link_libraries(powerctl PRIVATE powerctl_core)
 
 enable_testing()
 
-set(POWERCTL_TESTS test_sysfs test_config)
+set(POWERCTL_TESTS test_sysfs test_config test_power)
 
 foreach(test_name IN LISTS POWERCTL_TESTS)
     add_executable(${test_name} tests/${test_name}.c)
