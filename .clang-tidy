@@ -1,0 +1,12 @@
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  readability-*,
+  -readability-magic-numbers,
+  -readability-braces-around-statements
+WarningsAsErrors: ''
+HeaderFilterRegex: 'include/powerctl/.*'
+FormatStyle: file

@@ -1,0 +1,49 @@
+# powerctl — дизайн системы профилей питания (Lenovo Legion 5 Pro 16ITH6H)
+
+Дата: 2026-11-18. Хост: Gentoo 2.18, OpenRC + elogind, kernel 7.3.3-gentoo, niri 26.04, noctalia (Quickshell).
+
+## Замеренное состояние
+
+| Компонент | Факт |
+|---|---|
+| CPU | i7-11800H, `intel_pstate` active, 16 политик cpufreq, governor `powersave`, EPP `performance` (следствие профиля PPD `performance`), `no_turbo=0`, `min_perf_pct=17`, max 4600 МГц |
+| GPU iGPU | Intel UHD, `/dev/dri/card0`, `renderD128` |
+| GPU dGPU | `0000:01:00.0` RTX 3070 Ti Laptop, driver 620.70.06, `pstate P8`, 11.5 Вт, `power/control=on`, PCIe Gen1, не управляет дисплеем |
+| Runtime D3 | `Not supported` (`/proc/driver/nvidia/gpus/*/power`), S0ix `Not supported`, VRAM `Active` |
+| Экран | eDP-1 2560x1600@165.019 (есть 60.008), VRR поддержан и выключен, scale 1.5, `intel_backlight` |
+| Батарея | BAT0 67.28/80 Вт·ч (84.1%), 209 циклов, порогов заряда в sysfs нет |
+| Сон | `mem_sleep` = `[deep]`, s2idle не поддержан, swap отсутствует |
+| Сервисы | `power-profiles-daemon 0.30` (OpenRC, default), `upowerd`, `elogind`; TLP/auto-cpufreq/thermald/powertop/lm_sensors отсутствуют |
+| PPD | профиль `performance`, `BatteryAware=True`, actions: `trickle_charge` (enabled), `amdgpu_*` (disabled) |
+| Периферия PM | `snd_hda_intel power_save=0`, `iwlwifi power_save=N`, USB autosuspend off у всех, PCIe ASPM `default`, NVMe APST on |
+| Ядро | `CONFIG_IDEAPAD_LAPTOP` не собран; `ACPI_PLATFORM_PROFILE=y`, `ACPI_WMI=y`, `ACPI_BATTERY=y`, `BACKLIGHT_CLASS_DEVICE=y`, `RFKILL=y` |
+
+## Ключевые ограничения
+
+1. **dGPU нельзя выключить при работающем niri.** niri (smithay multigpu) держит `/dev/dri/card1`, `/dev/dri/renderD129`, `/dev/nvidia0`, `/dev/nvidiactl`, `/dev/nvidia-modeset`, EGL-контекст и GLCache. refcnt: nvidia=40, nvidia_drm=3, nvidia_modeset=3. `rmmod` невозможен, пока compositor держит fd.
+2. **Runtime D3 недоступен платформе** (нет `_PR3`/power resources у `01:00.0`), перевод `power/control=auto` ничего не даст.
+3. **niri 26.04 принимает** `debug { ignore-drm-device "<path>"; render-drm-device "<path>"; }` (проверено `niri validate`). Это единственный поддерживаемый способ заставить compositor не трогать dGPU. Действует при сканировании устройств (старт сессии, hotplug).
+4. **Порог заряда бинарный.** `ideapad-laptop` в kernel 7.3.3 отдаёт `charge_types`: `Standard` / `Fast` / `Long_Life` (последний — conservation, стоп ~60%, возобновление ~55%). Градуировки 70–75% прошивка не имеет.
+5. **PPD `trickle_charge` писать в `charge_type`** (единственное число) со значениями `Trickle`/`Standard`/`Fast`. На ideapad это либо невалидное значение, либо Rapid Charge при профиле `performance`. Действие надо выключить и управлять `charge_types` самим.
+6. **PPD `BatteryAware`** лишь пробрасывает AC/battery в драйверы (EPP/EPB), профиль не переключает.
+7. **udev-триггеры не годятся для дисплея:** правило исполняется от root без `XDG_RUNTIME_DIR`/`NIRI_SOCKET`, `niri msg` недоступен.
+8. **Изменения sysfs требуют root** (`charge_types`, `modprobe`, `/sys/module/*/parameters`). Пользователь ставит привилегированные файлы сам.
+
+## Принятые решения
+
+- PPD остаётся владельцем CPU-профиля (`powerprofilesctl set`) и `platform_profile`; noctalia-виджет остаётся источником истины и UI.
+- `powerctl` — один бинарь на C17, libc-only, CMake + Ninja. Два режима: CLI и `watch` (пользовательский, запускается из `spawn-at-startup`).
+- `powerctl-helper` — setuid-root бинарь (группа `wheel`), только фиксированные операции: `modprobe -r` стека nvidia, `modprobe nvidia_drm`, запись `charge_types`.
+- Автопереключение: `powerctl watch` опрашивает `ADP0/online` (2 с), вызывает `apply`.
+- Экран: 165 Гц и VRR on на AC, 60 Гц и VRR off на батарее, через `niri msg output`.
+- dGPU: режим сессии `eco` (niri игнорирует dGPU, модули выгружаются) или `normal` (полный доступ, 11.5 Вт). Выбор — при логине по состоянию AC, переключение перелогином. В `eco` доступен `powerctl gpu-run` для CUDA/compute.
+- Заряд: `Long_Life` по умолчанию; `charge full --for <N>` через `Standard` с авто-возвратом по `cron`; экспериментальный софт-порог 72% через переключение `charge_types` (калибруется на живой машине).
+- Привилегированные файлы (helper, конфиг, cron, sudo/группа, kernel-модуль) ставит пользователь по чеклисту.
+
+## Что проверяется на живой машине (нельзя проверить без root)
+
+1. Есть ли на 82JD методы `GBMD`/`SBMC` → появится ли `charge_types`.
+2. Реальная реакция EC на `Long_Life` при заряде выше 60% (стоп, разряд до 60 или игнор).
+3. Работает ли `Long_Life`/`Fast` как ожидается и сохраняется ли между перезагрузками.
+4. Освобождает ли niri dGPU при `ignore-drm-device` (проверка `/proc/<niri>/fd`).
+5. Успешность `modprobe -r nvidia_drm` в eco-сессии и повторная загрузка через helper.
