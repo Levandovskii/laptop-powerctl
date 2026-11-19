@@ -32,7 +32,7 @@
 ## Принятые решения
 
 - PPD остаётся владельцем CPU-профиля (`powerprofilesctl set`) и `platform_profile`; noctalia-виджет остаётся источником истины и UI.
-- `powerctl` — один бинарь на C17, libc-only, CMake + Ninja. Два режима: CLI и `watch` (пользовательский, запускается из `spawn-at-startup`).
+- `powerctl` — один бинарь на C17, libc-only, CMake + Ninja. Два режима: CLI и `watch` (пользовательский, запускается из `spawn-at-startup`). `nvidia-smi` не используется нигде: он сам будит dGPU.
 - `powerctl-helper` — setuid-root бинарь (группа `wheel`), только фиксированные операции: `modprobe -r` стека nvidia, `modprobe nvidia_drm`, запись `charge_types`.
 - Автопереключение: `powerctl watch` опрашивает `ADP0/online` (2 с), вызывает `apply`.
 - Экран: 165 Гц и VRR on на AC, 60 Гц и VRR off на батарее, через `niri msg output`.
@@ -49,6 +49,7 @@
 3. `trickle_charge` в PPD выключен, Rapid Charge не включается сам.
 4. `ignore-drm-device` в niri 26.04 работает: после перелогина niri не держит ни одного fd на `/dev/nvidia*` (`grep -c` = 0, `nvidia_drm/refcnt` = 0). Выгрузка стека возможна при правильном порядке: `nvidia_drm`, `nvidia_uvm`, `nvidia_modeset`, `nvidia`.
 5. На хосте нет `sudo`, повышение прав — `doas`. `powerctl-helper` (setuid) избавляет от обоих.
+6. Мониторинг через NVML (`виджет ресурсов` в bar noctalia, `nvidia-smi`, часть конфигов `btop`) будит dGPU: при открытом мониторе карта уходит из P8 в активное состояние. Поэтому `powerctl` и `powerctl-helper` не вызывают `nvidia-smi` никогда — только `/sys/module/*` и `/proc/*/fd`.
 
 ## Что остаётся проверить (нельзя проверить без root)
 
