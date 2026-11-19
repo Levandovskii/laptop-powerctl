@@ -1,14 +1,18 @@
 #include "powerctl/config.h"
+#include "powerctl/gpu.h"
 #include "powerctl/log.h"
 #include "powerctl/power.h"
 #include "powerctl/status.h"
 
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define DEFAULT_SYSFS_ROOT "/sys"
 #define DEFAULT_CONFIG_PATH "/etc/powerctl.conf"
+#define SESSION_INCLUDE_REL "/.config/niri/power-mode.kdl"
+#define PATH_BUFFER_LEN 512
 
 static volatile sig_atomic_t gStopFlag;
 
@@ -21,7 +25,8 @@ static void printUsage(const char* program) {
     fprintf(stderr,
             "usage: %s [--root DIR] [--config PATH] [--dry-run] [--verbose] <command>\n",
             program);
-    fprintf(stderr, "commands: status, apply [ac|battery|auto], watch\n");
+    fprintf(stderr, "commands: status | apply [ac|battery|auto] | watch |\n");
+    fprintf(stderr, "          gpu <status|on|off|pin|run> | session <eco|normal|auto>\n");
 }
 
 static PowerSource parseSource(const char* name, const char* sysfsRoot) {
@@ -34,39 +39,136 @@ static PowerSource parseSource(const char* name, const char* sysfsRoot) {
     return POWER_UNKNOWN;
 }
 
+static const char* gpuStateName(GpuState state) {
+    if (state == GPU_LOADED)
+        return "loaded";
+    if (state == GPU_UNLOADED)
+        return "unloaded";
+    return "unknown";
+}
+
+static int commandGpuStatus(const GpuPaths* paths) {
+    char busy[128];
+    int busyCount = gpuBusyDescribe(paths, busy, sizeof busy);
+    printf("state: %s\n", gpuStateName(gpuStateOf(paths)));
+    printf("pinned: %s\n", gpuPinned(paths) ? "yes" : "no");
+    if (busyCount > 0)
+        printf("busy: %d pids %s\n", busyCount, busy);
+    else
+        printf("busy: 0\n");
+    return 0;
+}
+
+static int commandGpu(const GpuPaths* paths, int argCount, char* args[], bool dryRun) {
+    if (argCount < 1) {
+        fprintf(stderr, "usage: gpu status|on|off|pin on|off|run <command> [args...]\n");
+        return 2;
+    }
+    if (strcmp(args[0], "status") == 0)
+        return commandGpuStatus(paths);
+    if (strcmp(args[0], "off") == 0)
+        return gpuUnload(paths, dryRun) == 0 ? 0 : 1;
+    if (strcmp(args[0], "on") == 0)
+        return gpuLoad(paths, dryRun) == 0 ? 0 : 1;
+    if (strcmp(args[0], "pin") == 0) {
+        if (argCount < 2) {
+            fprintf(stderr, "usage: gpu pin on|off\n");
+            return 2;
+        }
+        return gpuPinWrite(paths, strcmp(args[1], "on") == 0) == 0 ? 0 : 1;
+    }
+    if (strcmp(args[0], "run") == 0) {
+        if (argCount < 2) {
+            fprintf(stderr, "usage: gpu run <command> [args...]\n");
+            return 2;
+        }
+        return gpuRun(paths, argCount - 1, args + 1);
+    }
+    fprintf(stderr, "unknown gpu command: %s\n", args[0]);
+    return 2;
+}
+
+static int buildSessionPath(const char* home, char* out, size_t outSize) {
+    size_t homeLen = strlen(home);
+    size_t relLen = strlen(SESSION_INCLUDE_REL);
+    if (homeLen + relLen + 1 > outSize)
+        return -1;
+    memcpy(out, home, homeLen);
+    memcpy(out + homeLen, SESSION_INCLUDE_REL, relLen + 1);
+    return 0;
+}
+
+static int commandSession(const char* sysfsRoot, const Config* cfg, int argCount, char* args[]) {
+    if (argCount < 1) {
+        fprintf(stderr, "usage: session eco|normal|auto\n");
+        return 2;
+    }
+    bool eco = false;
+    if (strcmp(args[0], "auto") == 0) {
+        eco = cfg->gpuEco != 0 && powerSourceOf(sysfsRoot) == POWER_BATTERY;
+    } else if (strcmp(args[0], "eco") == 0) {
+        eco = true;
+    } else if (strcmp(args[0], "normal") != 0) {
+        fprintf(stderr, "unknown session mode: %s\n", args[0]);
+        return 2;
+    }
+    const char* home = getenv("HOME");
+    if (home == NULL) {
+        logError("HOME is not set");
+        return 1;
+    }
+    char path[PATH_BUFFER_LEN];
+    if (buildSessionPath(home, path, sizeof path) != 0) {
+        logError("session include path is too long");
+        return 1;
+    }
+    if (gpuSessionModeWrite(path, eco) != 0) {
+        logError("cannot write %s", path);
+        return 1;
+    }
+    printf("session mode: %s (relogin required)\n", eco ? "eco" : "normal");
+    return 0;
+}
+
 int main(int argc, char* argv[]) {
     const char* sysfsRoot = DEFAULT_SYSFS_ROOT;
     const char* configPath = DEFAULT_CONFIG_PATH;
-    const char* command = NULL;
-    const char* argument = NULL;
     bool dryRun = false;
+    int index = 1;
 
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--root") == 0 && i + 1 < argc) {
-            sysfsRoot = argv[++i];
-        } else if (strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
-            configPath = argv[++i];
-        } else if (strcmp(argv[i], "--dry-run") == 0) {
+    while (index < argc) {
+        const char* current = argv[index];
+        if (strcmp(current, "--root") == 0 && index + 1 < argc) {
+            sysfsRoot = argv[index + 1];
+            index += 2;
+        } else if (strcmp(current, "--config") == 0 && index + 1 < argc) {
+            configPath = argv[index + 1];
+            index += 2;
+        } else if (strcmp(current, "--dry-run") == 0) {
             dryRun = true;
-        } else if (strcmp(argv[i], "--verbose") == 0) {
+            index++;
+        } else if (strcmp(current, "--verbose") == 0) {
             logSetVerbose(true);
-        } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+            index++;
+        } else if (strcmp(current, "--help") == 0 || strcmp(current, "-h") == 0) {
             printUsage(argv[0]);
             return 0;
-        } else if (argv[i][0] == '-' && argv[i][1] != '\0') {
+        } else if (current[0] == '-' && current[1] != '\0') {
             printUsage(argv[0]);
             return 2;
-        } else if (command == NULL) {
-            command = argv[i];
         } else {
-            argument = argv[i];
+            break;
         }
     }
 
-    if (command == NULL) {
+    if (index >= argc) {
         printUsage(argv[0]);
         return 2;
     }
+
+    const char* command = argv[index];
+    int argCount = argc - index - 1;
+    char** args = argv + index + 1;
 
     signal(SIGPIPE, SIG_IGN);
 
@@ -77,7 +179,7 @@ int main(int argc, char* argv[]) {
         return statusPrint(sysfsRoot, &cfg) == 0 ? 0 : 1;
 
     if (strcmp(command, "apply") == 0) {
-        PowerSource source = parseSource(argument, sysfsRoot);
+        PowerSource source = parseSource(argCount > 0 ? args[0] : NULL, sysfsRoot);
         if (source == POWER_UNKNOWN) {
             logError("cannot determine power source");
             return 1;
@@ -93,6 +195,16 @@ int main(int argc, char* argv[]) {
         sigaction(SIGTERM, &action, NULL);
         return powerWatch(&cfg, sysfsRoot, &gStopFlag) == 0 ? 0 : 1;
     }
+
+    GpuPaths gpuPaths;
+    gpuPathsDefault(&gpuPaths);
+    gpuPaths.sysfsRoot = sysfsRoot;
+
+    if (strcmp(command, "gpu") == 0)
+        return commandGpu(&gpuPaths, argCount, args, dryRun);
+
+    if (strcmp(command, "session") == 0)
+        return commandSession(sysfsRoot, &cfg, argCount, args);
 
     logError("unknown command: %s", command);
     printUsage(argv[0]);

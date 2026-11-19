@@ -33,6 +33,35 @@ int commandRun(char* const argv[], int timeoutMs) {
     posix_spawn_file_actions_destroy(&actions);
     if (spawnResult != 0)
         return -1;
+    int elapsed = 0;
+    while (elapsed < timeoutMs) {
+        int status = 0;
+        pid_t result = waitpid(pid, &status, WNOHANG);
+        if (result == pid) {
+            if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+                return 0;
+            return -1;
+        }
+        sleepMs(POLL_SLICE_MS);
+        elapsed += POLL_SLICE_MS;
+    }
+    kill(pid, SIGTERM);
+    int grace = 0;
+    while (grace < TERM_GRACE_MS) {
+        if (waitpid(pid, NULL, WNOHANG) == pid)
+            return -1;
+        sleepMs(POLL_SLICE_MS);
+        grace += POLL_SLICE_MS;
+    }
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    return -1;
+}
+
+int commandRunInherit(char* const argv[], int timeoutMs) {
+    pid_t pid = 0;
+    if (posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ) != 0)
+        return -1;
     int waited = 0;
     while (waited < timeoutMs) {
         int status = 0;
