@@ -47,6 +47,8 @@
 1. Модуль `ideapad-laptop` загружен, `charge_types` = `Fast [Standard] Long_Life`, `conservation_mode` доступен.
 2. `platform_profile` отсутствует: `ideapad_acpi VPC2004:00: DYTC interface is not available`.
 3. `trickle_charge` в PPD выключен, Rapid Charge не включается сам.
+4. `ignore-drm-device` в niri 26.04 работает: после перелогина niri не держит ни одного fd на `/dev/nvidia*` (`grep -c` = 0, `nvidia_drm/refcnt` = 0). Выгрузка стека возможна при правильном порядке: `nvidia_drm`, `nvidia_uvm`, `nvidia_modeset`, `nvidia`.
+5. На хосте нет `sudo`, повышение прав — `doas`. `powerctl-helper` (setuid) избавляет от обоих.
 
 ## Что остаётся проверить (нельзя проверить без root)
 

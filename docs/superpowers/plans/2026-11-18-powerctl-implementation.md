@@ -366,7 +366,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Реализовать `gpu.c` (scan `/proc/*/fd` на `/dev/nvidia*`) и `helper_main.c`**
 
-Порядок в helper: `modprobe -r nvidia_modeset nvidia_drm nvidia_uvm nvidia` (именно так: `nvidia_modeset` держит `nvidia_drm`). Загрузка: `modprobe nvidia_drm`, затем `modprobe nvidia_uvm`. При `EBUSY` helper печатает список занятых PID и возвращает `1`.
+Порядок в helper: `modprobe -r nvidia_drm`, `nvidia_uvm`, `nvidia_modeset`, `nvidia` — именно так, потому что `nvidia_drm` зависит от `nvidia_modeset`, а `nvidia_uvm` и `nvidia_modeset` зависят от `nvidia`; обратный порядок даёт `FATAL: Module nvidia_modeset is in use`. Загрузка: `modprobe nvidia_drm`, затем `modprobe nvidia_uvm`. При `EBUSY` helper печатает список занятых PID и возвращает `1`.
 
 - [ ] **Step 4: Тест отказа при занятом устройстве**
 
@@ -458,7 +458,7 @@ static void testPmApplyDryRunListsWrites(void)
 
 - [ ] **Step 6: Написать `install.sh`, `etc/powerctl.conf`, `etc/powerctl.cron`, `README.md`**
 
-`install.sh` (запускает пользователь): install бинарей в `/usr/local/bin`, `chown root:wheel /usr/local/bin/powerctl-helper`, `chmod 4750`, `/etc/powerctl.conf`, `crontab` строка `*/10 * * * * /usr/local/bin/powerctl charge tick`, `include "power-mode.kdl"` в niri конфиг, `spawn-at-startup "powerctl" "watch"`, и одноразово `powerprofilesctl configure-action --disable trickle_charge` (иначе PPD пишет `Fast`/`Trickle` в `charge_type` и включает Rapid Charge на профиле `performance`).
+`install.sh` (запускает пользователь через `doas`, `sudo` на хосте отсутствует): install бинарей в `/usr/local/bin`, `chown root:wheel /usr/local/bin/powerctl-helper`, `chmod 4750`, `/etc/powerctl.conf`, `crontab` строка `*/10 * * * * /usr/local/bin/powerctl charge tick`, `include "power-mode.kdl"` в niri конфиг, `spawn-at-startup "powerctl" "watch"`, и одноразово `powerprofilesctl configure-action --disable trickle_charge` (иначе PPD пишет `Fast`/`Trickle` в `charge_type` и включает Rapid Charge на профиле `performance`).
 
 - [ ] **Step 7: Финальная проверка**
 
