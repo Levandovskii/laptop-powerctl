@@ -29,6 +29,22 @@ static void printUsage(const char* program) {
     fprintf(stderr, "          gpu <status|on|off|pin|run> | session <eco|normal|auto>\n");
 }
 
+static void compactTrailingFlags(int* argCount, char* args[], bool* dryRun, bool* verbose) {
+    int kept = 0;
+    for (int i = 0; i < *argCount; i++) {
+        if (strcmp(args[i], "--dry-run") == 0) {
+            *dryRun = true;
+            continue;
+        }
+        if (strcmp(args[i], "--verbose") == 0) {
+            *verbose = true;
+            continue;
+        }
+        args[kept++] = args[i];
+    }
+    *argCount = kept;
+}
+
 static PowerSource parseSource(const char* name, const char* sysfsRoot) {
     if (name == NULL || strcmp(name, "auto") == 0)
         return powerSourceOf(sysfsRoot);
@@ -172,6 +188,14 @@ int main(int argc, char* argv[]) {
 
     signal(SIGPIPE, SIG_IGN);
 
+    bool passThrough = strcmp(command, "gpu") == 0 && argCount > 0 && strcmp(args[0], "run") == 0;
+    if (!passThrough) {
+        bool trailingVerbose = false;
+        compactTrailingFlags(&argCount, args, &dryRun, &trailingVerbose);
+        if (trailingVerbose)
+            logSetVerbose(true);
+    }
+
     Config cfg;
     configLoad(configPath, &cfg);
 
@@ -184,7 +208,7 @@ int main(int argc, char* argv[]) {
             logError("cannot determine power source");
             return 1;
         }
-        return powerApply(&cfg, source, dryRun) == 0 ? 0 : 1;
+        return powerApply(&cfg, sysfsRoot, source, dryRun) == 0 ? 0 : 1;
     }
 
     if (strcmp(command, "watch") == 0) {

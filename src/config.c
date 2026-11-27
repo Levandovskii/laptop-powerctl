@@ -49,7 +49,7 @@ void configDefaults(Config* out) {
     out->gpuEco = 1;
     out->chargeTarget = 0;
     out->audioPowerSave = 1;
-    out->usbAutosuspend = 2;
+    out->usbAutosuspend = 0;
     out->wifiPowerSave = 0;
     out->notify = 1;
     out->pollIntervalMs = 2000;

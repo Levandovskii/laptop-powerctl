@@ -399,6 +399,8 @@ git commit -m "feat: add dgpu manager, setuid helper and eco session mode"
 
 ### Task 5: sysfs-PM, установка
 
+Актуальный объём после решений пользователя: управление зарядом исключено (лимит не применяется, `Long_Life` не используется), `etc/powerctl.cron` не создаётся. Осталось: `pm.c`, операции `pm-set`/`usb-autosuspend` в helper, `install.sh`, `README.md`.
+
 **Files:**
 - Create: `include/powerctl/charge.h`, `include/powerctl/pm.h`, `src/charge.c`, `src/pm.c`, `tests/test_charge.c`, `etc/powerctl.conf`, `etc/powerctl.cron`, `install.sh`, `README.md`
 - Modify: `src/main.c`, `CMakeLists.txt`

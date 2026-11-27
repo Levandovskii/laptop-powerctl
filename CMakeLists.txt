@@ -20,6 +20,7 @@ add_library(powerctl_core STATIC
     src/notify.c
     src/gpu.c
     src/helper.c
+    src/pm.c
     src/power.c
     src/status.c
 )
@@ -35,7 +36,7 @@ target_link_libraries(powerctl-helper PRIVATE powerctl_core)
 
 enable_testing()
 
-set(POWERCTL_TESTS test_sysfs test_config test_power test_display test_exec test_gpu)
+set(POWERCTL_TESTS test_sysfs test_config test_power test_display test_exec test_gpu test_pm)
 
 foreach(test_name IN LISTS POWERCTL_TESTS)
     add_executable(${test_name} tests/${test_name}.c)

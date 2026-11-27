@@ -2,6 +2,10 @@
 
 #include "powerctl/exec.h"
 #include "powerctl/gpu.h"
+#include "powerctl/pm.h"
+#include "powerctl/sysfs.h"
+
+#include <dirent.h>
 
 #include <grp.h>
 #include <limits.h>
@@ -57,6 +61,46 @@ int helperGpuOff(const GpuPaths* paths) {
         }
     }
     return 0;
+}
+
+int helperPmSet(const char* sysfsRoot, const char* key, const char* value) {
+    if (!pmValueAllowed(key, value))
+        return 2;
+    const char* path = pmSysfsPath(key);
+    if (path == NULL)
+        return 2;
+    if (sysfsWriteString(sysfsRoot, path, value) != 0) {
+        fprintf(stderr, "cannot write %s\n", path);
+        return 1;
+    }
+    return 0;
+}
+
+int helperUsbAutosuspend(const char* sysfsRoot, const char* value) {
+    if (strcmp(value, "auto") != 0 && strcmp(value, "on") != 0)
+        return 2;
+    char devices[512];
+    if (strlen(sysfsRoot) + strlen("/bus/usb/devices") + 1 > sizeof devices)
+        return 1;
+    snprintf(devices, sizeof devices, "%s/bus/usb/devices", sysfsRoot);
+    DIR* dir = opendir(devices);
+    if (dir == NULL)
+        return 0;
+    int failures = 0;
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] == '.')
+            continue;
+        char relative[256];
+        if (snprintf(
+                relative, sizeof relative, "bus/usb/devices/%s/power/control", entry->d_name) >=
+            (int)sizeof relative)
+            continue;
+        if (sysfsWriteString(sysfsRoot, relative, value) != 0)
+            failures++;
+    }
+    closedir(dir);
+    return failures == 0 ? 0 : 1;
 }
 
 int helperGpuOn(const GpuPaths* paths) {

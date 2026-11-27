@@ -4,6 +4,7 @@
 #include "powerctl/exec.h"
 #include "powerctl/log.h"
 #include "powerctl/notify.h"
+#include "powerctl/pm.h"
 #include "powerctl/sysfs.h"
 
 #include <stdio.h>
@@ -42,9 +43,10 @@ int powerApplyProfile(const Config* cfg, PowerSource src, bool dryRun) {
     return 0;
 }
 
-int powerApply(const Config* cfg, PowerSource src, bool dryRun) {
+int powerApply(const Config* cfg, const char* sysfsRoot, PowerSource src, bool dryRun) {
     powerApplyProfile(cfg, src, dryRun);
     displayApply(cfg, src, dryRun);
+    pmApply(cfg, sysfsRoot, src, dryRun);
     if (dryRun || cfg->notify == 0)
         return 0;
     const char* summary = src == POWER_BATTERY ? "Power: battery" : "Power: AC";
@@ -103,7 +105,7 @@ static int realReadProfile(void* ctx, char* buf, size_t bufSize) {
 
 static int realApply(void* ctx, const Config* cfg, PowerSource source) {
     (void)ctx;
-    return powerApply(cfg, source, false);
+    return powerApply(cfg, (const char*)ctx, source, false);
 }
 
 static void realSleep(void* ctx, int ms) {
