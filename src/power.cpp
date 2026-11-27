@@ -50,13 +50,13 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
     std::error_code error;
     if (std::filesystem::is_regular_file(helper, error)) {
         const std::vector<std::string> viaHelper{helper.string(), "profile-set", profile};
-        if (runCommandInherit(viaHelper, DEFAULT_TIMEOUT) == 0) {
+        if (runCommandInherit(viaHelper, std::chrono::milliseconds{10000}) == 0) {
             logInfo("power profile set to {} via helper", profile);
             return {};
         }
     }
     const std::vector<std::string> direct{"powerprofilesctl", "set", profile};
-    if (runCommand(direct, DEFAULT_TIMEOUT) == 0) {
+    if (runCommand(direct, std::chrono::milliseconds{10000}) == 0) {
         logInfo("power profile set to {}", profile);
         return {};
     }
@@ -106,6 +106,13 @@ std::expected<void, Error> applyPolicy(const Config& config,
             std::format("profile={} mode={}", profileFor(config, source), mode);
         if (const auto notified = notifySend(summary, body); !notified)
             logInfo("notification was not shown: {}", describe(notified.error()));
+    }
+    if (!dryRun) {
+        const bool eco = sessionIsEco(sessionIncludePath());
+        std::println(stderr, "applied: source={} profile={} mode={} gpu={}", sourceName(source),
+                     profileFor(config, source),
+                     source == PowerSource::Battery ? config.batteryMode : config.acMode,
+                     eco ? (gpuFailed ? "loaded" : "eco") : "session-normal");
     }
     if (profileFailed || gpuFailed)
         return std::unexpected(Error::Spawn);

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <chrono>
 #include <csignal>
+#include <fstream>
+#include <unistd.h>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -168,6 +170,20 @@ TEST_CASE("second lock is refused") {
     REQUIRE_FALSE(second.has_value());
     REQUIRE(second.error() == powerctl::Error::Busy);
     std::filesystem::remove_all(directory);
+}
+
+TEST_CASE("running watch is detected through the lock file") {
+    const auto directory = std::filesystem::temp_directory_path() / "powerctl-watch-state";
+    std::filesystem::create_directories(directory);
+    const auto path = directory / "watch.lock";
+    {
+        std::ofstream file{path};
+        file << getpid() << "\n";
+    }
+    REQUIRE(powerctl::watchRunning(path).has_value());
+    REQUIRE(*powerctl::watchRunning(path) == getpid());
+    std::filesystem::remove_all(directory);
+    REQUIRE_FALSE(powerctl::watchRunning(path).has_value());
 }
 
 TEST_CASE("reload without a lock file fails") {

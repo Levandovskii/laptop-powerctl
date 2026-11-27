@@ -141,6 +141,18 @@ std::filesystem::path watchLockPath() {
     return std::filesystem::temp_directory_path() / "powerctl-watch.lock";
 }
 
+std::optional<pid_t> watchRunning(const std::filesystem::path& lockPath) {
+    std::ifstream file{lockPath};
+    if (!file)
+        return std::nullopt;
+    int pid{0};
+    if (!(file >> pid) || pid <= 0)
+        return std::nullopt;
+    if (kill(static_cast<pid_t>(pid), 0) != 0 && errno != EPERM)
+        return std::nullopt;
+    return static_cast<pid_t>(pid);
+}
+
 std::expected<void, Error> watchReload(const std::filesystem::path& lockPath) {
     std::ifstream file{lockPath};
     if (!file)
