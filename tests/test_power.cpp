@@ -2,6 +2,8 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <filesystem>
 #include <string>
 
 #include "powerctl/power.hpp"
@@ -62,6 +64,64 @@ TEST_CASE("eco session unloads the gpu regardless of the source") {
     REQUIRE_FALSE(powerctl::powerShouldUnloadGpu(config, false));
     config.gpuEco = false;
     REQUIRE_FALSE(powerctl::powerShouldUnloadGpu(config, true));
+}
+
+namespace {
+
+struct TempHome {
+    std::filesystem::path path;
+
+    TempHome() {
+        path = std::filesystem::temp_directory_path() / "powerctl-apply-order";
+        std::filesystem::remove_all(path);
+        std::filesystem::create_directories(path / ".config" / "niri");
+        std::ofstream{path / ".config" / "niri" / "power-mode.kdl"}
+            << "debug {\n    ignore-drm-device \"/dev/dri/card1\"\n}\n";
+    }
+
+    ~TempHome() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+};
+
+}
+
+TEST_CASE("apply policy continues after a profile failure") {
+    const TempHome home;
+    const auto helper = home.path / "helper";
+    const auto log = home.path / "calls.log";
+    {
+        std::ofstream file{helper};
+        file << "#!/bin/sh\n"
+                "echo \"$@\" >> \"$LOGFILE\"\n"
+                "case \"$1\" in\n"
+                "  profile-set) exit 1 ;;\n"
+                "esac\n"
+                "exit 0\n";
+    }
+    std::filesystem::permissions(helper, std::filesystem::perms::owner_all);
+    const PathGuard pathGuard{"/nonexistent"};
+    setenv("POWERCTL_HELPER", helper.c_str(), 1);
+    setenv("LOGFILE", log.c_str(), 1);
+    setenv("HOME", home.path.c_str(), 1);
+    unsetenv("NIRI_SOCKET");
+
+    auto config = powerctl::loadConfig({}).value();
+    config.notify = false;
+    const auto result =
+        powerctl::applyPolicy(config, "tests/fixtures/sys_pm", powerctl::PowerSource::Ac, false);
+    unsetenv("POWERCTL_HELPER");
+    unsetenv("LOGFILE");
+    unsetenv("HOME");
+
+    REQUIRE_FALSE(result.has_value());
+    std::ifstream calls{log};
+    std::string line;
+    std::string everything;
+    while (std::getline(calls, line))
+        everything += line + "\n";
+    REQUIRE(everything.find("pm-set audio_power_save") != std::string::npos);
 }
 
 TEST_CASE("source names") {

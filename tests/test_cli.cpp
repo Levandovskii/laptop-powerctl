@@ -95,6 +95,10 @@ TEST_CASE("config validate rejects unknown keys") {
     REQUIRE(runCli({"--config", "tests/fixtures/bad.conf", "config", "validate"}) == 2);
 }
 
+TEST_CASE("config validate rejects invalid values") {
+    REQUIRE(runCli({"--config", "tests/fixtures/bad_value.conf", "config", "validate"}) == 2);
+}
+
 TEST_CASE("completion for an unsupported shell exits 2") {
     REQUIRE(runCli({"completion", "fish"}) == 2);
 }
@@ -105,6 +109,8 @@ TEST_CASE("completion lists every command") {
     for (const auto* name : {"status", "policy", "display", "session", "gpu", "watch", "config",
                              "version", "completion", "help"})
         REQUIRE(zsh->find(name) != std::string::npos);
+    REQUIRE(zsh->find("validate") != std::string::npos);
+    REQUIRE(zsh->find("eco") != std::string::npos);
     const auto bash = powerctl::completion("bash");
     REQUIRE(bash.has_value());
     REQUIRE(bash->find("powerctl") != std::string::npos);

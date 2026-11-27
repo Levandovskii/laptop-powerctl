@@ -43,6 +43,14 @@ TEST_CASE("unknown keys are ignored") {
     REQUIRE(config->outputName == "eDP-1");
 }
 
+TEST_CASE("invalid values are reported and keep the default") {
+    const auto config = powerctl::loadConfig({FIXTURES / "bad_value.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->acVrr);
+    REQUIRE(config->pollIntervalMs == 2000);
+    REQUIRE(config->invalidKeys.size() == 2);
+}
+
 TEST_CASE("booleans accept words") {
     const auto config = powerctl::loadConfig({FIXTURES / "booleans.conf"});
     REQUIRE(config.has_value());

@@ -90,7 +90,8 @@ Create or remove a manual pin. While a pin exists the GPU is never unloaded auto
 Load the modules, write a process pin, run the command with inherited standard streams,
 release the pin and unload the modules. The exit status of the command is propagated.
 .B gpu-run
-is an alias.
+is an alias. The exit status of the command is returned unchanged; when the command cannot be
+started, or the modules cannot be loaded or released, powerctl exits with 1.
 .TP
 .B watch [\-\-once]
 Follow the power source in the foreground. Only one instance may run; the second exits with
