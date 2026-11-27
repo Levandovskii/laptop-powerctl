@@ -22,6 +22,18 @@ int runCli(std::vector<std::string> arguments) {
 
 TEST_CASE("unknown command exits 2") { REQUIRE(runCli({"stauts"}) == 2); }
 
+TEST_CASE("subcommand help exits 0") {
+    REQUIRE(runCli({"gpu", "--help"}) == 0);
+    REQUIRE(runCli({"policy", "-h"}) == 0);
+}
+
+TEST_CASE("typo suggests the nearest command") {
+    const auto output =
+        powerctl::captureOutput(std::string{POWERCTL_BINARY} + " stauts 2>&1");
+    REQUIRE(output.has_value());
+    REQUIRE(output->find("Did you mean \"status\"") != std::string::npos);
+}
+
 TEST_CASE("help for a known command exits 0") { REQUIRE(runCli({"help", "gpu"}) == 0); }
 
 TEST_CASE("help for an unknown command exits 2") { REQUIRE(runCli({"help", "nope"}) == 2); }

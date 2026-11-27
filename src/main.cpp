@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <cstring>
@@ -69,6 +70,38 @@ void printShortUsage(std::FILE* stream, std::string_view program) {
 
 void printHint(std::FILE* stream, std::string_view program) {
     std::println(stream, "Run '{} --help' for details.", program);
+}
+
+std::optional<std::string_view> suggestCommand(std::string_view name) {
+    static constexpr std::string_view COMMANDS[] = {"status", "policy", "display", "session",
+                                                    "gpu",    "watch",  "config",  "version",
+                                                    "completion", "help"};
+    auto distance = [](std::string_view left, std::string_view right) {
+        std::vector<std::size_t> previous(right.size() + 1);
+        std::vector<std::size_t> current(right.size() + 1);
+        for (std::size_t index = 0; index <= right.size(); ++index)
+            previous[index] = index;
+        for (std::size_t row = 1; row <= left.size(); ++row) {
+            current[0] = row;
+            for (std::size_t column = 1; column <= right.size(); ++column) {
+                const std::size_t cost = left[row - 1] == right[column - 1] ? 0 : 1;
+                current[column] = std::min({previous[column] + 1, current[column - 1] + 1,
+                                            previous[column - 1] + cost});
+            }
+            previous = current;
+        }
+        return previous[right.size()];
+    };
+    std::optional<std::string_view> best;
+    std::size_t bestDistance{3};
+    for (const auto candidate : COMMANDS) {
+        const auto value = distance(name, candidate);
+        if (value < bestDistance) {
+            bestDistance = value;
+            best = candidate;
+        }
+    }
+    return best;
 }
 
 int exitCodeFor(powerctl::Error error) {
@@ -517,6 +550,8 @@ int main(int argc, char** argv) {
 
     const std::string_view command{argv[index++]};
     std::vector<std::string_view> arguments;
+    const bool passThrough = command == "gpu-run" || (command == "gpu" && index < argc &&
+                                                      std::string_view{argv[index]} == "run");
     while (index < argc) {
         const std::string_view current{argv[index++]};
         if (current == "--verbose") {
@@ -524,6 +559,15 @@ int main(int argc, char** argv) {
             continue;
         }
         arguments.emplace_back(current);
+    }
+
+    if (!passThrough) {
+        for (const auto argument : arguments) {
+            if (argument == "-h" || argument == "--help") {
+                printUsage(stdout, argv[0]);
+                return 0;
+            }
+        }
     }
 
     if (command == "help") {
@@ -599,6 +643,8 @@ int main(int argc, char** argv) {
         return commandWatch(globals, *config, arguments, argv[0]);
 
     std::println(stderr, "powerctl: error: unknown command \"{}\"", command);
+    if (const auto suggestion = suggestCommand(command))
+        std::println(stderr, "Did you mean \"{}\"?", *suggestion);
     printShortUsage(stderr, argv[0]);
     printHint(stderr, argv[0]);
     return 2;
