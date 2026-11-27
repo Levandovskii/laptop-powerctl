@@ -14,6 +14,7 @@
 
 #include "powerctl/exec.hpp"
 #include "powerctl/log.hpp"
+#include "powerctl/paths.hpp"
 #include "powerctl/sysfs.hpp"
 
 namespace powerctl {
@@ -52,12 +53,6 @@ std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {
 }
 
 std::span<const PmKnob> pmKnobs() { return KNOBS; }
-
-std::filesystem::path helperExecutable() {
-    if (const char* override = std::getenv("POWERCTL_HELPER"); override != nullptr && *override != 0)
-        return override;
-    return "/usr/local/bin/powerctl-helper";
-}
 
 std::expected<void, Error> helperProfileSet(std::string_view name) {
     if (name != "performance" && name != "balanced" && name != "power-saver")

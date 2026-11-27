@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "powerctl/error.hpp"
+#include "powerctl/paths.hpp"
 
 namespace powerctl {
 
@@ -17,7 +18,7 @@ struct GpuPaths {
     std::filesystem::path sysfsRoot{"/sys"};
     std::filesystem::path procRoot{"/proc"};
     std::filesystem::path pinPath;
-    std::filesystem::path helperPath{"/usr/local/bin/powerctl-helper"};
+    std::filesystem::path helperPath{helperExecutable()};
 };
 
 GpuPaths gpuPathsDefault();

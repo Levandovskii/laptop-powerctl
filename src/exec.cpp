@@ -100,8 +100,7 @@ int runCommandInherit(std::span<const std::string> args, std::chrono::millisecon
     return waitForChild(pid, timeout);
 }
 
-std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
-                                           std::chrono::milliseconds timeout) {
+std::expected<int, Error> runCommandStatus(std::span<const std::string> args) {
     if (args.empty())
         return std::unexpected(Error::Usage);
     auto argv = toArgv(args);
@@ -113,7 +112,6 @@ std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
         if (errno != EINTR)
             return std::unexpected(Error::Spawn);
     }
-    (void)timeout;
     if (!WIFEXITED(status))
         return 1;
     return WEXITSTATUS(status);

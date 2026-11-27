@@ -11,6 +11,7 @@
 #include "powerctl/json.hpp"
 #include "powerctl/log.hpp"
 #include "powerctl/notify.hpp"
+#include "powerctl/paths.hpp"
 #include "powerctl/pm.hpp"
 #include "powerctl/gpu.hpp"
 #include "powerctl/session.hpp"

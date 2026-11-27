@@ -27,7 +27,6 @@ bool pmKnobAvailable(const std::filesystem::path& sysfsRoot, std::string_view ke
 std::expected<void, Error> pmApply(const Config& config, const std::filesystem::path& sysfsRoot,
                                    PowerSource source, bool dryRun);
 
-std::filesystem::path helperExecutable();
 std::expected<void, Error> helperProfileSet(std::string_view name);
 
 bool callerAllowed();

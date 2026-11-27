@@ -14,7 +14,7 @@ namespace {
 int runCli(std::vector<std::string> arguments) {
     std::vector<std::string> command{POWERCTL_BINARY};
     command.insert(command.end(), arguments.begin(), arguments.end());
-    const auto status = powerctl::runCommandStatus(command, std::chrono::seconds{5});
+    const auto status = powerctl::runCommandStatus(command);
     if (!status)
         return -1;
     return *status;

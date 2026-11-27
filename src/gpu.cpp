@@ -222,7 +222,7 @@ std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::str
         [[maybe_unused]] const auto cleared = gpuPinWrite(paths, false);
         return std::unexpected(loaded.error());
     }
-    const auto status = runCommandStatus(command, std::chrono::milliseconds{-1});
+    const auto status = runCommandStatus(command);
     [[maybe_unused]] const auto cleared = gpuPinWrite(paths, false);
     if (const auto unloaded = gpuUnload(paths, false); !unloaded)
         logWarn("dGPU left loaded: {}", describe(unloaded.error()));

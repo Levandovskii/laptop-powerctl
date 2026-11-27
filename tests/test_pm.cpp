@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 
+#include "powerctl/paths.hpp"
 #include "powerctl/pm.hpp"
 #include "powerctl/sysfs.hpp"
 
