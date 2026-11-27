@@ -67,19 +67,25 @@ std::expected<void, Error> setRefresh(const Config& config, double refreshHz, bo
     if (!output)
         return std::unexpected(output.error());
     for (const auto& mode : output->modes) {
-        const auto at = mode.find('@');
-        if (at == std::string::npos)
+        const auto separator = mode.find('@');
+        if (separator == std::string::npos)
             continue;
         double value{};
-        const auto text = mode.substr(at + 1);
+        const auto text = mode.substr(separator + 1);
         const auto [pointer, error] =
             std::from_chars(text.data(), text.data() + text.size(), value);
         if (error != std::errc{} || pointer != text.data() + text.size())
             continue;
         if (value < refreshHz - REFRESH_TOLERANCE || value > refreshHz + REFRESH_TOLERANCE)
             continue;
-        const std::vector<std::string> args{"niri", "msg", "output", config.outputName, "mode",
-                                            mode};
+        const std::vector<std::string> args{
+            "niri",
+            "msg",
+            "output",
+            config.outputName,
+            "mode",
+            mode,
+        };
         if (dryRun) {
             std::println("would run: {}", join(args));
             return {};
@@ -97,8 +103,14 @@ std::expected<void, Error> setRefresh(const Config& config, double refreshHz, bo
 std::expected<void, Error> setVrr(const Config& config, bool enabled, bool dryRun) {
     if (!niriAvailable())
         return std::unexpected(Error::Unsupported);
-    const std::vector<std::string> args{"niri", "msg", "output", config.outputName, "vrr",
-                                        enabled ? "on" : "off"};
+    const std::vector<std::string> args{
+        "niri",
+        "msg",
+        "output",
+        config.outputName,
+        "vrr",
+        enabled ? "on" : "off",
+    };
     if (dryRun) {
         std::println("would run: {}", join(args));
         return {};

@@ -1,10 +1,11 @@
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 
 namespace powerctl {
 
-enum class Error {
+enum class Error : std::uint8_t {
     NotFound,
     Io,
     Usage,

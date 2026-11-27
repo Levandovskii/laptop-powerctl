@@ -17,9 +17,9 @@ int commandConfig(const powerctl::Config& config, std::span<const std::string_vi
     const std::string_view subcommand = arguments.front();
     bool json{false};
     for (std::size_t index = 1; index < arguments.size(); ++index) {
-        if (arguments[index] == "--json")
+        if (arguments[index] == "--json") {
             json = true;
-        else {
+        } else {
             std::println(stderr, "powerctl: error: unknown argument \"{}\"", arguments[index]);
             return 2;
         }
@@ -30,7 +30,8 @@ int commandConfig(const powerctl::Config& config, std::span<const std::string_vi
             for (const auto& [key, value] : powerctl::configValues(config)) {
                 if (!body.empty())
                     body += ',';
-                body += std::format("\"{}\":{{\"value\":\"{}\",\"origin\":\"{}\"}}", key,
+                body += std::format(R"("{}":{{"value":"{}","origin":"{}"}})",
+                                    key,
                                     powerctl::jsonEscape(value),
                                     powerctl::jsonEscape(powerctl::configOrigin(config, key)));
             }

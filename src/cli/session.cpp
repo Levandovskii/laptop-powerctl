@@ -24,16 +24,17 @@ int commandSession(const Globals& globals, const powerctl::Config& config,
     if (subcommand == "get") {
         bool json{false};
         for (std::size_t index = 1; index < arguments.size(); ++index) {
-            if (arguments[index] == "--json")
+            if (arguments[index] == "--json") {
                 json = true;
-            else {
+            } else {
                 std::println(stderr, "powerctl: error: unknown argument \"{}\"", arguments[index]);
                 return 2;
             }
         }
         const bool eco = powerctl::sessionIsEco(include);
         if (json)
-            std::println("{{\"mode\":\"{}\",\"include\":\"{}\"}}", eco ? "eco" : "normal",
+            std::println(R"({{"mode":"{}","include":"{}"}})",
+                         eco ? "eco" : "normal",
                          powerctl::jsonEscape(include.string()));
         else
             std::println("mode: {} {} (affects the dGPU only; the profile follows the power source)",

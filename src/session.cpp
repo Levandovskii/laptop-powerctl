@@ -6,7 +6,7 @@
 
 namespace powerctl {
 
-std::string sessionContent(bool eco) {
+std::string_view sessionContent(bool eco) {
     if (!eco)
         return {};
     return "debug {\n"
@@ -17,9 +17,9 @@ std::string sessionContent(bool eco) {
 
 std::expected<void, Error> sessionWrite(const std::filesystem::path& include, bool eco) {
     std::ofstream file{include, std::ios::trunc};
-    if (!file)
+    if (!file.is_open())
         return std::unexpected(Error::Io);
-    const std::string content = sessionContent(eco);
+    const std::string_view content = sessionContent(eco);
     file.write(content.data(), static_cast<std::streamsize>(content.size()));
     file.flush();
     if (!file)
@@ -29,11 +29,11 @@ std::expected<void, Error> sessionWrite(const std::filesystem::path& include, bo
 
 bool sessionIsEco(const std::filesystem::path& include) {
     std::ifstream file{include};
-    if (!file)
+    if (!file.is_open())
         return false;
     std::string line;
     while (std::getline(file, line)) {
-        if (line.find("ignore-drm-device") != std::string::npos)
+        if (line.contains("ignore-drm-device"))
             return true;
     }
     return false;

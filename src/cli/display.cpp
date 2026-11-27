@@ -43,11 +43,11 @@ int commandDisplay(const Globals& globals, const powerctl::Config& config,
             refresh = value;
         } else if (current == "--vrr" && index + 1 < arguments.size()) {
             const std::string_view value = arguments[++index];
-            if (value == "on")
+            if (value == "on") {
                 vrr = true;
-            else if (value == "off")
+            } else if (value == "off") {
                 vrr = false;
-            else {
+            } else {
                 std::println(stderr, "powerctl: error: --vrr expects on or off");
                 return 2;
             }

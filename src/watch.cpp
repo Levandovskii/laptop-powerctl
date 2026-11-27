@@ -8,6 +8,8 @@
 #include <unistd.h>
 
 #include <array>
+#include <charconv>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <optional>
@@ -48,7 +50,7 @@ void installHandlers() {
 
 } // namespace
 
-enum class Action { Skip, Apply };
+enum class Action : std::uint8_t { Skip, Apply };
 
 struct WatchState {
     PowerSource previous{PowerSource::Unknown};
@@ -59,16 +61,16 @@ struct WatchState {
 
 namespace {
 
-Action decideAction(const Config& config, WatchIo& io, PowerSource source, int tick,
+Action decideAction(const Config& config, WatchIo& watchIo, PowerSource source, int tick,
                     WatchState& state) {
     const std::string desired{profileFor(config, source)};
     if (!state.started || source != state.previous) {
         state.overrideValue.clear();
         return Action::Apply;
     }
-    if (!io.readProfile)
+    if (!watchIo.readProfile)
         return Action::Skip;
-    const auto current = io.readProfile();
+    const auto current = watchIo.readProfile();
     if (!current)
         return Action::Skip;
     if (*current == desired)
@@ -85,24 +87,24 @@ Action decideAction(const Config& config, WatchIo& io, PowerSource source, int t
 
 }
 
-std::expected<void, Error> watchRun(const Config& config, WatchIo& io, int maxTicks) {
+std::expected<void, Error> watchRun(const Config& config, WatchIo& watchIo, int maxTicks) {
     WatchState state;
     for (int tick = 0; maxTicks < 0 || tick < maxTicks; ++tick) {
-        if (io.stopFlag != nullptr && *io.stopFlag != 0)
+        if (watchIo.stopFlag != nullptr && *watchIo.stopFlag != 0)
             return {};
-        if (io.reloadRequested != nullptr && *io.reloadRequested != 0) {
-            *io.reloadRequested = 0;
+        if (watchIo.reloadRequested != nullptr && *watchIo.reloadRequested != 0) {
+            *watchIo.reloadRequested = 0;
             state.started = false;
         }
-        const PowerSource source = io.readSource();
+        const PowerSource source = watchIo.readSource();
         if (source == PowerSource::Unknown) {
-            io.sleep(std::chrono::milliseconds{config.pollIntervalMs});
+            watchIo.sleep(std::chrono::milliseconds{config.pollIntervalMs});
             continue;
         }
-        if (decideAction(config, io, source, tick, state) == Action::Apply) {
-            const auto applied = io.apply(source);
+        if (decideAction(config, watchIo, source, tick, state) == Action::Apply) {
+            const auto applied = watchIo.apply(source);
             if (!applied) {
-                if (io.failFast)
+                if (watchIo.failFast)
                     return std::unexpected(applied.error());
                 ++state.failures;
             } else {
@@ -111,7 +113,7 @@ std::expected<void, Error> watchRun(const Config& config, WatchIo& io, int maxTi
         }
         state.previous = source;
         state.started = true;
-        io.sleep(std::chrono::milliseconds{config.pollIntervalMs});
+        watchIo.sleep(std::chrono::milliseconds{config.pollIntervalMs});
     }
     return {};
 }
@@ -158,10 +160,13 @@ std::filesystem::path watchLockPath() {
 
 std::optional<pid_t> watchRunning(const std::filesystem::path& lockPath) {
     std::ifstream file{lockPath};
-    if (!file)
+    if (!file.is_open())
         return std::nullopt;
+    std::string line;
+    std::getline(file, line);
     int pid{0};
-    if (!(file >> pid) || pid <= 0)
+    const auto [pointer, error] = std::from_chars(line.data(), line.data() + line.size(), pid);
+    if (error != std::errc{} || pointer != line.data() + line.size() || pid <= 0)
         return std::nullopt;
     if (kill(static_cast<pid_t>(pid), 0) != 0 && errno != EPERM)
         return std::nullopt;
@@ -170,10 +175,13 @@ std::optional<pid_t> watchRunning(const std::filesystem::path& lockPath) {
 
 std::expected<void, Error> watchReload(const std::filesystem::path& lockPath) {
     std::ifstream file{lockPath};
-    if (!file)
+    if (!file.is_open())
         return std::unexpected(Error::NotFound);
+    std::string line;
+    std::getline(file, line);
     int pid{0};
-    if (!(file >> pid) || pid <= 0)
+    const auto [pointer, error] = std::from_chars(line.data(), line.data() + line.size(), pid);
+    if (error != std::errc{} || pointer != line.data() + line.size() || pid <= 0)
         return std::unexpected(Error::NotFound);
     if (kill(pid, SIGUSR1) != 0)
         return std::unexpected(Error::Io);
@@ -190,7 +198,7 @@ runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once
             return std::unexpected(acquired.error());
         lock.emplace(std::move(*acquired));
     }
-    WatchIo io{
+    WatchIo watchIo{
         .readSource = [&sysfsRoot] { return powerSourceOf(sysfsRoot); },
         .readProfile =
             [] {
@@ -214,7 +222,7 @@ runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once
         .reloadRequested = &gReloadRequested,
         .failFast = once,
     };
-    return watchRun(config, io, once ? 1 : -1);
+    return watchRun(config, watchIo, once ? 1 : -1);
 }
 
 } // namespace powerctl

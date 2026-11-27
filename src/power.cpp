@@ -82,8 +82,8 @@ std::expected<void, Error> applyPolicy(const Config& config,
     if (!display && display.error() != Error::Unsupported)
         logWarn("display step failed: {}", describe(display.error()));
 
-    if (const auto pm = pmApply(config, sysfsRoot, source, dryRun); !pm)
-        logWarn("pm step failed: {}", describe(pm.error()));
+    if (const auto pmResult = pmApply(config, sysfsRoot, source, dryRun); !pmResult)
+        logWarn("pm step failed: {}", describe(pmResult.error()));
 
     bool gpuFailed{false};
     if (powerShouldUnloadGpu(config, sessionIsEco(sessionIncludePath()))) {
@@ -111,10 +111,13 @@ std::expected<void, Error> applyPolicy(const Config& config,
     }
     if (!dryRun) {
         const bool eco = sessionIsEco(sessionIncludePath());
+        std::string_view gpuText = "session-normal";
+        if (eco)
+            gpuText = gpuFailed ? "loaded" : "eco";
+        const std::string& appliedMode =
+            source == PowerSource::Battery ? config.batteryMode : config.acMode;
         std::println(stderr, "applied: source={} profile={} mode={} gpu={}", sourceName(source),
-                     profileFor(config, source),
-                     source == PowerSource::Battery ? config.batteryMode : config.acMode,
-                     eco ? (gpuFailed ? "loaded" : "eco") : "session-normal");
+                     profileFor(config, source), appliedMode, gpuText);
     }
     if (profileFailed || gpuFailed)
         return std::unexpected(Error::Spawn);
@@ -127,18 +130,22 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     const std::string& mode = battery ? config.batteryMode : config.acMode;
     const bool vrr = battery ? config.batteryVrr : config.acVrr;
     if (json) {
-        std::println(
-            "{{\"source\":\"{}\",\"profile\":\"{}\",\"mode\":\"{}\",\"vrr\":{},\"gpu_eco\":{}}}",
-            sourceName(source), jsonEscape(profile), jsonEscape(mode), vrr, config.gpuEco);
+        std::println(R"({{"source":"{}","profile":"{}","mode":"{}","vrr":{},"gpu_eco":{}}})",
+                     sourceName(source),
+                     jsonEscape(profile),
+                     jsonEscape(mode),
+                     vrr,
+                     config.gpuEco);
         return;
     }
-    const bool ac = source == PowerSource::Ac;
-    std::println("source: {}", paintOut(sourceName(source), ac ? COLOR_GREEN : COLOR_YELLOW));
+    const bool onAc = source == PowerSource::Ac;
+    std::println("source: {}", paintOut(sourceName(source), onAc ? COLOR_GREEN : COLOR_YELLOW));
     std::string_view profileColor = COLOR_DIM;
-    if (profile == "performance")
+    if (profile == "performance") {
         profileColor = COLOR_CYAN;
-    else if (profile == "power-saver")
+    } else if (profile == "power-saver") {
         profileColor = COLOR_GREEN;
+    }
     std::println("profile: {}", paintOut(profile, profileColor));
     std::println("mode: {}", mode);
     std::println("vrr: {}", paintOut(vrr ? "on" : "off", vrr ? COLOR_GREEN : COLOR_DIM));

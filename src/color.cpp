@@ -46,7 +46,7 @@ void initColor(ColorMode mode, bool stdoutIsTerminal, bool stderrIsTerminal) {
     gStdoutColor = enabledFor(mode, stdoutIsTerminal);
     gStderrColor = enabledFor(mode, stderrIsTerminal);
     const char* term = std::getenv("TERM");
-    gUnicode = !(term != nullptr && std::string_view{term} == "dumb");
+    gUnicode = term == nullptr || std::string_view{term} != "dumb";
 }
 
 bool stdoutColorEnabled() { return gStdoutColor; }
@@ -63,8 +63,11 @@ std::string paintErr(std::string_view text, std::string_view code) {
     return wrap(text, code, gStderrColor);
 }
 
-std::string markerOn() { return gUnicode ? "\u25cf" : "*"; }
+std::string_view markerOn() {
+    return gUnicode ? "\u25cf" : "*";
+}
 
-std::string markerOff() { return gUnicode ? "\u25cb" : "o"; }
-
+std::string_view markerOff() {
+    return gUnicode ? "\u25cb" : "o";
+}
 }

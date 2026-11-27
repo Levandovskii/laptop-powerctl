@@ -8,59 +8,102 @@ namespace powerctl::cli {
 
 const std::vector<CommandHelp>& commandTable() {
     static const std::vector<CommandHelp> table{
-        {"status",
-         "status [--json]",
-         "Print the power source, battery charge, active PPD profile, NVIDIA module state and "
-         "the niri output mode.",
-         {"powerctl status", "powerctl status --json | jq .profile"}},
-        {"policy",
-         "policy apply [--source auto|ac|battery] [--dry-run]\n"
-         "policy show [--json]",
-         "A policy is the whole set of settings for one power source: the PPD profile, output "
-         "mode and VRR, sysfs power knobs, and unloading the discrete GPU in an eco session. "
-         "policy show prints the resolved set, policy apply applies it now. A profile changed by "
-         "hand is kept until the power source changes.",
-         {"powerctl policy show", "powerctl policy apply --source battery --dry-run"}},
-        {"display",
-         "display get [--json]\n"
-         "display set [--refresh hz] [--vrr on|off] [--dry-run]",
-         "Read or change the output mode and variable refresh rate directly. This bypasses the "
-         "policy: the next power source change puts the mode back.",
-         {"powerctl display get", "powerctl display set --refresh 60"}},
-        {"session",
-         "session get [--json]\n"
-         "session set eco|normal|auto",
-         "Choose the niri session mode by rewriting the power-mode.kdl include. eco makes the "
-         "compositor ignore the discrete GPU, which allows powerctl to unload it; normal restores "
-         "PRIME offload; auto picks eco on battery. The change needs a relogin and does not "
-         "change the CPU profile.",
-         {"powerctl session get", "powerctl session set eco"}},
-        {"gpu",
-         "gpu status [--json] | gpu on|off [--dry-run] | gpu pin on|off | gpu run <command>",
-         "Inspect and control the NVIDIA stack. gpu run loads the modules, pins them for the "
-         "duration of one command and unloads afterwards, returning the command exit status "
-         "unchanged. Unloading is refused with exit code 3 while the GPU is pinned or a process "
-         "holds /dev/nvidia*.",
-         {"powerctl gpu status", "powerctl gpu run ./train --epochs 3"}},
-        {"watch",
-         "watch [--once]\n"
-         "watch status\n"
-         "watch reload",
-         "Follow the AC adapter and apply the policy on every change. Only one instance may run. "
-         "watch status reports whether the daemon is running; watch reload signals it so it "
-         "re-applies without a restart.",
-         {"powerctl watch", "powerctl watch reload"}},
-        {"config",
-         "config show [--json] | config path | config validate",
-         "Inspect the configuration layers: /etc/powerctl.conf, then ~/.config/powerctl/config, "
-         "then every --config file. Later layers win; config show prints the origin of each "
-         "value, config validate fails on unknown keys.",
-         {"powerctl config show", "powerctl config validate"}},
-        {"completion", "completion bash|zsh", "Print a shell completion script.",
-         {"powerctl completion zsh > ~/.zsh/completions/_powerctl"}},
-        {"version", "version", "Print the version.", {"powerctl version"}},
-        {"help", "help [command]", "Print usage, or the help of one command.",
-         {"powerctl help", "powerctl help policy"}},
+        {
+            .name = "status",
+            .synopsis = "status [--json]",
+            .description = "Print the power source, battery charge, active PPD profile, NVIDIA "
+                           "module state and "
+                           "the niri output mode.",
+            .examples = {"powerctl status", "powerctl status --json | jq .profile"},
+        },
+        {
+            .name = "policy",
+            .synopsis = "policy apply [--source auto|ac|battery] [--dry-run]\n"
+                        "policy show [--json]",
+            .description = "A policy is the whole set of settings for one power source: the PPD "
+                           "profile, output "
+                           "mode and VRR, sysfs power knobs, and unloading the discrete GPU in an "
+                           "eco session. "
+                           "policy show prints the resolved set, policy apply applies it now. A "
+                           "profile changed "
+                           "by "
+                           "hand is kept until the power source changes.",
+            .examples = {"powerctl policy show",
+                         "powerctl policy apply --source battery --dry-run"},
+        },
+        {
+            .name = "display",
+            .synopsis = "display get [--json]\n"
+                        "display set [--refresh hz] [--vrr on|off] [--dry-run]",
+            .description = "Read or change the output mode and variable refresh rate directly. "
+                           "This bypasses the "
+                           "policy: the next power source change puts the mode back.",
+            .examples = {"powerctl display get", "powerctl display set --refresh 60"},
+        },
+        {
+            .name = "session",
+            .synopsis = "session get [--json]\n"
+                        "session set eco|normal|auto",
+            .description =
+                "Choose the niri session mode by rewriting the power-mode.kdl include. eco makes "
+                "the "
+                "compositor ignore the discrete GPU, which allows powerctl to unload it; normal "
+                "restores "
+                "PRIME offload; auto picks eco on battery. The change needs a relogin and does not "
+                "change the CPU profile.",
+            .examples = {"powerctl session get", "powerctl session set eco"},
+        },
+        {
+            .name = "gpu",
+            .synopsis =
+                "gpu status [--json] | gpu on|off [--dry-run] | gpu pin on|off | gpu run <command>",
+            .description =
+                "Inspect and control the NVIDIA stack. gpu run loads the modules, pins them for "
+                "the "
+                "duration of one command and unloads afterwards, returning the command exit status "
+                "unchanged. Unloading is refused with exit code 3 while the GPU is pinned or a "
+                "process "
+                "holds /dev/nvidia*.",
+            .examples = {"powerctl gpu status", "powerctl gpu run ./train --epochs 3"},
+        },
+        {
+            .name = "watch",
+            .synopsis = "watch [--once]\n"
+                        "watch status\n"
+                        "watch reload",
+            .description =
+                "Follow the AC adapter and apply the policy on every change. Only one instance may "
+                "run. "
+                "watch status reports whether the daemon is running; watch reload signals it so it "
+                "re-applies without a restart.",
+            .examples = {"powerctl watch", "powerctl watch reload"},
+        },
+        {
+            .name = "config",
+            .synopsis = "config show [--json] | config path | config validate",
+            .description =
+                "Inspect the configuration layers: /etc/powerctl.conf, then "
+                "~/.config/powerctl/config, "
+                "then every --config file. Later layers win; config show prints the origin of each "
+                "value, config validate fails on unknown keys.",
+            .examples = {"powerctl config show", "powerctl config validate"},
+        },
+        {
+            .name = "completion",
+            .synopsis = "completion bash|zsh",
+            .description = "Print a shell completion script.",
+            .examples = {"powerctl completion zsh > ~/.zsh/completions/_powerctl"},
+        },
+        {.name = "version",
+         .synopsis = "version",
+         .description = "Print the version.",
+         .examples = {"powerctl version"}},
+        {
+            .name = "help",
+            .synopsis = "help [command]",
+            .description = "Print usage, or the help of one command.",
+            .examples = {"powerctl help", "powerctl help policy",},
+        },
     };
     return table;
 }

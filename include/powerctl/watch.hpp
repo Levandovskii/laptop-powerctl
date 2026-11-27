@@ -22,7 +22,7 @@ struct WatchIo {
     bool failFast{false};
 };
 
-std::expected<void, Error> watchRun(const Config& config, WatchIo& io, int maxTicks);
+std::expected<void, Error> watchRun(const Config& config, WatchIo& watchIo, int maxTicks);
 
 class WatchLock {
   public:

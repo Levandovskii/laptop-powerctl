@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <span>
@@ -12,7 +13,7 @@
 
 namespace powerctl {
 
-enum class GpuState { Loaded, Unloaded, Unknown };
+enum class GpuState : std::uint8_t { Loaded, Unloaded, Unknown };
 
 struct GpuPaths {
     std::filesystem::path sysfsRoot{"/sys"};

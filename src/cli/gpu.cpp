@@ -34,13 +34,13 @@ int commandGpu(const Globals& globals, std::span<const std::string_view> argumen
     std::string_view pinAction;
     for (std::size_t index = 1; index < arguments.size(); ++index) {
         const std::string_view current = arguments[index];
-        if (current == "--json")
+        if (current == "--json") {
             json = true;
-        else if (current == "--dry-run")
+        } else if (current == "--dry-run") {
             dryRun = true;
-        else if (subcommand == "pin")
+        } else if (subcommand == "pin") {
             pinAction = current;
-        else {
+        } else {
             std::println(stderr, "powerctl: error: unknown argument \"{}\"", current);
             return 2;
         }
@@ -57,8 +57,10 @@ int commandGpu(const Globals& globals, std::span<const std::string_view> argumen
                     pids += ',';
                 pids += std::to_string(pid);
             }
-            std::println("{{\"state\":\"{}\",\"pinned\":{},\"busy\":[{}]}}",
-                         powerctl::gpuStateName(state), pinned, pids);
+            std::println(R"({{"state":"{}","pinned":{},"busy":[{}]}})",
+                         powerctl::gpuStateName(state),
+                         pinned,
+                         pids);
             return 0;
         }
         const auto stateColor = state == powerctl::GpuState::Unloaded ? powerctl::COLOR_GREEN

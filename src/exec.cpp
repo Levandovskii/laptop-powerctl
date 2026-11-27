@@ -1,5 +1,6 @@
 #include "powerctl/exec.hpp"
 
+#include <array>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -12,8 +13,6 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
-
-extern char** environ;
 
 namespace powerctl {
 namespace {
@@ -114,8 +113,8 @@ std::expected<int, Error> runCommandStatus(std::span<const std::string> args) {
 std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args) {
     if (args.empty())
         return std::unexpected(Error::Usage);
-    int descriptors[2];
-    if (pipe2(descriptors, O_CLOEXEC) != 0)
+    std::array<int, 2> descriptors{};
+    if (pipe2(descriptors.data(), O_CLOEXEC) != 0)
         return std::unexpected(Error::Io);
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
@@ -133,10 +132,10 @@ std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> arg
         return std::unexpected(Error::Spawn);
     }
     std::string text;
-    char buffer[4096];
+    std::array<char, 4096> buffer{};
     ssize_t length = 0;
-    while ((length = read(descriptors[0], buffer, sizeof buffer)) > 0)
-        text.append(buffer, static_cast<std::size_t>(length));
+    while ((length = read(descriptors[0], buffer.data(), buffer.size())) > 0)
+        text.append(buffer.data(), static_cast<std::size_t>(length));
     close(descriptors[0]);
     int status = 0;
     while (waitpid(pid, &status, 0) == -1) {

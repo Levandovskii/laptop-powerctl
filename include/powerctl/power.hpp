@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <string>
@@ -10,7 +11,7 @@
 
 namespace powerctl {
 
-enum class PowerSource { Ac, Battery, Unknown };
+enum class PowerSource : std::uint8_t { Ac, Battery, Unknown };
 
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot);
 std::string_view sourceName(PowerSource source);

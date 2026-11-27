@@ -3,12 +3,13 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <array>
+#include <climits>
 #include <format>
 #include <grp.h>
-#include <limits.h>
-#include <thread>
 #include <print>
 #include <string>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -25,11 +26,13 @@ constexpr std::string_view KEY_WIFI{"wifi_power_save"};
 constexpr std::string_view KEY_USB_CHARGING{"usb_charging"};
 constexpr std::string_view KEY_USB_AUTOSUSPEND{"usb_autosuspend"};
 
-constexpr PmKnob KNOBS[] = {
-    {KEY_AUDIO, "module/snd_hda_intel/parameters/power_save"},
-    {KEY_WIFI, "module/iwlwifi/parameters/power_save"},
-    {KEY_USB_CHARGING, "bus/platform/devices/VPC2004:00/usb_charging"},
-};
+constexpr PmKnob KNOB_AUDIO{.key = KEY_AUDIO,
+                           .sysfsPath = "module/snd_hda_intel/parameters/power_save",};
+constexpr PmKnob KNOB_WIFI{.key = KEY_WIFI,
+                          .sysfsPath = "module/iwlwifi/parameters/power_save",};
+constexpr PmKnob KNOB_USB_CHARGING{.key = KEY_USB_CHARGING,
+                                  .sysfsPath = "bus/platform/devices/VPC2004:00/usb_charging",};
+constexpr std::array KNOBS{KNOB_AUDIO, KNOB_WIFI, KNOB_USB_CHARGING};
 
 constexpr std::string_view MODPROBE{"/sbin/modprobe"};
 constexpr auto MODPROBE_TIMEOUT = std::chrono::milliseconds{30000};
@@ -52,7 +55,7 @@ std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {
 
 }
 
-std::span<const PmKnob> pmKnobs() { return KNOBS; }
+std::span<const PmKnob> pmKnobs() { return std::span<const PmKnob>{KNOBS}; }
 
 std::expected<void, Error> helperProfileSet(std::string_view name) {
     if (name != "performance" && name != "balanced" && name != "power-saver")
@@ -138,8 +141,8 @@ bool callerAllowed() {
     struct group* wheel = getgrnam("wheel");
     if (wheel == nullptr)
         return false;
-    gid_t groups[NGROUPS_MAX];
-    const int count = getgroups(static_cast<int>(sizeof groups / sizeof groups[0]), groups);
+    std::array<gid_t, NGROUPS_MAX> groups{};
+    const int count = getgroups(static_cast<int>(groups.size()), groups.data());
     for (int index = 0; index < count; ++index) {
         if (groups[index] == wheel->gr_gid)
             return true;

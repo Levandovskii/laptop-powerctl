@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -8,7 +9,7 @@
 
 namespace powerctl {
 
-enum class ColorMode { Auto, Always, Never };
+enum class ColorMode : std::uint8_t { Auto, Always, Never };
 
 constexpr std::string_view COLOR_RED{"31"};
 constexpr std::string_view COLOR_GREEN{"32"};
@@ -24,7 +25,6 @@ bool stderrColorEnabled();
 bool unicodeEnabled();
 std::string paintOut(std::string_view text, std::string_view code);
 std::string paintErr(std::string_view text, std::string_view code);
-std::string markerOn();
-std::string markerOff();
-
+std::string_view markerOn();
+std::string_view markerOff();
 }

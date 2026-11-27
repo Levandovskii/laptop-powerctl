@@ -26,10 +26,10 @@ std::size_t indentation(std::string_view line) {
 }
 
 std::optional<double> parseRefresh(std::string_view line) {
-    const auto at = line.find('@');
-    if (at == std::string_view::npos)
+    const auto separator = line.find('@');
+    if (separator == std::string_view::npos)
         return std::nullopt;
-    auto rest = line.substr(at + 1);
+    auto rest = line.substr(separator + 1);
     while (!rest.empty() && rest.front() == ' ')
         rest.remove_prefix(1);
     const auto space = rest.find(' ');
@@ -43,11 +43,11 @@ std::optional<double> parseRefresh(std::string_view line) {
 }
 
 std::string normalizeMode(std::string_view line) {
-    const auto at = line.find('@');
-    if (at == std::string_view::npos)
+    const auto separator = line.find('@');
+    if (separator == std::string_view::npos)
         return {};
-    auto left = trimView(line.substr(0, at));
-    auto right = line.substr(at + 1);
+    auto left = trimView(line.substr(0, separator));
+    auto right = line.substr(separator + 1);
     while (!right.empty() && right.front() == ' ')
         right.remove_prefix(1);
     const auto space = right.find(' ');
@@ -79,7 +79,7 @@ OutputState parseOutputs(std::string_view text, std::string_view outputName) {
     for (std::size_t index = 0; index < lines.size(); ++index) {
         if (!lines[index].starts_with("Output "))
             continue;
-        if (outputName.empty() || lines[index].find(outputName) != std::string_view::npos) {
+        if (outputName.empty() || lines[index].contains(outputName)) {
             headerIndex = index;
             break;
         }
@@ -116,12 +116,11 @@ OutputState parseOutputs(std::string_view text, std::string_view outputName) {
         if (const auto vrr = line.find("Variable refresh rate:");
             vrr != std::string_view::npos) {
             const auto value = line.substr(vrr + std::string_view{"Variable refresh rate:"}.size());
-            state.vrrSupported = value.find("supported") != std::string_view::npos;
-            state.vrrEnabled = value.find("enabled") != std::string_view::npos &&
-                               value.find("disabled") == std::string_view::npos;
+            state.vrrSupported = value.contains("supported");
+            state.vrrEnabled = value.contains("enabled") && !value.contains("disabled");
             continue;
         }
-        if (line.find("Available modes:") != std::string_view::npos) {
+        if (line.contains("Available modes:")) {
             inModes = true;
             modesIndent = indentation(line);
         }

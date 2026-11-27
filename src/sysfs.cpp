@@ -10,7 +10,7 @@ std::expected<std::string, Error> readSysfs(const std::filesystem::path& root,
                                             std::string_view relativePath) {
     const auto path = root / relativePath;
     std::ifstream file{path, std::ios::binary};
-    if (!file)
+    if (!file.is_open())
         return std::unexpected(Error::NotFound);
     std::string content{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
     if (file.bad())
@@ -26,7 +26,7 @@ std::expected<void, Error> writeSysfs(const std::filesystem::path& root,
                                       std::string_view value) {
     const auto path = root / relativePath;
     std::ofstream file{path, std::ios::binary | std::ios::trunc};
-    if (!file)
+    if (!file.is_open())
         return std::unexpected(Error::NotFound);
     file.write(value.data(), static_cast<std::streamsize>(value.size()));
     file.flush();

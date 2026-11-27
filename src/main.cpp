@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <array>
+#include <exception>
 #include <charconv>
 #include <cstdio>
 #include <cstring>
@@ -22,9 +24,18 @@
 namespace {
 
 std::optional<std::string_view> suggestCommand(std::string_view name) {
-    static constexpr std::string_view COMMANDS[] = {"status", "policy", "display", "session",
-                                                    "gpu",    "watch",  "config",  "version",
-                                                    "completion", "help"};
+    static constexpr std::array<std::string_view, 10> COMMANDS{
+        "status",
+        "policy",
+        "display",
+        "session",
+        "gpu",
+        "watch",
+        "config",
+        "version",
+        "completion",
+        "help",
+    };
     auto distance = [](std::string_view left, std::string_view right) {
         std::vector<std::size_t> previous(right.size() + 1);
         std::vector<std::size_t> current(right.size() + 1);
@@ -34,8 +45,11 @@ std::optional<std::string_view> suggestCommand(std::string_view name) {
             current[0] = row;
             for (std::size_t column = 1; column <= right.size(); ++column) {
                 const std::size_t cost = left[row - 1] == right[column - 1] ? 0 : 1;
-                current[column] = std::min({previous[column] + 1, current[column - 1] + 1,
-                                            previous[column - 1] + cost});
+                current[column] = std::min({
+                    previous[column] + 1,
+                    current[column - 1] + 1,
+                    previous[column - 1] + cost,
+                });
             }
             previous = current;
         }
@@ -176,9 +190,9 @@ int main(int argc, char** argv) {
     if (command == "status") {
         bool json{false};
         for (const auto& current : arguments) {
-            if (current == "--json")
+            if (current == "--json") {
                 json = true;
-            else {
+            } else {
                 std::println(stderr, "powerctl: error: unknown argument \"{}\"", current);
                 std::println(stderr, "usage: {} status [--json]", argv[0]);
                 return 2;
@@ -208,6 +222,7 @@ int main(int argc, char** argv) {
 
     if (command == "gpu-run") {
         std::vector<std::string> child;
+        child.reserve(arguments.size());
         for (const auto& argument : arguments)
             child.emplace_back(argument);
         powerctl::GpuPaths paths = powerctl::gpuPathsDefault();

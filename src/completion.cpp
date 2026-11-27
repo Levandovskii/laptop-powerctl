@@ -7,17 +7,42 @@ namespace powerctl {
 namespace {
 
 const std::vector<std::string_view>& commands() {
-    static const std::vector<std::string_view> list{"status",  "policy", "display",    "session",
-                                                    "gpu",     "watch",  "config",     "version",
-                                                    "completion", "help"};
+    static const std::vector<std::string_view> list{
+        "status",
+        "policy",
+        "display",
+        "session",
+        "gpu",
+        "watch",
+        "config",
+        "version",
+        "completion",
+        "help",
+    };
     return list;
 }
 
 const std::vector<std::string_view>& subcommands() {
     static const std::vector<std::string_view> list{
-        "apply", "show",   "get",      "set",    "on",     "off",    "pin",
-        "run",   "reload", "status",   "eco",    "normal", "auto",   "path",
-        "validate", "bash", "zsh",     "help"};
+        "apply",
+        "show",
+        "get",
+        "set",
+        "on",
+        "off",
+        "pin",
+        "run",
+        "reload",
+        "status",
+        "eco",
+        "normal",
+        "auto",
+        "path",
+        "validate",
+        "bash",
+        "zsh",
+        "help",
+    };
     return list;
 }
 

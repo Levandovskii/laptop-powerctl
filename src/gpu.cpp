@@ -1,5 +1,6 @@
 #include "powerctl/gpu.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <charconv>
 #include <csignal>
@@ -32,13 +33,9 @@ std::string join(const std::vector<std::string>& args) {
 }
 
 bool isNumeric(std::string_view text) {
-    if (text.empty())
-        return false;
-    for (const char symbol : text) {
-        if (symbol < '0' || symbol > '9')
-            return false;
-    }
-    return true;
+    return !text.empty() && std::ranges::all_of(text, [](char symbol) {
+        return symbol >= '0' && symbol <= '9';
+    });
 }
 
 bool holdsNvidiaFd(const std::filesystem::path& procRoot, std::string_view pid) {
@@ -159,7 +156,7 @@ bool gpuPinned(const GpuPaths& paths) {
 static std::expected<void, Error> writePinFile(const GpuPaths& paths, std::string_view content) {
     std::error_code error;
     std::ofstream file{paths.pinPath, std::ios::trunc};
-    if (!file)
+    if (!file.is_open())
         return std::unexpected(Error::Io);
     file << content << '\n';
     file.flush();

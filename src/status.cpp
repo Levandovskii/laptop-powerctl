@@ -27,7 +27,9 @@ std::optional<int> toInt(std::string_view text) {
     return value;
 }
 
-std::string sourceName(bool online) { return online ? "ac" : "battery"; }
+std::string_view sourceName(bool online) {
+    return online ? "ac" : "battery";
+}
 
 std::optional<std::string> readOr(const std::filesystem::path& root, std::string_view path) {
     auto value = readSysfs(root, path);
@@ -76,7 +78,7 @@ std::string optionalString(const std::optional<std::string>& value) {
     return value ? std::format("\"{}\"", jsonEscape(*value)) : "null";
 }
 
-std::string optionalText(const std::string& value) {
+std::string optionalText(std::string_view value) {
     return value.empty() ? "null" : std::format("\"{}\"", jsonEscape(value));
 }
 
@@ -99,85 +101,114 @@ std::string formatMode(const OutputState& output) {
     const auto geometry = output.mode.substr(0, separator);
     if (!output.refreshHz || separator == std::string::npos)
         return output.mode;
-    const auto refresh = static_cast<long>(std::lround(*output.refreshHz));
+    const auto refresh = std::lround(*output.refreshHz);
     return std::format("{} @ {} Hz", geometry, refresh);
+}
+
+struct StatusReport {
+    std::optional<std::string> online;
+    std::optional<std::string> capacity;
+    std::optional<std::string> state;
+    std::optional<std::string> profile;
+    std::optional<std::string> chargeTypes;
+    std::optional<OutputState> output;
+    bool gpuLoaded{false};
+};
+
+std::optional<std::string> trimLine(std::string text) {
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
+        text.pop_back();
+    if (text.empty())
+        return std::nullopt;
+    return text;
+}
+
+StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
+    StatusReport report;
+    report.online = readOr(sysfsRoot, "class/power_supply/ADP0/online");
+    report.capacity = readOr(sysfsRoot, "class/power_supply/BAT0/capacity");
+    report.state = readOr(sysfsRoot, "class/power_supply/BAT0/status");
+    report.chargeTypes = readOr(sysfsRoot, "class/power_supply/BAT0/charge_types");
+    const std::array<std::string, 2> command{"powerprofilesctl", "get"};
+    const auto captured = runCaptured(command);
+    if (captured && captured->status == 0)
+        report.profile = trimLine(captured->text);
+    if (auto output = currentOutput(); output)
+        report.output = *output;
+    report.gpuLoaded = sysfsExists(sysfsRoot, "module/nvidia_drm") ||
+                       sysfsExists(sysfsRoot, "module/nvidia");
+    return report;
+}
+
+void printJsonStatus(const StatusReport& report) {
+    std::string refresh{"null"};
+    if (report.output && report.output->refreshHz)
+        refresh = std::format("{}", *report.output->refreshHz);
+    std::println(
+        "{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},\"gpu\":\"{}\","
+        "\"charge_types\":{},\"charge_type\":{},\"mode\":{},\"refresh_hz\":{}}}",
+        report.online ? sourceName(*report.online == "1") : "unknown",
+        report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
+        optionalString(report.state), optionalString(report.profile),
+        report.gpuLoaded ? "loaded" : "unloaded", optionalString(report.chargeTypes),
+        report.chargeTypes ? optionalString(activeChargeType(*report.chargeTypes)) : "null",
+        report.output ? optionalText(report.output->mode) : "null", refresh);
+}
+
+std::string_view profileColor(std::string_view profile) {
+    if (profile == "performance")
+        return COLOR_CYAN;
+    if (profile == "power-saver")
+        return COLOR_GREEN;
+    return COLOR_DIM;
+}
+
+void printHumanStatus(const StatusReport& report, const Config& config) {
+    const bool onAc = report.online && *report.online == "1";
+    std::println("source: {}",
+                 report.online
+                     ? paintOut(sourceName(onAc), onAc ? COLOR_GREEN : COLOR_YELLOW)
+                     : paintOut("unknown", COLOR_DIM));
+
+    if (const auto percent = report.capacity ? toInt(*report.capacity) : std::nullopt)
+        std::println("capacity: {}", paintOut(capacityText(percent), capacityColor(*percent)));
+    else
+        std::println("capacity: unknown");
+
+    const std::string stateText = report.state.value_or("unknown");
+    const bool goodState = stateText == "Full" || stateText == "Charging";
+    std::println("state: {}", paintOut(stateText, goodState ? COLOR_GREEN : COLOR_YELLOW));
+
+    const std::string profileText = report.profile.value_or("unknown");
+    std::println("profile: {}", paintOut(profileText, profileColor(profileText)));
+
+    std::println("drm: {}", report.gpuLoaded
+                                ? paintOut(std::string{markerOn()} + " loaded", COLOR_YELLOW)
+                                : paintOut(std::string{markerOff()} + " unloaded", COLOR_GREEN));
+
+    if (!report.chargeTypes) {
+        std::println("charge_type: absent");
+    } else if (const auto type = activeChargeType(*report.chargeTypes)) {
+        std::println("charge_type: {}", paintOut(chargeLabel(*type), chargeColor(*type)));
+    } else {
+        std::println("charge_type: {}", *report.chargeTypes);
+    }
+
+    const std::string expectedMode = onAc ? config.acMode : config.batteryMode;
+    const bool modeMatches = report.output && report.output->mode == expectedMode;
+    std::println("mode: {}", report.output
+                                ? paintOut(formatMode(*report.output),
+                                           modeMatches ? COLOR_GREEN : COLOR_YELLOW)
+                                : paintOut("unknown", COLOR_DIM));
 }
 
 std::expected<void, Error> printStatus(const Config& config,
                                       const std::filesystem::path& sysfsRoot, bool json) {
-    const auto online = readSysfs(sysfsRoot, "class/power_supply/ADP0/online");
-    const auto capacity = readOr(sysfsRoot, "class/power_supply/BAT0/capacity");
-    const auto state = readOr(sysfsRoot, "class/power_supply/BAT0/status");
-    const std::array<std::string, 2> command{"powerprofilesctl", "get"};
-    const auto profileLine = runCaptured(command);
-    std::optional<std::string> profile;
-    if (profileLine && profileLine->status == 0) {
-        std::string text = profileLine->text;
-        while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
-            text.pop_back();
-        if (!text.empty())
-            profile = text;
-    }
-    const auto chargeTypes = readOr(sysfsRoot, "class/power_supply/BAT0/charge_types");
-    const auto output = currentOutput();
-    const auto gpuLoaded = sysfsExists(sysfsRoot, "module/nvidia_drm") ||
-                           sysfsExists(sysfsRoot, "module/nvidia");
-
-    if (json) {
-        std::string refresh{"null"};
-        if (output && output->refreshHz)
-            refresh = std::format("{}", *output->refreshHz);
-        std::println(
-            "{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},\"gpu\":\"{}\","
-            "\"charge_types\":{},\"charge_type\":{},\"mode\":{},\"refresh_hz\":{}}}",
-            online ? sourceName(*online == "1") : "unknown",
-            capacity ? optionalNumber(toInt(*capacity)) : "null",
-            optionalString(state),
-            optionalString(profile ? std::optional<std::string>{*profile} : std::nullopt),
-            gpuLoaded ? "loaded" : "unloaded",
-            optionalString(chargeTypes),
-            chargeTypes ? optionalString(activeChargeType(*chargeTypes)) : "null",
-            output ? optionalText(output->mode) : "null",
-            refresh);
-        return {};
-    }
-
-    const bool ac = online && *online == "1";
-    std::println("source: {}",
-                 online ? paintOut(sourceName(ac), ac ? COLOR_GREEN : COLOR_YELLOW)
-                        : paintOut("unknown", COLOR_DIM));
-    if (const auto percent = capacity ? toInt(*capacity) : std::nullopt)
-        std::println("capacity: {}", paintOut(capacityText(percent), capacityColor(*percent)));
+    const StatusReport report = collectStatus(sysfsRoot);
+    if (json)
+        printJsonStatus(report);
     else
-        std::println("capacity: unknown");
-    const std::string stateText = state.value_or("unknown");
-    const bool goodState = stateText == "Full" || stateText == "Charging";
-    std::println("state: {}", paintOut(stateText, goodState ? COLOR_GREEN : COLOR_YELLOW));
-    const std::string profileText = profile.value_or("unknown");
-    std::string_view profileColor = COLOR_DIM;
-    if (profileText == "performance")
-        profileColor = COLOR_CYAN;
-    else if (profileText == "balanced")
-        profileColor = COLOR_DIM;
-    else if (profileText == "power-saver")
-        profileColor = COLOR_GREEN;
-    std::println("profile: {}", paintOut(profileText, profileColor));
-    std::println("drm: {}", gpuLoaded ? paintOut(std::string{markerOn()} + " loaded", COLOR_YELLOW)
-                                      : paintOut(std::string{markerOff()} + " unloaded", COLOR_GREEN));
-    if (chargeTypes) {
-        if (const auto type = activeChargeType(*chargeTypes))
-            std::println("charge_type: {}", paintOut(chargeLabel(*type), chargeColor(*type)));
-        else
-            std::println("charge_type: {}", *chargeTypes);
-    } else {
-        std::println("charge_type: absent");
-    }
-    const std::string expectedMode = ac ? config.acMode : config.batteryMode;
-    const bool modeMatches = output && output->mode == expectedMode;
-    std::println("mode: {}", output ? paintOut(formatMode(*output),
-                                              modeMatches ? COLOR_GREEN : COLOR_YELLOW)
-                                   : paintOut("unknown", COLOR_DIM));
+        printHumanStatus(report, config);
     return {};
 }
-
 }

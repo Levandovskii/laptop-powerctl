@@ -1,6 +1,7 @@
 #include "powerctl/config.hpp"
 
 #include <charconv>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <string_view>
@@ -38,7 +39,7 @@ std::expected<bool, Error> parseBoolean(std::string_view text) {
     return std::unexpected(Error::Invalid);
 }
 
-enum class KeyResult { Applied, Unknown, Invalid };
+enum class KeyResult : std::uint8_t { Applied, Unknown, Invalid };
 
 KeyResult applyKey(Config& config, std::string_view key, std::string_view value) {
     if (key == "AC_PROFILE") {
