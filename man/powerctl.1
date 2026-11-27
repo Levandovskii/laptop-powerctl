@@ -1,0 +1,224 @@
+.TH POWERCTL 1 "2026-11-27" "powerctl" "User Commands"
+.SH NAME
+powerctl \- power profiles, display mode and dGPU control for niri laptops
+.SH SYNOPSIS
+.B powerctl
+.RB [ \-h ]
+.RB [ \-\-root
+.IR dir ]
+.RB [ \-\-config
+.IR file ]
+.RB [ \-\-dry-run ]
+.RB [ \-\-verbose ]
+.I command
+.RI [ arguments ]
+.SH DESCRIPTION
+.B powerctl
+applies a power policy for the current power source and keeps the compositor and the
+secondary GPU in a state that matches it.
+It changes the
+.BR power-profiles-daemon (1)
+profile, the niri output mode and variable refresh rate, several sysfs power knobs and,
+when the session is in eco mode, unloads the NVIDIA kernel modules on battery.
+.PP
+The policy is applied on power source transitions: the tool reacts when the AC adapter is
+connected or disconnected. A profile that was changed by hand, from the graphical control
+centre or with
+.BR powerprofilesctl (1),
+is treated as a deliberate choice and is kept until the power source changes.
+.PP
+.RB "The tool never calls " nvidia-smi ,
+because any NVML query wakes the discrete GPU.
+.SH COMMANDS
+.TP
+.B status
+Print the power source, battery capacity and state, the active PPD profile, whether the
+NVIDIA DRM module is loaded, the available charge types and the current niri output mode.
+.TP
+.BI apply " [ac|battery|auto]"
+Apply the policy for the given source. With no argument or with
+.B auto
+the current source is detected. This is also the command that resets a manual profile
+override.
+.TP
+.B watch
+Run in the foreground and follow the power source. Requires a working session bus for
+.BR powerprofilesctl (1)
+and
+.B NIRI_SOCKET
+for display changes; absent pieces are skipped with a warning.
+.TP
+.B gpu status
+Print whether the NVIDIA modules are loaded, whether a pin is held and which processes
+keep
+.I /dev/nvidia*
+open.
+.TP
+.B gpu on | gpu off
+Load or unload the NVIDIA stack through
+.BR powerctl-helper (8).
+Unloading is refused while the GPU is pinned or in use, and the process list is printed.
+.TP
+.B gpu pin on | off
+Create or remove the pin file. While a pin exists the GPU is never unloaded, which keeps a
+long compute job alive.
+.TP
+.BI "gpu run " "command " [ arguments ...]
+Load the modules, mark the GPU pinned, run the command with inherited standard streams,
+remove the pin, then unload the modules again. The command exit status is propagated.
+.B gpu-run
+is an alias for the same operation.
+.TP
+.BI "session " "eco|normal|auto"
+Write
+.I ~/.config/niri/power-mode.kdl
+which tells niri whether to ignore the discrete GPU. Takes effect at the next login only.
+.B eco
+hides the GPU from the compositor, which is what makes unloading possible;
+.B normal
+restores PRIME offload;
+.B auto
+selects eco when the machine is on battery.
+.SH OPTIONS
+.TP
+.B \-\-root \fIdir\fR
+Use another sysfs root. Intended for tests and fixtures.
+.TP
+.B \-\-config \fIfile\fR
+Read another configuration file.
+.TP
+.B \-\-dry-run
+Print the actions that would be performed without executing them. Preconditions such as a
+pin or a busy GPU are still evaluated.
+.TP
+.B \-\-verbose
+Print informational messages to standard error.
+.TP
+.B \-h, \-\-help
+Print usage.
+.SH CONFIGURATION
+The file
+.I /etc/powerctl.conf
+contains
+.I KEY = VALUE
+lines. Unknown keys produce a warning. Keys and defaults:
+.TP
+.B AC_PROFILE\fR (balanced)
+PPD profile while the adapter is connected.
+.TP
+.B BATTERY_PROFILE\fR (power-saver)
+PPD profile while running on battery.
+.TP
+.B OUTPUT_NAME\fR (eDP-1)
+Output passed to
+.BR "niri msg output" .
+.TP
+.B AC_MODE\fR (2560x1600@165.019)
+Output mode while on AC.
+.TP
+.B BATTERY_MODE\fR (2560x1600@60.008)
+Output mode while on battery.
+.TP
+.B AC_VRR\fR (1), .B BATTERY_VRR\fR (0)
+Variable refresh rate per source.
+.TP
+.B GPU_ECO\fR (1)
+Allow unloading the discrete GPU on battery when the session is in eco mode.
+.TP
+.B CHARGE_TARGET\fR (0)
+Reserved. Charge limiting is not applied because the firmware only offers a binary 60 or
+100 percent limit; leave at 0.
+.TP
+.B AUDIO_POWER_SAVE\fR (1)
+Set
+.I snd_hda_intel/power_save
+to 1 on battery and 0 on AC.
+.TP
+.B WIFI_POWER_SAVE\fR (0)
+Set
+.I iwlwifi/power_save
+to Y on battery. Off by default because it adds latency.
+.TP
+.B USB_AUTOSUSPEND\fR (0)
+Set
+.I power/control
+to auto on battery for every USB device. Off by default because some input devices wake
+slowly.
+.TP
+.B NOTIFY\fR (1)
+Show a desktop notification after each applied policy.
+.TP
+.B POLL_INTERVAL_MS\fR (2000)
+Watch polling interval, clamped to at least 200 ms.
+.SH FILES
+.TP
+.I /etc/powerctl.conf
+Configuration.
+.TP
+.I ~/.config/niri/power-mode.kdl
+Session mode include, written by
+.BR "powerctl session" .
+.TP
+.I $XDG_RUNTIME_DIR/powerctl-gpu.pin
+Pin file holding the PID that asked to keep the GPU loaded.
+.TP
+.I /usr/local/bin/powerctl-helper
+Setuid root helper, member of group wheel only, accepting
+.BR "gpu-on" ,
+.BR "gpu-off" ,
+.B "pm-set"
+and
+.BR "usb-autosuspend" .
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Runtime failure: profile could not be applied, GPU busy, helper refused, file not writable.
+.TP
+.B 2
+Usage error or an unrecognised command.
+.SH EXAMPLES
+Preview what happens when the charger is removed:
+.PP
+.RS 4
+powerctl apply battery \-\-dry-run
+.RE
+.PP
+Keep the GPU loaded during a long job:
+.PP
+.RS 4
+powerctl gpu pin on
+.RE
+.PP
+Run one CUDA program and release the GPU afterwards:
+.PP
+.RS 4
+powerctl gpu run ./train \-\-epochs 3
+.RE
+.PP
+Prepare an eco session:
+.PP
+.RS 4
+powerctl session eco
+.RE
+.SH NOTES
+Runtime D3 is not supported by this platform, so a loaded discrete GPU draws about 11 W
+regardless of its P-state. Unloading the modules is the only way to reach zero, and that
+requires the compositor to ignore the device, which is why eco mode needs a relogin.
+.PP
+The LED panel has two modes, 165 Hz and 60 Hz. Variable refresh rate is supported by the
+panel and is enabled on AC only by default.
+.PP
+The firmware exposes charge types
+.IR Standard ,
+.I Fast
+and
+.IR Long_Life ;
+.I Long_Life
+stops near 60 percent. There is no 70 to 75 percent threshold.
+.SH SEE ALSO
+.BR powerprofilesctl (1),
+.BR upower (1),
+.BR niri (1)

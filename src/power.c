@@ -90,10 +90,22 @@ int powerApply(const Config* cfg, const char* sysfsRoot, PowerSource src, bool d
     return profileResult == 0 ? 0 : -1;
 }
 
+static void copyText(char* dst, size_t dstSize, const char* value) {
+    if (dstSize == 0)
+        return;
+    size_t len = strlen(value);
+    if (len >= dstSize)
+        len = dstSize - 1;
+    memcpy(dst, value, len);
+    dst[len] = '\0';
+}
+
 int powerWatchRun(const Config* cfg, const PowerWatchIo* io, int maxTicks) {
     PowerSource previous = POWER_UNKNOWN;
     char current[CONFIG_PROFILE_LEN];
+    char overrideValue[CONFIG_PROFILE_LEN] = "";
     int failures = 0;
+    bool started = false;
     for (int tick = 0; maxTicks < 0 || tick < maxTicks; tick++) {
         if (io->stopFlag != NULL && *io->stopFlag != 0)
             break;
@@ -103,22 +115,34 @@ int powerWatchRun(const Config* cfg, const PowerWatchIo* io, int maxTicks) {
             continue;
         }
         const char* desired = powerProfileFor(cfg, source);
-        bool transition = source != previous;
-        bool drift = false;
-        if (!transition && io->readProfile != NULL) {
-            if (io->readProfile(io->ctx, current, sizeof current) == 0)
-                drift = strcmp(current, desired) != 0;
+        bool transition = !started || source != previous;
+        bool attempt = false;
+        if (transition) {
+            overrideValue[0] = '\0';
+            attempt = true;
+        } else if (io->readProfile != NULL &&
+                   io->readProfile(io->ctx, current, sizeof current) == 0) {
+            if (strcmp(current, desired) == 0) {
+                attempt = false;
+            } else if (overrideValue[0] != '\0' && strcmp(current, overrideValue) == 0) {
+                attempt = false;
+            } else if (failures == 0) {
+                copyText(overrideValue, sizeof overrideValue, current);
+                logInfo("keeping manually selected profile %s until the power source changes",
+                        current);
+                attempt = false;
+            } else if ((tick % DRIFT_RETRY_TICKS) == 0) {
+                attempt = true;
+            }
         }
-        bool attempt = transition || drift;
-        if (attempt && !transition && failures > 0 && (tick % DRIFT_RETRY_TICKS) != 0)
-            attempt = false;
         if (attempt) {
-            if (io->apply(io->ctx, cfg, source) != 0)
-                failures++;
-            else
+            if (io->apply(io->ctx, cfg, source) == 0)
                 failures = 0;
+            else
+                failures++;
         }
         previous = source;
+        started = true;
         io->sleepMs(io->ctx, cfg->pollIntervalMs);
     }
     return 0;

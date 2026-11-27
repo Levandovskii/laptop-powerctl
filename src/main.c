@@ -21,13 +21,31 @@ static void handleStop(int signalNumber) {
     gStopFlag = 1;
 }
 
-static void printUsage(const char* program) {
-    fprintf(stderr,
-            "usage: %s [--root DIR] [--config PATH] [--dry-run] [--verbose] <command>\n",
-            program);
-    fprintf(stderr, "commands: status | apply [ac|battery|auto] | watch |\n");
-    fprintf(stderr,
-            "          gpu <status|on|off|pin|run> | gpu-run <cmd> | session <eco|normal|auto>\n");
+static void printUsage(FILE* stream, const char* program) {
+    fprintf(stream, "usage: %s [OPTIONS] <command> [arguments]\n\n", program);
+    fprintf(stream, "commands:\n");
+    fprintf(stream,
+            "  status                     power source, charge, PPD profile, dGPU, display mode\n");
+    fprintf(stream,
+            "  apply [ac|battery|auto]    apply the policy for that source (default: auto)\n");
+    fprintf(stream,
+            "  watch                      follow AC/battery; manual profile changes are kept\n");
+    fprintf(stream, "                             until the power source changes\n");
+    fprintf(stream,
+            "  gpu status                 modules, pin and processes holding /dev/nvidia*\n");
+    fprintf(stream,
+            "  gpu on|off                 load or unload the nvidia stack via powerctl-helper\n");
+    fprintf(stream, "  gpu pin on|off             keep the dGPU loaded while a job runs\n");
+    fprintf(stream, "  gpu run <cmd> [args...]    load, run, unload (alias: gpu-run)\n");
+    fprintf(stream,
+            "  session eco|normal|auto    niri session mode, eco hides the dGPU (relogin)\n\n");
+    fprintf(stream, "options:\n");
+    fprintf(stream, "  --root DIR       sysfs root, default /sys\n");
+    fprintf(stream, "  --config PATH    config file, default /etc/powerctl.conf\n");
+    fprintf(stream, "  --dry-run        print what would be done, change nothing\n");
+    fprintf(stream, "  --verbose        log info messages to stderr\n");
+    fprintf(stream, "  -h, --help       show this help\n\n");
+    fprintf(stream, "configuration keys and caveats: man powerctl\n");
 }
 
 static void compactTrailingFlags(int* argCount, char* args[], bool* dryRun, bool* verbose) {
@@ -168,10 +186,10 @@ int main(int argc, char* argv[]) {
             logSetVerbose(true);
             index++;
         } else if (strcmp(current, "--help") == 0 || strcmp(current, "-h") == 0) {
-            printUsage(argv[0]);
+            printUsage(stdout, argv[0]);
             return 0;
         } else if (current[0] == '-' && current[1] != '\0') {
-            printUsage(argv[0]);
+            printUsage(stderr, argv[0]);
             return 2;
         } else {
             break;
@@ -179,7 +197,7 @@ int main(int argc, char* argv[]) {
     }
 
     if (index >= argc) {
-        printUsage(argv[0]);
+        printUsage(stderr, argv[0]);
         return 2;
     }
 
@@ -242,6 +260,6 @@ int main(int argc, char* argv[]) {
         return commandSession(sysfsRoot, &cfg, argCount, args);
 
     logError("unknown command: %s", command);
-    printUsage(argv[0]);
+    printUsage(stderr, argv[0]);
     return 2;
 }

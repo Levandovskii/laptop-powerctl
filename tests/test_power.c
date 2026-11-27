@@ -105,14 +105,38 @@ static void testWatchAppliesOnTransition(void) {
     ASSERT_INT_EQ(fake.sleepCount, 5);
 }
 
-static void testWatchReconcilesDrift(void) {
+static void testWatchKeepsManualChange(void) {
     static const PowerSource sources[] = {POWER_AC, POWER_AC, POWER_AC};
-    static const char* const profiles[] = {"balanced", "performance", "balanced"};
+    static const char* const profiles[] = {"performance"};
     FakeIo fake = {0};
     fake.sources = sources;
     fake.sourceCount = 3;
     fake.profiles = profiles;
-    fake.profileCount = 3;
+    fake.profileCount = 1;
+    copyText(fake.current, sizeof fake.current, "balanced");
+    Config cfg;
+    configDefaults(&cfg);
+    PowerWatchIo io = {
+        .readSource = fakeReadSource,
+        .readProfile = fakeReadProfile,
+        .apply = fakeApply,
+        .sleepMs = fakeSleep,
+        .stopFlag = NULL,
+        .ctx = &fake,
+    };
+    ASSERT_INT_EQ(powerWatchRun(&cfg, &io, 3), 0);
+    ASSERT_INT_EQ(fake.applyCount, 1);
+    ASSERT_STR_EQ(fake.current, "performance");
+}
+
+static void testWatchDropsManualChangeOnTransition(void) {
+    static const PowerSource sources[] = {POWER_AC, POWER_AC, POWER_BATTERY};
+    static const char* const profiles[] = {"performance"};
+    FakeIo fake = {0};
+    fake.sources = sources;
+    fake.sourceCount = 3;
+    fake.profiles = profiles;
+    fake.profileCount = 1;
     copyText(fake.current, sizeof fake.current, "balanced");
     Config cfg;
     configDefaults(&cfg);
@@ -126,7 +150,7 @@ static void testWatchReconcilesDrift(void) {
     };
     ASSERT_INT_EQ(powerWatchRun(&cfg, &io, 3), 0);
     ASSERT_INT_EQ(fake.applyCount, 2);
-    ASSERT_STR_EQ(fake.current, "balanced");
+    ASSERT_STR_EQ(fake.current, "power-saver");
 }
 
 static void testWatchStopsOnFlag(void) {
@@ -234,7 +258,8 @@ int main(void) {
     testPowerSourceMissingIsUnknown();
     testProfileChoice();
     testWatchAppliesOnTransition();
-    testWatchReconcilesDrift();
+    testWatchKeepsManualChange();
+    testWatchDropsManualChangeOnTransition();
     testWatchStopsOnFlag();
     testWatchUnknownSourceSkips();
     testWatchBacksOffAfterFailure();

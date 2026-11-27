@@ -36,6 +36,8 @@ else
     echo "  echo 'modules=\"ideapad_laptop\"' >> /etc/conf.d/modules" >&2
 fi
 
+install -Dm644 "$SRC_DIR/man/powerctl.1" /usr/share/man/man1/powerctl.1
+
 if [ ! -f /etc/powerctl.conf ]; then
     install -Dm644 "$SRC_DIR/etc/powerctl.conf" /etc/powerctl.conf
 fi
