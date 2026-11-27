@@ -57,3 +57,17 @@
 2. Допустимые значения `fan_mode` и `usb_charging`.
 3. Освобождает ли niri dGPU при `ignore-drm-device` (проверка `/proc/<niri>/fd`).
 4. Успешность `modprobe -r nvidia_drm` в eco-сессии и повторная загрузка через helper.
+
+## Ревизия 2 (2026-11-27): C++23 и CLI v2
+
+Решения, принятые после эксплуатации v1:
+
+- Язык — C++23 (g++ 16). Причина не в моде, а в типах: `std::expected` не даёт молча потерять ошибку (именно так возник дефект «`powerApply` глотает провал профиля»), `std::string`/`std::filesystem` убирают буферы и `pathJoin`, RAII убирает ручные `fclose`, `std::print` — форматные строки.
+- Отброшено: модули, корутины, ranges-цепочки, исключения в setuid-helper.
+- Тесты — Catch2 v3 (`dev-cpp/catch` 3.16.1) с `catch_discover_tests`; самодельный `test.h` удаляется.
+- CLI приведён к одной грамматике «существительное + глагол»: `policy`, `display`, `gpu`, `session`, `config` плюс одиночные `status`, `watch`, `version`, `help`, `completion`.
+- Отдельной команды смены только CPU-профиля нет: профиль меняется через GUI, `powerprofilesctl` или `policy apply`; `watch` уважает ручной выбор до смены источника.
+- `--json` только у read-команд, схема полей фиксирована и покрыта тестами.
+- Коды возврата `0/1/2/3`, где `3` — отказ по предусловию (busy, pinned, нет `NIRI_SOCKET`, второй экземпляр `watch`).
+- `watch` получает `flock` на `$XDG_RUNTIME_DIR/powerctl-watch.lock`, `watch reload` через `SIGUSR1` и `watch --once`; обновление бинаря больше не требует `killall`.
+- Конфиг: `/etc/powerctl.conf` как база, `~/.config/powerctl/config` как оверрайд; `config show` печатает источник каждого значения.
