@@ -247,6 +247,22 @@ int gpuSessionModeWrite(const char* path, bool eco) {
     return 0;
 }
 
+bool gpuSessionModeIsEco(const char* path) {
+    FILE* file = fopen(path, "r");
+    if (file == NULL)
+        return false;
+    char line[256];
+    bool eco = false;
+    while (fgets(line, sizeof line, file) != NULL) {
+        if (strstr(line, "ignore-drm-device") != NULL) {
+            eco = true;
+            break;
+        }
+    }
+    fclose(file);
+    return eco;
+}
+
 static int gpuRunCommand(char* argv[]) {
     pid_t pid = 0;
     if (posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ) != 0)

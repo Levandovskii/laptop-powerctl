@@ -24,6 +24,7 @@ int gpuUnload(const GpuPaths* paths, bool dryRun);
 int gpuLoad(const GpuPaths* paths, bool dryRun);
 int gpuSessionModeContent(bool eco, char* buf, size_t bufSize);
 int gpuSessionModeWrite(const char* path, bool eco);
+bool gpuSessionModeIsEco(const char* path);
 int gpuRun(const GpuPaths* paths, int argc, char* argv[]);
 
 #endif

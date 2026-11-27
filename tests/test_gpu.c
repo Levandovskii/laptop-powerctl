@@ -194,6 +194,12 @@ static void testGpuRunRestoresEcoState(void) {
     unsetenv("SYSDIR");
 }
 
+static void testSessionModeIsEco(void) {
+    ASSERT_TRUE(gpuSessionModeIsEco("tests/fixtures/niri_eco.kdl"));
+    ASSERT_FALSE(gpuSessionModeIsEco("tests/fixtures/niri_normal.kdl"));
+    ASSERT_FALSE(gpuSessionModeIsEco("tests/fixtures/missing.kdl"));
+}
+
 int main(void) {
     testStateLoaded();
     testStateUnloaded();
@@ -211,5 +217,6 @@ int main(void) {
     testSessionContentNormal();
     testSessionContentTooSmall();
     testGpuRunRestoresEcoState();
+    testSessionModeIsEco();
     return testReport("test_gpu");
 }

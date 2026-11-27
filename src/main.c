@@ -26,7 +26,8 @@ static void printUsage(const char* program) {
             "usage: %s [--root DIR] [--config PATH] [--dry-run] [--verbose] <command>\n",
             program);
     fprintf(stderr, "commands: status | apply [ac|battery|auto] | watch |\n");
-    fprintf(stderr, "          gpu <status|on|off|pin|run> | session <eco|normal|auto>\n");
+    fprintf(stderr,
+            "          gpu <status|on|off|pin|run> | gpu-run <cmd> | session <eco|normal|auto>\n");
 }
 
 static void compactTrailingFlags(int* argCount, char* args[], bool* dryRun, bool* verbose) {
@@ -188,7 +189,9 @@ int main(int argc, char* argv[]) {
 
     signal(SIGPIPE, SIG_IGN);
 
-    bool passThrough = strcmp(command, "gpu") == 0 && argCount > 0 && strcmp(args[0], "run") == 0;
+    bool passThrough =
+        (strcmp(command, "gpu") == 0 && argCount > 0 && strcmp(args[0], "run") == 0) ||
+        strcmp(command, "gpu-run") == 0;
     if (!passThrough) {
         bool trailingVerbose = false;
         compactTrailingFlags(&argCount, args, &dryRun, &trailingVerbose);
@@ -226,6 +229,14 @@ int main(int argc, char* argv[]) {
 
     if (strcmp(command, "gpu") == 0)
         return commandGpu(&gpuPaths, argCount, args, dryRun);
+
+    if (strcmp(command, "gpu-run") == 0) {
+        if (argCount < 1) {
+            fprintf(stderr, "usage: gpu-run <command> [args...]\n");
+            return 2;
+        }
+        return gpuRun(&gpuPaths, argCount, args);
+    }
 
     if (strcmp(command, "session") == 0)
         return commandSession(sysfsRoot, &cfg, argCount, args);

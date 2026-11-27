@@ -2,16 +2,19 @@
 
 #include "powerctl/display.h"
 #include "powerctl/exec.h"
+#include "powerctl/gpu.h"
 #include "powerctl/log.h"
 #include "powerctl/notify.h"
 #include "powerctl/pm.h"
 #include "powerctl/sysfs.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
 #define DRIFT_RETRY_TICKS 15
+#define PATH_BUFFER_LEN 512
 
 PowerSource powerSourceOf(const char* sysfsRoot) {
     char value[8];
@@ -43,10 +46,37 @@ int powerApplyProfile(const Config* cfg, PowerSource src, bool dryRun) {
     return 0;
 }
 
+bool powerShouldUnloadGpu(const Config* cfg, PowerSource src, bool sessionIsEco) {
+    return src == POWER_BATTERY && cfg->gpuEco != 0 && sessionIsEco;
+}
+
+static const char* sessionIncludePath(void) {
+    static char path[PATH_BUFFER_LEN];
+    const char* home = getenv("HOME");
+    if (home == NULL || home[0] == '\0')
+        return NULL;
+    size_t homeLen = strlen(home);
+    const char* relative = "/.config/niri/power-mode.kdl";
+    size_t relativeLen = strlen(relative);
+    if (homeLen + relativeLen + 1 > sizeof path)
+        return NULL;
+    memcpy(path, home, homeLen);
+    memcpy(path + homeLen, relative, relativeLen + 1);
+    return path;
+}
+
 int powerApply(const Config* cfg, const char* sysfsRoot, PowerSource src, bool dryRun) {
     int profileResult = powerApplyProfile(cfg, src, dryRun);
     displayApply(cfg, src, dryRun);
     pmApply(cfg, sysfsRoot, src, dryRun);
+    const char* sessionPath = sessionIncludePath();
+    bool sessionIsEco = sessionPath != NULL && gpuSessionModeIsEco(sessionPath);
+    if (powerShouldUnloadGpu(cfg, src, sessionIsEco)) {
+        GpuPaths gpuPaths;
+        gpuPathsDefault(&gpuPaths);
+        gpuPaths.sysfsRoot = sysfsRoot;
+        gpuUnload(&gpuPaths, dryRun);
+    }
     if (dryRun || cfg->notify == 0)
         return profileResult == 0 ? 0 : -1;
     const char* summary = src == POWER_BATTERY ? "Power: battery" : "Power: AC";

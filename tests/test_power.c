@@ -195,6 +195,16 @@ static void testWatchBacksOffAfterFailure(void) {
     ASSERT_INT_EQ(fake.applyCount, 3);
 }
 
+static void testShouldUnloadGpu(void) {
+    Config cfg;
+    configDefaults(&cfg);
+    ASSERT_TRUE(powerShouldUnloadGpu(&cfg, POWER_BATTERY, true));
+    ASSERT_FALSE(powerShouldUnloadGpu(&cfg, POWER_AC, true));
+    ASSERT_FALSE(powerShouldUnloadGpu(&cfg, POWER_BATTERY, false));
+    cfg.gpuEco = 0;
+    ASSERT_FALSE(powerShouldUnloadGpu(&cfg, POWER_BATTERY, true));
+}
+
 static void testApplyReportsProfileFailure(void) {
     unsetenv("NIRI_SOCKET");
     const char* savedPath = getenv("PATH");
@@ -228,6 +238,7 @@ int main(void) {
     testWatchStopsOnFlag();
     testWatchUnknownSourceSkips();
     testWatchBacksOffAfterFailure();
+    testShouldUnloadGpu();
     testApplyReportsProfileFailure();
     return testReport("test_power");
 }

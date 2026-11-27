@@ -7,7 +7,7 @@
 - Автоматически переключает профиль `power-profiles-daemon` по источнику питания (AC ↔ батарея) и сверяет фактическое состояние с желаемым каждые `POLL_INTERVAL_MS`.
 - Переключает режим экрана: 165 Гц и VRR на AC, 60 Гц и VRR off на батарее, через `niri msg`.
 - Показывает уведомления через noctalia (fallback `notify-send`).
-- Управляет dGPU: `gpu status`, `gpu on|off`, `gpu pin`, `gpu-run <cmd>`; в eco-сессии niri не открывает dGPU, поэтому модули можно выгрузить и вернуть ~11 Вт.
+- Управляет dGPU: `gpu status`, `gpu on|off`, `gpu pin`, `gpu run <cmd>` (алиас `gpu-run`); в eco-сессии niri не открывает dGPU, поэтому модули можно выгрузить и вернуть ~11 Вт.
 - Тюнит sysfs через setuid-helper: `snd_hda_intel/power_save`, `iwlwifi/power_save`, `VPC2004:00/usb_charging`, опционально USB autosuspend.
 
 `nvidia-smi` не вызывается нигде: он сам будит dGPU.
@@ -30,7 +30,7 @@ powerctl apply [ac|battery|auto] [--dry-run]
 powerctl watch
 powerctl gpu status
 powerctl session eco|normal|auto      # нужен перелогин
-powerctl gpu-run nvidia-smi
+powerctl gpu run nvidia-smi
 ```
 
 ## Eco-сессия
