@@ -12,6 +12,9 @@
 
 namespace powerctl {
 
+std::optional<std::string> activeChargeType(std::string_view rawTypes);
+std::string formatMode(const OutputState& output);
+
 std::expected<void, Error>
 printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool json);
 
