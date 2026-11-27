@@ -47,55 +47,69 @@ void installHandlers() {
 
 } // namespace
 
-std::expected<void, Error> watchRun(const Config& config, WatchIo& io, int maxTicks) {
+enum class Action { Skip, Apply };
+
+struct WatchState {
     PowerSource previous{PowerSource::Unknown};
     std::string overrideValue;
     int failures{0};
     bool started{false};
+};
+
+namespace {
+
+Action decideAction(const Config& config, WatchIo& io, PowerSource source, int tick,
+                    WatchState& state) {
+    const std::string desired{profileFor(config, source)};
+    if (!state.started || source != state.previous) {
+        state.overrideValue.clear();
+        return Action::Apply;
+    }
+    if (!io.readProfile)
+        return Action::Skip;
+    const auto current = io.readProfile();
+    if (!current)
+        return Action::Skip;
+    if (*current == desired)
+        return Action::Skip;
+    if (!state.overrideValue.empty() && *current == state.overrideValue)
+        return Action::Skip;
+    if (state.failures == 0) {
+        state.overrideValue = *current;
+        logInfo("keeping manually selected profile {} until the power source changes", *current);
+        return Action::Skip;
+    }
+    return tick % DRIFT_RETRY_TICKS == 0 ? Action::Apply : Action::Skip;
+}
+
+}
+
+std::expected<void, Error> watchRun(const Config& config, WatchIo& io, int maxTicks) {
+    WatchState state;
     for (int tick = 0; maxTicks < 0 || tick < maxTicks; ++tick) {
         if (io.stopFlag != nullptr && *io.stopFlag != 0)
             return {};
         if (io.reloadRequested != nullptr && *io.reloadRequested != 0) {
             *io.reloadRequested = 0;
-            started = false;
+            state.started = false;
         }
         const PowerSource source = io.readSource();
         if (source == PowerSource::Unknown) {
             io.sleep(std::chrono::milliseconds{config.pollIntervalMs});
             continue;
         }
-        const std::string desired{profileFor(config, source)};
-        const bool transition = !started || source != previous;
-        bool attempt{false};
-        if (transition) {
-            overrideValue.clear();
-            attempt = true;
-        } else if (io.readProfile) {
-            const auto current = io.readProfile();
-            if (current) {
-                if (*current == desired) {
-                } else if (!overrideValue.empty() && *current == overrideValue) {
-                } else if (failures == 0) {
-                    overrideValue = *current;
-                    logInfo("keeping manually selected profile {} until the power source changes",
-                            *current);
-                } else if (tick % DRIFT_RETRY_TICKS == 0) {
-                    attempt = true;
-                }
-            }
-        }
-        if (attempt) {
+        if (decideAction(config, io, source, tick, state) == Action::Apply) {
             const auto applied = io.apply(source);
             if (!applied) {
                 if (io.failFast)
                     return std::unexpected(applied.error());
-                ++failures;
+                ++state.failures;
             } else {
-                failures = 0;
+                state.failures = 0;
             }
         }
-        previous = source;
-        started = true;
+        state.previous = source;
+        state.started = true;
         io.sleep(std::chrono::milliseconds{config.pollIntervalMs});
     }
     return {};
