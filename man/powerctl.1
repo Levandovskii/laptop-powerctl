@@ -293,11 +293,10 @@ Changing the PPD profile needs polkit action
 .BR org.freedesktop.UPower.PowerProfiles.switch-profile
 with
 .I allow_active
-permission. The helper changes the profile as root through
-.BR "profile-set" ,
-so the tool keeps working even when the polkit daemon loses track of the session after a
-relogin, which happens on this machine: polkitd is D-Bus activated and does not follow elogind
-session changes.
+permission, or root privileges. The helper performs the change as root, so the policy is applied
+even when polkit does not consider the session active; if both paths fail, check that
+.B powerctl-helper
+is installed with the setuid bit and that the session is active.
 .PP
 The panel offers 165 Hz and 60 Hz. VRR is supported and is enabled on AC only by default.
 .PP

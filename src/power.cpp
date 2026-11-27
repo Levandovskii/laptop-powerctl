@@ -60,8 +60,8 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
         logInfo("power profile set to {}", profile);
         return {};
     }
-    logWarn("failed to set power profile {}; either reinstall the helper (powerctl-helper "
-            "profile-set) or fix polkit",
+    logWarn("failed to set power profile {}; check that powerctl-helper is installed with the "
+            "setuid bit and that polkit authorizes profile changes",
             profile);
     return std::unexpected(Error::Spawn);
 }
