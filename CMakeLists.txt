@@ -25,6 +25,8 @@ add_library(powerctl_core STATIC
     src/display.cpp
     src/session.cpp
     src/notify.cpp
+    src/gpu.cpp
+    src/pm.cpp
     src/power.cpp
     src/watch.cpp
     src/status.cpp
@@ -34,6 +36,21 @@ target_include_directories(powerctl_core PUBLIC include)
 
 add_executable(powerctl src/main.cpp)
 target_link_libraries(powerctl PRIVATE powerctl_core)
+
+add_library(powerctl_helper_core STATIC
+    src/error.cpp
+    src/sysfs.cpp
+    src/exec.cpp
+    src/log.cpp
+    src/gpu.cpp
+    src/pm.cpp
+)
+target_include_directories(powerctl_helper_core PUBLIC include)
+target_compile_options(powerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
+
+add_executable(powerctl-helper src/helper_main.cpp)
+target_link_libraries(powerctl-helper PRIVATE powerctl_helper_core)
+target_compile_options(powerctl-helper PRIVATE -fno-exceptions -fno-rtti)
 
 enable_testing()
 
@@ -47,6 +64,9 @@ set(POWERCTL_TESTS
     test_niri
     test_display
     test_session
+    test_gpu
+    test_pm
+    test_helper
 )
 
 foreach(test_name IN LISTS POWERCTL_TESTS)

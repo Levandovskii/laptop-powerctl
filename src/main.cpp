@@ -11,6 +11,7 @@
 
 #include "powerctl/config.hpp"
 #include "powerctl/display.hpp"
+#include "powerctl/gpu.hpp"
 #include "powerctl/error.hpp"
 #include "powerctl/json.hpp"
 #include "powerctl/log.hpp"
@@ -41,6 +42,10 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  display set [--refresh <hz>] [--vrr <on|off>] [--dry-run]");
     std::println(stream, "  session get [--json]         niri session mode");
     std::println(stream, "  session set <eco|normal|auto>");
+    std::println(stream, "  gpu status [--json]          modules, pin and processes holding /dev/nvidia*");
+    std::println(stream, "  gpu on|off [--dry-run]       load or unload the nvidia stack");
+    std::println(stream, "  gpu pin <on|off>             keep the dGPU loaded while a job runs");
+    std::println(stream, "  gpu run <command> [args...]  load, run, unload (alias: gpu-run)");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");
     std::println(stream, "  watch reload                 ask the running daemon to re-apply");
     std::println(stream, "  version                      print version");
@@ -289,6 +294,89 @@ int commandSession(const Globals& globals, const powerctl::Config& config,
     return 2;
 }
 
+int commandGpu(const Globals& globals, std::span<const std::string_view> arguments,
+               std::string_view program) {
+    if (arguments.empty()) {
+        std::println(stderr, "powerctl: error: missing gpu subcommand");
+        std::println(stderr, "usage: {} gpu <status|on|off|pin|run> [options]", program);
+        return 2;
+    }
+    const std::string_view subcommand = arguments.front();
+    powerctl::GpuPaths paths = powerctl::gpuPathsDefault();
+    paths.sysfsRoot = globals.sysfsRoot;
+
+    if (subcommand == "run") {
+        std::vector<std::string> command;
+        for (std::size_t index = 1; index < arguments.size(); ++index)
+            command.emplace_back(arguments[index]);
+        const auto result = powerctl::gpuRun(paths, command);
+        if (!result)
+            return reportError(result.error(), "gpu run failed");
+        return *result;
+    }
+
+    bool json{false};
+    bool dryRun{false};
+    std::string_view pinAction;
+    for (std::size_t index = 1; index < arguments.size(); ++index) {
+        const std::string_view current = arguments[index];
+        if (current == "--json")
+            json = true;
+        else if (current == "--dry-run")
+            dryRun = true;
+        else if (subcommand == "pin")
+            pinAction = current;
+        else {
+            std::println(stderr, "powerctl: error: unknown argument \"{}\"", current);
+            return 2;
+        }
+    }
+
+    if (subcommand == "status") {
+        const auto state = powerctl::gpuStateOf(paths);
+        const auto busy = powerctl::gpuBusyPids(paths);
+        const bool pinned = powerctl::gpuPinned(paths);
+        if (json) {
+            std::string pids;
+            for (const auto pid : busy) {
+                if (!pids.empty())
+                    pids += ',';
+                pids += std::to_string(pid);
+            }
+            std::println("{{\"state\":\"{}\",\"pinned\":{},\"busy\":[{}]}}",
+                         powerctl::gpuStateName(state), pinned, pids);
+            return 0;
+        }
+        std::println("state: {}", powerctl::gpuStateName(state));
+        std::println("pinned: {}", pinned ? "yes" : "no");
+        if (busy.empty())
+            std::println("busy: 0");
+        else
+            std::println("busy: {} pids {}", busy.size(), busy.front());
+        return 0;
+    }
+    if (subcommand == "on" || subcommand == "off") {
+        const auto result = subcommand == "on" ? powerctl::gpuLoad(paths, dryRun)
+                                               : powerctl::gpuUnload(paths, dryRun);
+        if (!result)
+            return reportError(result.error(), subcommand == "on" ? "cannot load the dGPU"
+                                                                  : "cannot unload the dGPU");
+        return 0;
+    }
+    if (subcommand == "pin") {
+        if (pinAction != "on" && pinAction != "off") {
+            std::println(stderr, "usage: {} gpu pin <on|off>", program);
+            return 2;
+        }
+        const auto result = powerctl::gpuPinWrite(paths, pinAction == "on");
+        if (!result)
+            return reportError(result.error(), "cannot update the pin file");
+        return 0;
+    }
+    std::println(stderr, "powerctl: error: unknown gpu subcommand \"{}\"", subcommand);
+    return 2;
+}
+
 int commandWatch(const Globals& globals, const powerctl::Config& config,
                  std::span<const std::string_view> arguments, std::string_view program) {
     bool once{false};
@@ -412,6 +500,21 @@ int main(int argc, char** argv) {
 
     if (command == "session")
         return commandSession(globals, *config, arguments, argv[0]);
+
+    if (command == "gpu")
+        return commandGpu(globals, arguments, argv[0]);
+
+    if (command == "gpu-run") {
+        std::vector<std::string> child;
+        for (const auto& argument : arguments)
+            child.emplace_back(argument);
+        powerctl::GpuPaths paths = powerctl::gpuPathsDefault();
+        paths.sysfsRoot = globals.sysfsRoot;
+        const auto result = powerctl::gpuRun(paths, child);
+        if (!result)
+            return reportError(result.error(), "gpu-run failed");
+        return *result;
+    }
 
     if (command == "watch")
         return commandWatch(globals, *config, arguments, argv[0]);

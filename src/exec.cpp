@@ -1,5 +1,6 @@
 #include "powerctl/exec.hpp"
 
+#include <cerrno>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +37,16 @@ std::vector<char*> toArgv(std::span<const std::string> args) {
 }
 
 int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
+    if (timeout.count() <= 0) {
+        int status = 0;
+        while (waitpid(pid, &status, 0) == -1) {
+            if (errno != EINTR)
+                return -1;
+        }
+        if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+            return 0;
+        return -1;
+    }
     std::chrono::milliseconds waited{0};
     while (waited < timeout) {
         int status = 0;
@@ -87,6 +98,25 @@ int runCommandInherit(std::span<const std::string> args, std::chrono::millisecon
     if (posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ) != 0)
         return -1;
     return waitForChild(pid, timeout);
+}
+
+std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
+                                           std::chrono::milliseconds timeout) {
+    if (args.empty())
+        return std::unexpected(Error::Usage);
+    auto argv = toArgv(args);
+    pid_t pid = 0;
+    if (posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ) != 0)
+        return std::unexpected(Error::Spawn);
+    int status = 0;
+    while (waitpid(pid, &status, 0) == -1) {
+        if (errno != EINTR)
+            return std::unexpected(Error::Spawn);
+    }
+    (void)timeout;
+    if (!WIFEXITED(status))
+        return 1;
+    return WEXITSTATUS(status);
 }
 
 std::expected<std::string, Error> captureOutput(std::string_view shellCommand) {

@@ -10,6 +10,9 @@
 #include "powerctl/json.hpp"
 #include "powerctl/log.hpp"
 #include "powerctl/notify.hpp"
+#include "powerctl/pm.hpp"
+#include "powerctl/gpu.hpp"
+#include "powerctl/session.hpp"
 #include "powerctl/sysfs.hpp"
 
 namespace powerctl {
@@ -54,6 +57,10 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
     return {};
 }
 
+bool powerShouldUnloadGpu(const Config& config, PowerSource source, bool sessionIsEco) {
+    return source == PowerSource::Battery && config.gpuEco && sessionIsEco;
+}
+
 std::expected<void, Error> applyPolicy(const Config& config,
                                        const std::filesystem::path& sysfsRoot,
                                        PowerSource source, bool dryRun) {
@@ -65,6 +72,20 @@ std::expected<void, Error> applyPolicy(const Config& config,
     const auto display = applyDisplay(config, source, dryRun);
     if (!display && display.error() != Error::Unsupported)
         logWarn("display step failed: {}", describe(display.error()));
+
+    if (const auto pm = pmApply(config, sysfsRoot, source, dryRun); !pm)
+        logWarn("pm step failed: {}", describe(pm.error()));
+
+    if (powerShouldUnloadGpu(config, source, sessionIsEco(sessionIncludePath()))) {
+        GpuPaths paths = gpuPathsDefault();
+        paths.sysfsRoot = sysfsRoot;
+        if (const auto unloaded = gpuUnload(paths, dryRun); !unloaded) {
+            if (unloaded.error() == Error::Busy)
+                logInfo("dGPU stays loaded: {}", describe(unloaded.error()));
+            else
+                logWarn("cannot unload the dGPU: {}", describe(unloaded.error()));
+        }
+    }
 
     if (config.notify && !dryRun) {
         const std::string summary =
