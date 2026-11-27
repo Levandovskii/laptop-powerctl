@@ -8,9 +8,11 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unistd.h>
 #include <vector>
 
 #include "powerctl/completion.hpp"
+#include "powerctl/color.hpp"
 #include "powerctl/config.hpp"
 #include "powerctl/display.hpp"
 #include "powerctl/gpu.hpp"
@@ -21,11 +23,12 @@
 #include "powerctl/power.hpp"
 #include "powerctl/session.hpp"
 #include "powerctl/status.hpp"
+#include "powerctl/version.hpp"
 #include "powerctl/watch.hpp"
 
 namespace {
 
-constexpr std::string_view VERSION{"2.0.0"};
+
 
 struct Globals {
     std::filesystem::path sysfsRoot{"/sys"};
@@ -53,9 +56,8 @@ const std::vector<CommandHelp>& commandTable() {
          "A policy is the whole set of settings for one power source: the PPD profile, output "
          "mode and VRR, sysfs power knobs, and unloading the discrete GPU in an eco session. "
          "policy show prints the resolved set, policy apply applies it now. A profile changed by "
-         "hand is kept until the power source changes. The alias 'apply' means 'policy apply'.",
-         {"powerctl policy show", "powerctl policy apply --source battery --dry-run",
-          "powerctl apply"}},
+         "hand is kept until the power source changes.",
+         {"powerctl policy show", "powerctl policy apply --source battery --dry-run"}},
         {"display",
          "display get [--json]\n"
          "display set [--refresh hz] [--vrr on|off] [--dry-run]",
@@ -162,7 +164,6 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  status [--json]              power source, charge, PPD profile, dGPU");
     std::println(stream, "  policy apply [--source <ac|battery|auto>] [--dry-run]");
     std::println(stream, "  policy show [--json]         resolved policy for the current source");
-    std::println(stream, "  apply                        alias for policy apply");
     std::println(stream, "  display get [--json]         current output mode and VRR");
     std::println(stream, "  display set [--refresh <hz>] [--vrr <on|off>] [--dry-run]");
     std::println(stream, "  session get [--json]         niri session mode");
@@ -184,6 +185,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "options:");
     std::println(stream, "  --root <dir>      sysfs root (default: /sys)");
     std::println(stream, "  --config <file>   extra config layer, applied last");
+    std::println(stream, "  --color <mode>    auto, always or never (default: auto)");
     std::println(stream, "  --verbose         log info messages to stderr");
     std::println(stream, "  -h, --help        print this help");
     std::println(stream, "");
@@ -242,7 +244,8 @@ int exitCodeFor(powerctl::Error error) {
 }
 
 int reportError(powerctl::Error error, std::string_view message) {
-    std::println(stderr, "powerctl: error: {}", message);
+    std::println(stderr, "{}", powerctl::paintErr(
+                                   std::format("powerctl: error: {}", message), powerctl::COLOR_RED));
     return exitCodeFor(error);
 }
 
@@ -428,8 +431,10 @@ int commandSession(const Globals& globals, const powerctl::Config& config,
             std::println("{{\"mode\":\"{}\",\"include\":\"{}\"}}", eco ? "eco" : "normal",
                          powerctl::jsonEscape(include.string()));
         else
-            std::println("mode: {} (affects the dGPU only; the profile follows the power source)",
-                         eco ? "eco" : "normal");
+            std::println("mode: {} {} (affects the dGPU only; the profile follows the power source)",
+                         eco ? powerctl::markerOn() : powerctl::markerOff(),
+                         powerctl::paintOut(eco ? "eco" : "normal",
+                                            eco ? powerctl::COLOR_GREEN : powerctl::COLOR_DIM));
         return 0;
     }
     if (subcommand == "set") {
@@ -513,12 +518,21 @@ int commandGpu(const Globals& globals, std::span<const std::string_view> argumen
                          powerctl::gpuStateName(state), pinned, pids);
             return 0;
         }
-        std::println("state: {}", powerctl::gpuStateName(state));
-        std::println("pinned: {}", pinned ? "yes" : "no");
+        const auto stateColor = state == powerctl::GpuState::Unloaded ? powerctl::COLOR_GREEN
+                                                                      : powerctl::COLOR_YELLOW;
+        const auto stateMark = state == powerctl::GpuState::Unloaded ? powerctl::markerOff()
+                                                                     : powerctl::markerOn();
+        std::println("state: {} {}", stateMark,
+                     powerctl::paintOut(powerctl::gpuStateName(state), stateColor));
+        std::println("pinned: {}", powerctl::paintOut(pinned ? "yes" : "no",
+                                                       pinned ? powerctl::COLOR_YELLOW
+                                                              : powerctl::COLOR_DIM));
         if (busy.empty())
             std::println("busy: 0");
         else
-            std::println("busy: {} pids {}", busy.size(), busy.front());
+            std::println("busy: {}", powerctl::paintOut(
+                                        std::format("{} pids {}", busy.size(), busy.front()),
+                                        powerctl::COLOR_YELLOW));
         return 0;
     }
     if (subcommand == "on" || subcommand == "off") {
@@ -583,12 +597,14 @@ int commandConfig(const powerctl::Config& config, std::span<const std::string_vi
         return 0;
     }
     if (subcommand == "validate") {
-        if (config.unknownKeys.empty()) {
+        if (config.unknownKeys.empty() && config.invalidKeys.empty()) {
             std::println("configuration is valid");
             return 0;
         }
         for (const auto& key : config.unknownKeys)
             std::println(stderr, "powerctl: error: unknown configuration key \"{}\"", key);
+        for (const auto& key : config.invalidKeys)
+            std::println(stderr, "powerctl: error: invalid value for \"{}\"", key);
         return 2;
     }
     std::println(stderr, "powerctl: error: unknown config subcommand \"{}\"", subcommand);
@@ -617,9 +633,10 @@ int commandWatch(const Globals& globals, const powerctl::Config& config,
             return 2;
         }
         if (const auto pid = powerctl::watchRunning(powerctl::watchLockPath()))
-            std::println("running: pid {}", *pid);
+            std::println("running: {} pid {}", powerctl::markerOn(),
+                         powerctl::paintOut(std::to_string(*pid), powerctl::COLOR_GREEN));
         else
-            std::println("running: no");
+            std::println("running: {} no", powerctl::markerOff());
         return 0;
     }
     bool once{false};
@@ -653,6 +670,7 @@ int commandWatch(const Globals& globals, const powerctl::Config& config,
 
 int main(int argc, char** argv) {
     Globals globals;
+    std::optional<powerctl::ColorMode> colorOption;
     globals.layers = {powerctl::systemConfigPath(), powerctl::userConfigPath()};
 
     int index = 1;
@@ -664,6 +682,23 @@ int main(int argc, char** argv) {
         } else if (current == "--config" && index + 1 < argc) {
             globals.layers.emplace_back(argv[++index]);
             ++index;
+        } else if (current.starts_with("--color=")) {
+            const auto mode =
+                powerctl::parseColorMode(current.substr(std::string_view{"--color="}.size()));
+            if (!mode) {
+                std::println(stderr, "powerctl: error: --color expects auto, always or never");
+                return 2;
+            }
+            colorOption = *mode;
+            ++index;
+        } else if (current == "--color" && index + 1 < argc) {
+            const auto mode = powerctl::parseColorMode(argv[index + 1]);
+            if (!mode) {
+                std::println(stderr, "powerctl: error: --color expects auto, always or never");
+                return 2;
+            }
+            colorOption = *mode;
+            index += 2;
         } else if (current == "--verbose") {
             globals.verbose = true;
             powerctl::setVerbose(true);
@@ -697,12 +732,16 @@ int main(int argc, char** argv) {
             powerctl::setVerbose(true);
             continue;
         }
+        if (current.starts_with("--color=")) {
+            const auto mode = powerctl::parseColorMode(current.substr(std::string_view{"--color="}.size()));
+            if (!mode) {
+                std::println(stderr, "powerctl: error: --color expects auto, always or never");
+                return 2;
+            }
+            colorOption = *mode;
+            continue;
+        }
         arguments.emplace_back(current);
-    }
-
-    if (command == "apply") {
-        arguments.insert(arguments.begin(), "apply");
-        command = "policy";
     }
 
     if (!passThrough) {
@@ -732,13 +771,17 @@ int main(int argc, char** argv) {
     }
 
     if (command == "version") {
-        std::println("powerctl {}", VERSION);
+        std::println("powerctl {}", POWERCTL_VERSION);
         return 0;
     }
 
     const auto config = powerctl::loadConfig(globals.layers);
     if (!config)
         return reportError(config.error(), "cannot read the configuration");
+
+    const auto colorMode = colorOption.value_or(
+        powerctl::parseColorMode(config->color).value_or(powerctl::ColorMode::Auto));
+    powerctl::initColor(colorMode, isatty(STDOUT_FILENO) != 0, isatty(STDERR_FILENO) != 0);
 
     if (command == "status") {
         bool json{false};

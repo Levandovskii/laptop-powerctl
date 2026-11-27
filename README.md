@@ -56,6 +56,10 @@ powerctl completion bash|zsh
 powerctl version | help [command]
 ```
 
+Цвет: по умолчанию `auto` — только на терминале, с учётом `NO_COLOR` и `TERM=dumb`;
+`--color auto|always|never` или ключ `COLOR` в конфиге. `--json` не окрашивается никогда.
+Загруженные состояния помечаются `●`, выгруженные — `○` (в `TERM=dumb` — `*` и `o`).
+
 Коды возврата: `0` успех, `1` ошибка выполнения, `2` ошибка использования или конфигурации,
 `3` отказ по предусловию (GPU занята/запинена, второй `watch`, нет живого демона).
 
@@ -66,7 +70,7 @@ powerctl version | help [command]
 
 Основные ключи: `AC_PROFILE`, `BATTERY_PROFILE`, `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`,
 `AC_VRR`, `BATTERY_VRR`, `GPU_ECO`, `AUDIO_POWER_SAVE`, `WIFI_POWER_SAVE`,
-`USB_AUTOSUSPEND`, `NOTIFY`, `POLL_INTERVAL_MS`. Полное описание — `man powerctl`.
+`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `POLL_INTERVAL_MS`. Полное описание — `man powerctl`.
 
 ## Eco-сессия
 

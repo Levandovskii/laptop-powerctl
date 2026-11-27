@@ -1,11 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <fstream>
 #include <string>
 #include <vector>
 
 #include "powerctl/completion.hpp"
 #include "powerctl/exec.hpp"
+#include "powerctl/version.hpp"
 
 namespace {
 
@@ -37,10 +39,6 @@ TEST_CASE("subcommand help exits 0") {
     REQUIRE(runCli({"policy", "-h"}) == 0);
 }
 
-TEST_CASE("apply is an alias for policy apply") {
-    REQUIRE(runCli({"apply", "--source", "battery", "--dry-run"}) == 0);
-}
-
 TEST_CASE("policy help explains the concept") {
     const auto output = powerctl::captureOutput(std::string{POWERCTL_BINARY} + " help policy 2>&1");
     REQUIRE(output.has_value());
@@ -61,6 +59,29 @@ TEST_CASE("help for a known command exits 0") { REQUIRE(runCli({"help", "gpu"}) 
 TEST_CASE("help for an unknown command exits 2") { REQUIRE(runCli({"help", "nope"}) == 2); }
 
 TEST_CASE("version exits 0") { REQUIRE(runCli({"version"}) == 0); }
+
+TEST_CASE("version matches the man page") {
+    std::ifstream man{"man/powerctl.1"};
+    std::string firstLine;
+    REQUIRE(std::getline(man, firstLine));
+    REQUIRE(firstLine.find(POWERCTL_VERSION) != std::string::npos);
+}
+
+TEST_CASE("color flag removes escapes when never") {
+    const auto output =
+        powerctl::captureOutput(std::string{POWERCTL_BINARY} + " --color=never status 2>&1");
+    REQUIRE(output.has_value());
+    REQUIRE(output->find("\x1b[") == std::string::npos);
+}
+
+TEST_CASE("color flag adds escapes when always") {
+    const auto output =
+        powerctl::captureOutput(std::string{POWERCTL_BINARY} + " --color=always status 2>&1");
+    REQUIRE(output.has_value());
+    REQUIRE(output->find("\x1b[") != std::string::npos);
+}
+
+TEST_CASE("apply is not a command anymore") { REQUIRE(runCli({"apply"}) == 2); }
 
 TEST_CASE("config path exits 0") { REQUIRE(runCli({"config", "path"}) == 0); }
 

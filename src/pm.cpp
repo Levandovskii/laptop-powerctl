@@ -157,7 +157,7 @@ namespace {
 std::expected<void, Error> removeModuleWithRetries(const std::string& name) {
     for (int attempt = 0; attempt < 10; ++attempt) {
         const std::vector<std::string> args{std::string{MODPROBE}, "-r", name};
-        if (runCommand(args, MODPROBE_TIMEOUT) == 0)
+        if (runCommand(args, std::chrono::milliseconds{3000}) == 0)
             return {};
         std::this_thread::sleep_for(std::chrono::milliseconds{200});
     }

@@ -1,4 +1,4 @@
-.TH POWERCTL 1 "2026-11-27" "powerctl 2.0.0" "User Commands"
+.TH POWERCTL 1 "2026-11-28" "powerctl 2.1.0" "User Commands"
 .SH NAME
 powerctl \- power policy, display mode and dGPU control for niri laptops
 .SH SYNOPSIS
@@ -42,9 +42,7 @@ DRM module is loaded, the available charge types and the current output mode.
 Apply the policy for the given source. The default
 .B auto
 detects the current source.
-.B apply
-is an alias for
-.BR "policy apply" .
+
 .TP
 .B policy show [\-\-json]
 Print the resolved policy: source, profile, output mode, VRR and whether the GPU may be
@@ -115,7 +113,8 @@ when no layer set it.
 Print the system and user configuration paths.
 .TP
 .B config validate
-Load the configuration and fail with exit code 2 if it contains unknown keys.
+Load the configuration and fail with exit code 2 if it contains unknown keys or values that do
+not parse.
 .TP
 .B version
 Print the version.
@@ -132,6 +131,17 @@ Use another sysfs root. Intended for tests and fixtures.
 .TP
 .B \-\-config \fIfile\fR
 Add a configuration layer with the highest priority. May be repeated.
+.TP
+.BI "\-\-color " "auto|always|never"
+Colour mode for standard output and standard error. The default is
+.BR auto :
+colour only when the stream is a terminal, honoring
+.B NO_COLOR
+and
+.IR TERM=dumb .
+JSON output is never coloured. The same setting can be given as the
+.B COLOR
+configuration key.
 .TP
 .B \-\-verbose
 Print informational messages to standard error. Accepted before or after the command.
@@ -207,6 +217,9 @@ to Y on battery. Off by default because it adds latency.
 Set
 .I power/control
 to auto on battery for every USB device. Off by default because some input devices wake slowly.
+.TP
+.B COLOR\fR (auto)
+Colour mode: auto, always or never. Precedence: command line, then this key, then auto.
 .TP
 .B NOTIFY\fR (1)
 Show a desktop notification after each applied policy.
@@ -297,6 +310,15 @@ permission, or root privileges. The helper performs the change as root, so the p
 even when polkit does not consider the session active; if both paths fail, check that
 .B powerctl-helper
 is installed with the setuid bit and that the session is active.
+.PP
+State values are highlighted with the sixteen basic ANSI colours, which follow the terminal
+theme: green for a healthy state, yellow for a state that costs power, cyan for the performance
+profile. Loading states carry a filled marker and idle ones a hollow marker; with
+.IR TERM=dumb
+the markers fall back to
+.B *
+and
+.BR o .
 .PP
 The panel offers 165 Hz and 60 Hz. VRR is supported and is enabled on AC only by default.
 .PP

@@ -15,7 +15,7 @@ if [ ! -x "$SRC_DIR/build/powerctl" ] || [ ! -x "$SRC_DIR/build/powerctl-helper"
 fi
 
 if [ ! -x "$SRC_DIR/build/powerctl-helper" ]; then
-    echo "error: powerctl-helper is not built; the c++23 port is incomplete (task 4)" >&2
+    echo "error: powerctl-helper is not built; run cmake --build build first" >&2
     exit 1
 fi
 

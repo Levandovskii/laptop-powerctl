@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "powerctl/color.hpp"
 #include "powerctl/display.hpp"
 #include "powerctl/exec.hpp"
 #include "powerctl/json.hpp"
@@ -130,11 +131,18 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
             sourceName(source), jsonEscape(profile), jsonEscape(mode), vrr, config.gpuEco);
         return;
     }
-    std::println("source: {}", sourceName(source));
-    std::println("profile: {}", profile);
+    const bool ac = source == PowerSource::Ac;
+    std::println("source: {}", paintOut(sourceName(source), ac ? COLOR_GREEN : COLOR_YELLOW));
+    std::string_view profileColor = COLOR_DIM;
+    if (profile == "performance")
+        profileColor = COLOR_CYAN;
+    else if (profile == "power-saver")
+        profileColor = COLOR_GREEN;
+    std::println("profile: {}", paintOut(profile, profileColor));
     std::println("mode: {}", mode);
-    std::println("vrr: {}", vrr ? "on" : "off");
-    std::println("gpu_eco: {}", config.gpuEco ? "on" : "off");
+    std::println("vrr: {}", paintOut(vrr ? "on" : "off", vrr ? COLOR_GREEN : COLOR_DIM));
+    std::println("gpu_eco: {}", paintOut(config.gpuEco ? "on" : "off",
+                                         config.gpuEco ? COLOR_GREEN : COLOR_DIM));
 }
 
 }

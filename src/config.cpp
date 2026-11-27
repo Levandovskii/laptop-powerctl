@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string_view>
 
+#include "powerctl/color.hpp"
 #include "powerctl/log.hpp"
 
 namespace powerctl {
@@ -37,7 +38,9 @@ std::expected<bool, Error> parseBoolean(std::string_view text) {
     return std::unexpected(Error::Invalid);
 }
 
-bool applyKey(Config& config, std::string_view key, std::string_view value) {
+enum class KeyResult { Applied, Unknown, Invalid };
+
+KeyResult applyKey(Config& config, std::string_view key, std::string_view value) {
     if (key == "AC_PROFILE") {
         config.acProfile = value;
     } else if (key == "BATTERY_PROFILE") {
@@ -48,40 +51,62 @@ bool applyKey(Config& config, std::string_view key, std::string_view value) {
         config.acMode = value;
     } else if (key == "BATTERY_MODE") {
         config.batteryMode = value;
+    } else if (key == "COLOR") {
+        if (!parseColorMode(value))
+            return KeyResult::Invalid;
+        config.color = value;
     } else if (key == "AC_VRR") {
-        if (auto parsed = parseBoolean(value))
-            config.acVrr = *parsed;
+        const auto parsed = parseBoolean(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.acVrr = *parsed;
     } else if (key == "BATTERY_VRR") {
-        if (auto parsed = parseBoolean(value))
-            config.batteryVrr = *parsed;
+        const auto parsed = parseBoolean(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.batteryVrr = *parsed;
     } else if (key == "GPU_ECO") {
-        if (auto parsed = parseBoolean(value))
-            config.gpuEco = *parsed;
+        const auto parsed = parseBoolean(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.gpuEco = *parsed;
     } else if (key == "CHARGE_TARGET") {
-        if (auto parsed = parseInteger(value))
-            config.chargeTarget = *parsed;
+        const auto parsed = parseInteger(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.chargeTarget = *parsed;
     } else if (key == "AUDIO_POWER_SAVE") {
-        if (auto parsed = parseBoolean(value))
-            config.audioPowerSave = *parsed;
+        const auto parsed = parseBoolean(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.audioPowerSave = *parsed;
     } else if (key == "WIFI_POWER_SAVE") {
-        if (auto parsed = parseBoolean(value))
-            config.wifiPowerSave = *parsed;
+        const auto parsed = parseBoolean(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.wifiPowerSave = *parsed;
     } else if (key == "USB_AUTOSUSPEND") {
-        if (auto parsed = parseBoolean(value))
-            config.usbAutosuspend = *parsed;
+        const auto parsed = parseBoolean(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.usbAutosuspend = *parsed;
     } else if (key == "NOTIFY") {
-        if (auto parsed = parseBoolean(value))
-            config.notify = *parsed;
+        const auto parsed = parseBoolean(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.notify = *parsed;
     } else if (key == "POLL_INTERVAL_MS") {
-        if (auto parsed = parseInteger(value))
-            config.pollIntervalMs = *parsed;
+        const auto parsed = parseInteger(value);
+        if (!parsed)
+            return KeyResult::Invalid;
+        config.pollIntervalMs = *parsed;
     } else {
-        return false;
+        return KeyResult::Unknown;
     }
-    return true;
+    return KeyResult::Applied;
 }
 
-} // namespace
+}
 
 std::vector<std::pair<std::string_view, std::string>> configValues(const Config& config) {
     return {
@@ -99,6 +124,7 @@ std::vector<std::pair<std::string_view, std::string>> configValues(const Config&
         {"USB_AUTOSUSPEND", config.usbAutosuspend ? "1" : "0"},
         {"NOTIFY", config.notify ? "1" : "0"},
         {"POLL_INTERVAL_MS", std::to_string(config.pollIntervalMs)},
+        {"COLOR", config.color},
     };
 }
 
@@ -109,9 +135,7 @@ std::string configOrigin(const Config& config, std::string_view key) {
     return found->second;
 }
 
-std::filesystem::path systemConfigPath() {
-    return "/etc/powerctl.conf";
-}
+std::filesystem::path systemConfigPath() { return "/etc/powerctl.conf"; }
 
 std::filesystem::path userConfigPath() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')
@@ -140,9 +164,15 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
             const auto value = trimView(std::string_view{line}.substr(separator + 1));
             if (key.empty())
                 continue;
-            if (!applyKey(config, key, value)) {
+            const auto result = applyKey(config, key, value);
+            if (result == KeyResult::Unknown) {
                 logWarn("unknown config key \"{}\" in {}", key, layer.string());
                 config.unknownKeys.emplace_back(key);
+                continue;
+            }
+            if (result == KeyResult::Invalid) {
+                logWarn("invalid value \"{}\" for {} in {}", value, key, layer.string());
+                config.invalidKeys.emplace_back(key);
                 continue;
             }
             config.origins[std::string{key}] = layer.string();
@@ -155,4 +185,4 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
     return config;
 }
 
-} // namespace powerctl
+}

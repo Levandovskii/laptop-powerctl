@@ -29,8 +29,10 @@ struct Config {
     bool usbAutosuspend{false};
     bool notify{true};
     int pollIntervalMs{2000};
+    std::string color{"auto"};
     std::map<std::string, std::string> origins;
     std::vector<std::string> unknownKeys;
+    std::vector<std::string> invalidKeys;
 };
 
 std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>& layers);

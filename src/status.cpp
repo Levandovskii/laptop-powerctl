@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "powerctl/color.hpp"
 #include "powerctl/exec.hpp"
 #include "powerctl/json.hpp"
 #include "powerctl/niri.hpp"
@@ -77,11 +78,25 @@ std::expected<void, Error> printStatus(const Config& config,
         return {};
     }
 
-    std::println("source: {}", online ? sourceName(*online == "1") : "unknown");
+    const bool ac = online && *online == "1";
+    std::println("source: {}",
+                 online ? paintOut(sourceName(ac), ac ? COLOR_GREEN : COLOR_YELLOW)
+                        : paintOut("unknown", COLOR_DIM));
     std::println("capacity: {}", capacity.value_or("unknown"));
-    std::println("state: {}", state.value_or("unknown"));
-    std::println("profile: {}", profile.value_or("unknown"));
-    std::println("drm: {}", gpuLoaded ? "loaded" : "unloaded");
+    const std::string stateText = state.value_or("unknown");
+    const bool goodState = stateText == "Full" || stateText == "Charging";
+    std::println("state: {}", paintOut(stateText, goodState ? COLOR_GREEN : COLOR_YELLOW));
+    const std::string profileText = profile.value_or("unknown");
+    std::string_view profileColor = COLOR_DIM;
+    if (profileText == "performance")
+        profileColor = COLOR_CYAN;
+    else if (profileText == "balanced")
+        profileColor = COLOR_DIM;
+    else if (profileText == "power-saver")
+        profileColor = COLOR_GREEN;
+    std::println("profile: {}", paintOut(profileText, profileColor));
+    std::println("drm: {}", gpuLoaded ? paintOut(std::string{markerOn()} + " loaded", COLOR_YELLOW)
+                                      : paintOut(std::string{markerOff()} + " unloaded", COLOR_GREEN));
     std::println("charge_types: {}", chargeTypes.value_or("absent"));
     std::println("mode: {}", output ? output->modeLine : "unknown");
     return {};

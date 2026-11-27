@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(powerctl CXX)
+project(powerctl VERSION 2.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,12 +28,19 @@ add_library(powerctl_core STATIC
     src/gpu.cpp
     src/pm.cpp
     src/completion.cpp
+    src/color.cpp
     src/power.cpp
     src/watch.cpp
     src/status.cpp
 )
 
-target_include_directories(powerctl_core PUBLIC include)
+configure_file(
+    include/powerctl/version.hpp.in
+    ${CMAKE_BINARY_DIR}/generated/powerctl/version.hpp
+    @ONLY
+)
+
+target_include_directories(powerctl_core PUBLIC include ${CMAKE_BINARY_DIR}/generated)
 
 add_executable(powerctl src/main.cpp)
 target_link_libraries(powerctl PRIVATE powerctl_core)
@@ -46,6 +53,7 @@ add_library(powerctl_helper_core STATIC
     src/gpu.cpp
     src/pm.cpp
     src/completion.cpp
+    src/color.cpp
 )
 target_include_directories(powerctl_helper_core PUBLIC include)
 target_compile_options(powerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
@@ -70,6 +78,7 @@ set(POWERCTL_TESTS
     test_pm
     test_helper
     test_cli
+    test_color
 )
 
 foreach(test_name IN LISTS POWERCTL_TESTS)
