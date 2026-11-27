@@ -6,7 +6,7 @@
 ## Что делает
 
 - Применяет политику при смене источника питания: профиль `power-profiles-daemon`, режим
-  экрана и VRR, sysfs-ручки питания, выгрузка dGPU на батарее в eco-сессии.
+  экрана и VRR, sysfs-ручки питания, выгрузка dGPU в eco-сессии.
 - Уважает ручной выбор профиля (GUI, `powerprofilesctl`) до следующей смены источника.
 - Никогда не вызывает `nvidia-smi`: любой NVML-запрос будит карту.
 
@@ -72,7 +72,7 @@ powerctl version | help [command]
 
 `powerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
 `debug { ignore-drm-device ... }`. После перелогина niri не держит `/dev/nvidia*`, и
-`powerctl gpu off` (или авто-выгрузка на батарее) снимает модули. Стоимость: PRIME offload и
+`powerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
 игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu run` работают.
 
 ## Ограничения железа

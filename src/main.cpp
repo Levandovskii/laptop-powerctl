@@ -33,13 +33,134 @@ struct Globals {
     bool verbose{false};
 };
 
+struct CommandHelp {
+    std::string_view name;
+    std::string_view synopsis;
+    std::string_view description;
+    std::vector<std::string_view> examples;
+};
+
+const std::vector<CommandHelp>& commandTable() {
+    static const std::vector<CommandHelp> table{
+        {"status",
+         "status [--json]",
+         "Print the power source, battery charge, active PPD profile, NVIDIA module state and "
+         "the niri output mode.",
+         {"powerctl status", "powerctl status --json | jq .profile"}},
+        {"policy",
+         "policy apply [--source auto|ac|battery] [--dry-run]\n"
+         "policy show [--json]",
+         "A policy is the whole set of settings for one power source: the PPD profile, output "
+         "mode and VRR, sysfs power knobs, and unloading the discrete GPU in an eco session. "
+         "policy show prints the resolved set, policy apply applies it now. A profile changed by "
+         "hand is kept until the power source changes. The alias 'apply' means 'policy apply'.",
+         {"powerctl policy show", "powerctl policy apply --source battery --dry-run",
+          "powerctl apply"}},
+        {"display",
+         "display get [--json]\n"
+         "display set [--refresh hz] [--vrr on|off] [--dry-run]",
+         "Read or change the output mode and variable refresh rate directly. This bypasses the "
+         "policy: the next power source change puts the mode back.",
+         {"powerctl display get", "powerctl display set --refresh 60"}},
+        {"session",
+         "session get [--json]\n"
+         "session set eco|normal|auto",
+         "Choose the niri session mode by rewriting the power-mode.kdl include. eco makes the "
+         "compositor ignore the discrete GPU, which allows powerctl to unload it; normal restores "
+         "PRIME offload; auto picks eco on battery. The change needs a relogin and does not "
+         "change the CPU profile.",
+         {"powerctl session get", "powerctl session set eco"}},
+        {"gpu",
+         "gpu status [--json] | gpu on|off [--dry-run] | gpu pin on|off | gpu run <command>",
+         "Inspect and control the NVIDIA stack. gpu run loads the modules, pins them for the "
+         "duration of one command and unloads afterwards. Unloading is refused with exit code 3 "
+         "while the GPU is pinned or a process holds /dev/nvidia*.",
+         {"powerctl gpu status", "powerctl gpu run ./train --epochs 3"}},
+        {"watch",
+         "watch [--once]\n"
+         "watch reload",
+         "Follow the AC adapter and apply the policy on every change. Only one instance may run. "
+         "watch reload signals the running daemon so it re-applies without a restart.",
+         {"powerctl watch", "powerctl watch reload"}},
+        {"config",
+         "config show [--json] | config path | config validate",
+         "Inspect the configuration layers: /etc/powerctl.conf, then ~/.config/powerctl/config, "
+         "then every --config file. Later layers win; config show prints the origin of each "
+         "value, config validate fails on unknown keys.",
+         {"powerctl config show", "powerctl config validate"}},
+        {"completion", "completion bash|zsh", "Print a shell completion script.",
+         {"powerctl completion zsh > ~/.zsh/completions/_powerctl"}},
+        {"version", "version", "Print the version.", {"powerctl version"}},
+        {"help", "help [command]", "Print usage, or the help of one command.",
+         {"powerctl help", "powerctl help policy"}},
+    };
+    return table;
+}
+
+const CommandHelp* findCommand(std::string_view name) {
+    for (const auto& entry : commandTable()) {
+        if (entry.name == name)
+            return &entry;
+    }
+    return nullptr;
+}
+
+void printWrapped(std::FILE* stream, std::string_view text, std::size_t width) {
+    std::size_t column{0};
+    std::size_t start{0};
+    while (start <= text.size()) {
+        const auto end = text.find(' ', start);
+        const auto word = text.substr(start, end == std::string_view::npos
+                                                 ? std::string_view::npos
+                                                 : end - start);
+        if (!word.empty()) {
+            if (column != 0 && column + 1 + word.size() > width) {
+                std::println(stream, "");
+                column = 0;
+            }
+            if (column != 0) {
+                std::print(stream, " ");
+                ++column;
+            }
+            std::print(stream, "{}", word);
+            column += word.size();
+        }
+        if (end == std::string_view::npos)
+            break;
+        start = end + 1;
+    }
+    std::println(stream, "");
+}
+
+void printCommandHelp(std::FILE* stream, std::string_view command) {
+    const auto* entry = findCommand(command);
+    if (entry == nullptr)
+        return;
+    std::println(stream, "{}", entry->synopsis);
+    std::println(stream, "");
+    printWrapped(stream, entry->description, 78);
+    if (!entry->examples.empty()) {
+        std::println(stream, "");
+        std::println(stream, "examples:");
+        for (const auto example : entry->examples)
+            std::println(stream, "  {}", example);
+    }
+}
+
 void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "usage: {} [OPTIONS] <command> [arguments]", program);
+    std::println(stream, "");
+    printWrapped(stream,
+                 "powerctl keeps the machine in a state that matches its power source. A policy "
+                 "bundles every setting for a source; the other groups change one aspect at a "
+                 "time, outside the policy.",
+                 78);
     std::println(stream, "");
     std::println(stream, "commands:");
     std::println(stream, "  status [--json]              power source, charge, PPD profile, dGPU");
     std::println(stream, "  policy apply [--source <ac|battery|auto>] [--dry-run]");
     std::println(stream, "  policy show [--json]         resolved policy for the current source");
+    std::println(stream, "  apply                        alias for policy apply");
     std::println(stream, "  display get [--json]         current output mode and VRR");
     std::println(stream, "  display set [--refresh <hz>] [--vrr <on|off>] [--dry-run]");
     std::println(stream, "  session get [--json]         niri session mode");
@@ -62,6 +183,8 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  --config <file>   extra config layer, applied last");
     std::println(stream, "  --verbose         log info messages to stderr");
     std::println(stream, "  -h, --help        print this help");
+    std::println(stream, "");
+    std::println(stream, "Run '{} help <command>' for the details of one command.", program);
 }
 
 void printShortUsage(std::FILE* stream, std::string_view program) {
@@ -548,7 +671,7 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    const std::string_view command{argv[index++]};
+    std::string_view command{argv[index++]};
     std::vector<std::string_view> arguments;
     const bool passThrough = command == "gpu-run" || (command == "gpu" && index < argc &&
                                                       std::string_view{argv[index]} == "run");
@@ -561,23 +684,30 @@ int main(int argc, char** argv) {
         arguments.emplace_back(current);
     }
 
+    if (command == "apply") {
+        arguments.insert(arguments.begin(), "apply");
+        command = "policy";
+    }
+
     if (!passThrough) {
         for (const auto argument : arguments) {
             if (argument == "-h" || argument == "--help") {
-                printUsage(stdout, argv[0]);
+                if (findCommand(command) != nullptr)
+                    printCommandHelp(stdout, command);
+                else
+                    printUsage(stdout, argv[0]);
                 return 0;
             }
         }
     }
 
     if (command == "help") {
-        if (arguments.empty() || arguments.front() == "status" || arguments.front() == "policy" ||
-            arguments.front() == "display" || arguments.front() == "session" ||
-            arguments.front() == "gpu" || arguments.front() == "config" ||
-            arguments.front() == "completion" || arguments.front() == "watch" ||
-            arguments.front() == "version" ||
-            arguments.front() == "help") {
+        if (arguments.empty()) {
             printUsage(stdout, argv[0]);
+            return 0;
+        }
+        if (findCommand(arguments.front()) != nullptr) {
+            printCommandHelp(stdout, arguments.front());
             return 0;
         }
         std::println(stderr, "powerctl: error: unknown command \"{}\"", arguments.front());

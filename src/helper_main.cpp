@@ -17,7 +17,8 @@ int exitCodeFor(powerctl::Error error) {
 
 void printUsage(std::string_view program) {
     std::println(stderr,
-                 "usage: {} gpu-off|gpu-on|pm-set <key> <value>|usb-autosuspend <auto|on>",
+                 "usage: {} gpu-off|gpu-on|pm-set <key> <value>|profile-set <name>|"
+                 "usb-autosuspend <auto|on>",
                  program);
 }
 
@@ -46,6 +47,10 @@ int main(int argc, char** argv) {
     }
     if (argc == 4 && std::strcmp(argv[1], "pm-set") == 0) {
         const auto result = powerctl::helperPmSet(paths.sysfsRoot, argv[2], argv[3]);
+        return result ? 0 : exitCodeFor(result.error());
+    }
+    if (argc == 3 && std::strcmp(argv[1], "profile-set") == 0) {
+        const auto result = powerctl::helperProfileSet(argv[2]);
         return result ? 0 : exitCodeFor(result.error());
     }
     if (argc == 3 && std::strcmp(argv[1], "usb-autosuspend") == 0) {

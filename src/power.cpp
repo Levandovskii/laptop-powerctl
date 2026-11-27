@@ -46,28 +46,35 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
         std::println("would set profile={}", profile);
         return {};
     }
-    const std::vector<std::string> arguments{"powerprofilesctl", "set", profile};
-    if (runCommand(arguments, DEFAULT_TIMEOUT) != 0) {
-        logWarn("failed to set power profile {}; check polkit with `pkcheck --action-id "
-                "org.freedesktop.UPower.PowerProfiles.switch-profile --process $$`",
-                profile);
-        return std::unexpected(Error::Spawn);
+    const auto helper = helperExecutable();
+    std::error_code error;
+    if (std::filesystem::is_regular_file(helper, error)) {
+        const std::vector<std::string> viaHelper{helper.string(), "profile-set", profile};
+        if (runCommandInherit(viaHelper, DEFAULT_TIMEOUT) == 0) {
+            logInfo("power profile set to {} via helper", profile);
+            return {};
+        }
     }
-    logInfo("power profile set to {}", profile);
-    return {};
+    const std::vector<std::string> direct{"powerprofilesctl", "set", profile};
+    if (runCommand(direct, DEFAULT_TIMEOUT) == 0) {
+        logInfo("power profile set to {}", profile);
+        return {};
+    }
+    logWarn("failed to set power profile {}; either reinstall the helper (powerctl-helper "
+            "profile-set) or fix polkit",
+            profile);
+    return std::unexpected(Error::Spawn);
 }
 
-bool powerShouldUnloadGpu(const Config& config, PowerSource source, bool sessionIsEco) {
-    return source == PowerSource::Battery && config.gpuEco && sessionIsEco;
+bool powerShouldUnloadGpu(const Config& config, bool sessionIsEco) {
+    return config.gpuEco && sessionIsEco;
 }
 
 std::expected<void, Error> applyPolicy(const Config& config,
                                        const std::filesystem::path& sysfsRoot,
                                        PowerSource source, bool dryRun) {
     (void)sysfsRoot;
-    const auto profile = applyProfile(config, source, dryRun);
-    if (!profile)
-        return profile;
+    const bool profileFailed = !applyProfile(config, source, dryRun);
 
     const auto display = applyDisplay(config, source, dryRun);
     if (!display && display.error() != Error::Unsupported)
@@ -76,7 +83,7 @@ std::expected<void, Error> applyPolicy(const Config& config,
     if (const auto pm = pmApply(config, sysfsRoot, source, dryRun); !pm)
         logWarn("pm step failed: {}", describe(pm.error()));
 
-    if (powerShouldUnloadGpu(config, source, sessionIsEco(sessionIncludePath()))) {
+    if (powerShouldUnloadGpu(config, sessionIsEco(sessionIncludePath()))) {
         GpuPaths paths = gpuPathsDefault();
         paths.sysfsRoot = sysfsRoot;
         if (const auto unloaded = gpuUnload(paths, dryRun); !unloaded) {
@@ -87,7 +94,7 @@ std::expected<void, Error> applyPolicy(const Config& config,
         }
     }
 
-    if (config.notify && !dryRun) {
+    if (config.notify && !dryRun && !profileFailed) {
         const std::string summary =
             source == PowerSource::Battery ? "Power: battery" : "Power: AC";
         const std::string& mode =
@@ -97,7 +104,8 @@ std::expected<void, Error> applyPolicy(const Config& config,
         if (const auto notified = notifySend(summary, body); !notified)
             logInfo("notification was not shown: {}", describe(notified.error()));
     }
-    return {};
+    return profileFailed ? std::expected<void, Error>{std::unexpected(Error::Spawn)}
+                         : std::expected<void, Error>{};
 }
 
 void printPolicy(const Config& config, PowerSource source, bool json) {

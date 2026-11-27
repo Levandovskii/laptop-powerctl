@@ -6,6 +6,7 @@
 #include <format>
 #include <grp.h>
 #include <limits.h>
+#include <thread>
 #include <print>
 #include <string>
 #include <unistd.h>
@@ -52,6 +53,21 @@ std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {
 
 std::span<const PmKnob> pmKnobs() { return KNOBS; }
 
+std::filesystem::path helperExecutable() {
+    if (const char* override = std::getenv("POWERCTL_HELPER"); override != nullptr && *override != 0)
+        return override;
+    return "/usr/local/bin/powerctl-helper";
+}
+
+std::expected<void, Error> helperProfileSet(std::string_view name) {
+    if (name != "performance" && name != "balanced" && name != "power-saver")
+        return std::unexpected(Error::Invalid);
+    const std::vector<std::string> args{"powerprofilesctl", "set", std::string{name}};
+    if (runCommandInherit(args, MODPROBE_TIMEOUT) != 0)
+        return std::unexpected(Error::Spawn);
+    return {};
+}
+
 bool pmValueAllowed(std::string_view key, std::string_view value) {
     if (key == KEY_AUDIO)
         return value.size() == 1 && std::isdigit(static_cast<unsigned char>(value.front())) != 0;
@@ -92,7 +108,7 @@ bool pmKnobAvailable(const std::filesystem::path& sysfsRoot, std::string_view ke
 
 std::expected<void, Error> pmApply(const Config& config, const std::filesystem::path& sysfsRoot,
                                    PowerSource source, bool dryRun) {
-    const std::string helper = "/usr/local/bin/powerctl-helper";
+    const std::string helper = helperExecutable().string();
     for (const auto& knob : KNOBS) {
         const auto value = pmValueFor(knob.key, config, source);
         if (!value)
@@ -136,6 +152,24 @@ bool callerAllowed() {
     return getgid() == wheel->gr_gid;
 }
 
+namespace {
+
+std::expected<void, Error> removeModuleWithRetries(const std::string& name) {
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        const std::vector<std::string> args{std::string{MODPROBE}, "-r", name};
+        if (runCommand(args, MODPROBE_TIMEOUT) == 0)
+            return {};
+        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    }
+    const auto refcnt = readSysfs(std::filesystem::path{"/sys"}, "module/" + name + "/refcnt");
+    if (refcnt)
+        std::println(stderr, "module {} still has refcnt {}", name, *refcnt);
+    std::println(stderr, "cannot unload {}", name);
+    return std::unexpected(Error::Spawn);
+}
+
+}
+
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     if (gpuStateOf(paths) == GpuState::Unloaded)
         return {};
@@ -151,11 +185,9 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         return std::unexpected(Error::Busy);
     }
     for (const auto& name : unloadOrder()) {
-        const auto result = modprobeRun({std::string{MODPROBE}, "-r", name});
-        if (!result) {
-            std::println(stderr, "cannot unload {}", name);
+        const auto result = removeModuleWithRetries(name);
+        if (!result)
             return result;
-        }
     }
     return {};
 }

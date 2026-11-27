@@ -42,6 +42,8 @@ struct TempDir {
 TEST_CASE("gpu state from module directory") {
     REQUIRE(powerctl::gpuStateOf(fixturePaths("sys_mod_loaded", "proc_empty")) ==
             powerctl::GpuState::Loaded);
+    REQUIRE(powerctl::gpuStateOf(fixturePaths("sys_mod_core", "proc_empty")) ==
+            powerctl::GpuState::Loaded);
     REQUIRE(powerctl::gpuStateOf(fixturePaths("sys_mod_empty", "proc_empty")) ==
             powerctl::GpuState::Unloaded);
     REQUIRE(powerctl::gpuStateOf(fixturePaths("not_a_sysfs", "proc_empty")) ==

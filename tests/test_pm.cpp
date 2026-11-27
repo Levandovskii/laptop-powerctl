@@ -65,6 +65,18 @@ TEST_CASE("knob availability follows sysfs") {
     REQUIRE_FALSE(powerctl::pmKnobAvailable("tests/fixtures/sys_pm", "unknown"));
 }
 
+TEST_CASE("helper executable honours the override") {
+    setenv("POWERCTL_HELPER", "/tmp/custom-helper", 1);
+    REQUIRE(powerctl::helperExecutable() == "/tmp/custom-helper");
+    unsetenv("POWERCTL_HELPER");
+    REQUIRE(powerctl::helperExecutable() == "/usr/local/bin/powerctl-helper");
+}
+
+TEST_CASE("helper profile set validates the name") {
+    REQUIRE_FALSE(powerctl::helperProfileSet("turbo").has_value());
+    REQUIRE(powerctl::helperProfileSet("turbo").error() == powerctl::Error::Invalid);
+}
+
 TEST_CASE("helper pm set rejects bad values") {
     const auto result = powerctl::helperPmSet("tests/fixtures/sys_pm", "audio_power_save", "9x");
     REQUIRE_FALSE(result.has_value());

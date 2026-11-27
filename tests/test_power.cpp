@@ -54,6 +54,14 @@ TEST_CASE("missing powerprofilesctl is reported") {
     REQUIRE(result.error() == powerctl::Error::Spawn);
 }
 
+TEST_CASE("eco session unloads the gpu regardless of the source") {
+    auto config = powerctl::loadConfig({}).value();
+    REQUIRE(powerctl::powerShouldUnloadGpu(config, true));
+    REQUIRE_FALSE(powerctl::powerShouldUnloadGpu(config, false));
+    config.gpuEco = false;
+    REQUIRE_FALSE(powerctl::powerShouldUnloadGpu(config, true));
+}
+
 TEST_CASE("source names") {
     REQUIRE(powerctl::sourceName(powerctl::PowerSource::Ac) == "ac");
     REQUIRE(powerctl::sourceName(powerctl::PowerSource::Battery) == "battery");

@@ -27,6 +27,18 @@ TEST_CASE("subcommand help exits 0") {
     REQUIRE(runCli({"policy", "-h"}) == 0);
 }
 
+TEST_CASE("apply is an alias for policy apply") {
+    REQUIRE(runCli({"apply", "--source", "battery", "--dry-run"}) == 0);
+}
+
+TEST_CASE("policy help explains the concept") {
+    const auto output = powerctl::captureOutput(std::string{POWERCTL_BINARY} + " help policy 2>&1");
+    REQUIRE(output.has_value());
+    REQUIRE(output->find("whole set of settings") != std::string::npos);
+    REQUIRE(output->find("PPD profile") != std::string::npos);
+    REQUIRE(output->find("examples:") != std::string::npos);
+}
+
 TEST_CASE("typo suggests the nearest command") {
     const auto output =
         powerctl::captureOutput(std::string{POWERCTL_BINARY} + " stauts 2>&1");

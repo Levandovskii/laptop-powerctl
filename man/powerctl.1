@@ -21,7 +21,7 @@ keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
 profile, the niri output mode and variable refresh rate, several sysfs power knobs, and, in an
-eco session on battery, it unloads the NVIDIA kernel modules.
+eco session, it unloads the NVIDIA kernel modules.
 .PP
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
@@ -42,6 +42,9 @@ DRM module is loaded, the available charge types and the current output mode.
 Apply the policy for the given source. The default
 .B auto
 detects the current source.
+.B apply
+is an alias for
+.BR "policy apply" .
 .TP
 .B policy show [\-\-json]
 Print the resolved policy: source, profile, output mode, VRR and whether the GPU may be
@@ -233,7 +236,12 @@ Setuid root helper, usable by group wheel only. Accepts
 .BR gpu-on ,
 .BR gpu-off ,
 .BI "pm-set " "key value" ,
+.BI "profile-set " "name" ,
 .BI "usb-autosuspend " "auto|on" .
+The
+.B profile-set
+operation changes the PPD profile as root, which works even when polkit no longer tracks the
+session.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -281,10 +289,11 @@ Changing the PPD profile needs polkit action
 .BR org.freedesktop.UPower.PowerProfiles.switch-profile
 with
 .I allow_active
-permission. If
-.B powerprofilesctl set
-fails while the session is active, the polkit daemon most likely started before elogind; the
-package is D-Bus activated, so restarting the session is enough to relaunch it.
+permission. The helper changes the profile as root through
+.BR "profile-set" ,
+so the tool keeps working even when the polkit daemon loses track of the session after a
+relogin, which happens on this machine: polkitd is D-Bus activated and does not follow elogind
+session changes.
 .PP
 The panel offers 165 Hz and 60 Hz. VRR is supported and is enabled on AC only by default.
 .PP

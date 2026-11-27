@@ -89,7 +89,8 @@ GpuPaths gpuPathsDefault() {
 }
 
 GpuState gpuStateOf(const GpuPaths& paths) {
-    if (sysfsExists(paths.sysfsRoot, "module/nvidia_drm"))
+    if (sysfsExists(paths.sysfsRoot, "module/nvidia_drm") ||
+        sysfsExists(paths.sysfsRoot, "module/nvidia"))
         return GpuState::Loaded;
     if (sysfsExists(paths.sysfsRoot, "module"))
         return GpuState::Unloaded;
