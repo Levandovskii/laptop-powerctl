@@ -74,6 +74,8 @@ powerctl version | help [command]
 `debug { ignore-drm-device ... }`. После перелогина niri не держит `/dev/nvidia*`, и
 `powerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
 игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu run` работают.
+Режим сессии не меняет CPU-профиль: он всегда следует источнику питания (`ac` → `balanced`,
+`battery` → `power-saver`).
 
 ## Ограничения железа
 

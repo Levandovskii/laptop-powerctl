@@ -155,11 +155,11 @@ bool callerAllowed() {
 namespace {
 
 std::expected<void, Error> removeModuleWithRetries(const std::string& name) {
-    for (int attempt = 0; attempt < 5; ++attempt) {
+    for (int attempt = 0; attempt < 10; ++attempt) {
         const std::vector<std::string> args{std::string{MODPROBE}, "-r", name};
         if (runCommand(args, MODPROBE_TIMEOUT) == 0)
             return {};
-        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        std::this_thread::sleep_for(std::chrono::milliseconds{200});
     }
     const auto refcnt = readSysfs(std::filesystem::path{"/sys"}, "module/" + name + "/refcnt");
     if (refcnt)

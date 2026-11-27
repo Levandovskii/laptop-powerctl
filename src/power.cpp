@@ -83,14 +83,17 @@ std::expected<void, Error> applyPolicy(const Config& config,
     if (const auto pm = pmApply(config, sysfsRoot, source, dryRun); !pm)
         logWarn("pm step failed: {}", describe(pm.error()));
 
+    bool gpuFailed{false};
     if (powerShouldUnloadGpu(config, sessionIsEco(sessionIncludePath()))) {
         GpuPaths paths = gpuPathsDefault();
         paths.sysfsRoot = sysfsRoot;
         if (const auto unloaded = gpuUnload(paths, dryRun); !unloaded) {
-            if (unloaded.error() == Error::Busy)
+            if (unloaded.error() == Error::Busy) {
                 logInfo("dGPU stays loaded: {}", describe(unloaded.error()));
-            else
+            } else {
                 logWarn("cannot unload the dGPU: {}", describe(unloaded.error()));
+                gpuFailed = !dryRun;
+            }
         }
     }
 
@@ -104,8 +107,9 @@ std::expected<void, Error> applyPolicy(const Config& config,
         if (const auto notified = notifySend(summary, body); !notified)
             logInfo("notification was not shown: {}", describe(notified.error()));
     }
-    return profileFailed ? std::expected<void, Error>{std::unexpected(Error::Spawn)}
-                         : std::expected<void, Error>{};
+    if (profileFailed || gpuFailed)
+        return std::unexpected(Error::Spawn);
+    return {};
 }
 
 void printPolicy(const Config& config, PowerSource source, bool json) {

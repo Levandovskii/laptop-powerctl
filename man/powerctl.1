@@ -71,7 +71,8 @@ restores PRIME offload;
 .B auto
 selects eco when the machine is on battery and
 .B GPU_ECO
-is enabled. The change takes effect at the next login only.
+is enabled. The change takes effect at the next login only and never changes the CPU profile,
+which always follows the power source.
 .TP
 .B gpu status [\-\-json]
 Print whether the NVIDIA modules are loaded, whether a pin is held and which processes keep

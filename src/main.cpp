@@ -425,7 +425,8 @@ int commandSession(const Globals& globals, const powerctl::Config& config,
             std::println("{{\"mode\":\"{}\",\"include\":\"{}\"}}", eco ? "eco" : "normal",
                          powerctl::jsonEscape(include.string()));
         else
-            std::println("mode: {}", eco ? "eco" : "normal");
+            std::println("mode: {} (affects the dGPU only; the profile follows the power source)",
+                         eco ? "eco" : "normal");
         return 0;
     }
     if (subcommand == "set") {
@@ -447,7 +448,8 @@ int commandSession(const Globals& globals, const powerctl::Config& config,
         const auto result = powerctl::sessionWrite(include, eco);
         if (!result)
             return reportError(result.error(), "cannot write the session include");
-        std::println("session mode: {} (relogin required)", eco ? "eco" : "normal");
+        std::println("session mode: {} (relogin required); the cpu profile is unchanged",
+                     eco ? "eco" : "normal");
         return 0;
     }
     std::println(stderr, "powerctl: error: unknown session subcommand \"{}\"", subcommand);

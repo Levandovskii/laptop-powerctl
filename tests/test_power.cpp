@@ -48,8 +48,10 @@ TEST_CASE("dry run succeeds without powerprofilesctl") {
 
 TEST_CASE("missing powerprofilesctl is reported") {
     const PathGuard guard{"/nonexistent"};
+    setenv("POWERCTL_HELPER", "/nonexistent/powerctl-helper", 1);
     const auto config = powerctl::loadConfig({}).value();
     const auto result = powerctl::applyProfile(config, powerctl::PowerSource::Ac, false);
+    unsetenv("POWERCTL_HELPER");
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == powerctl::Error::Spawn);
 }
