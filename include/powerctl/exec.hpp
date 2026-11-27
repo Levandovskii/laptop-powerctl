@@ -15,8 +15,12 @@ constexpr std::chrono::milliseconds DEFAULT_TIMEOUT{5000};
 int runCommand(std::span<const std::string> args, std::chrono::milliseconds timeout);
 int runCommandInherit(std::span<const std::string> args, std::chrono::milliseconds timeout);
 std::expected<int, Error> runCommandStatus(std::span<const std::string> args);
-std::expected<std::string, Error> captureOutput(std::string_view shellCommand);
-std::expected<std::string, Error> captureLine(std::string_view shellCommand);
+struct CommandOutput {
+    int status{0};
+    std::string text;
+};
+
+std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args);
 bool commandExists(std::string_view name);
 
 } // namespace powerctl

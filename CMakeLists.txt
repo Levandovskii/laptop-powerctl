@@ -89,6 +89,7 @@ set(POWERCTL_TESTS
     test_helper
     test_cli
     test_color
+    test_status
 )
 
 foreach(test_name IN LISTS POWERCTL_TESTS)

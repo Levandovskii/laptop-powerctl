@@ -35,8 +35,11 @@ because any NVML query wakes the discrete GPU and defeats the saving.
 .SH COMMANDS
 .TP
 .B status [\-\-json]
-Print the power source, battery capacity and state, the active PPD profile, whether the NVIDIA
-DRM module is loaded, the available charge types and the current output mode.
+Print the power source, battery capacity as a percentage and its state, the active PPD profile,
+whether the NVIDIA DRM module is loaded, the active charge type and the current output mode.
+The capacity is coloured by level (red below 15 percent, yellow below 30), the charge type
+warns about rapid charging, and the mode is yellow when it does not match the policy for the
+current power source.
 .TP
 .BI "policy apply [\-\-source " "auto|ac|battery" "] [\-\-dry-run]"
 Apply the policy for the given source. The default

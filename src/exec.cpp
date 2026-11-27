@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <string>
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
@@ -16,13 +17,6 @@ extern char** environ;
 
 namespace powerctl {
 namespace {
-
-struct PipeCloser {
-    void operator()(FILE* pipe) const {
-        if (pipe != nullptr)
-            pclose(pipe);
-    }
-};
 
 constexpr auto POLL_SLICE = std::chrono::milliseconds{50};
 constexpr auto TERM_GRACE = std::chrono::milliseconds{500};
@@ -117,28 +111,42 @@ std::expected<int, Error> runCommandStatus(std::span<const std::string> args) {
     return WEXITSTATUS(status);
 }
 
-std::expected<std::string, Error> captureOutput(std::string_view shellCommand) {
-    std::unique_ptr<FILE, PipeCloser> pipe{popen(std::string{shellCommand}.c_str(), "r")};
-    if (!pipe)
+std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args) {
+    if (args.empty())
+        return std::unexpected(Error::Usage);
+    int descriptors[2];
+    if (pipe2(descriptors, O_CLOEXEC) != 0)
+        return std::unexpected(Error::Io);
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, descriptors[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&actions, descriptors[1], STDERR_FILENO);
+    posix_spawn_file_actions_addclose(&actions, descriptors[0]);
+    posix_spawn_file_actions_addclose(&actions, descriptors[1]);
+    auto argv = toArgv(args);
+    pid_t pid = 0;
+    const int spawnResult = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(descriptors[1]);
+    if (spawnResult != 0) {
+        close(descriptors[0]);
         return std::unexpected(Error::Spawn);
-    std::string output;
-    char buffer[512];
-    while (std::fgets(buffer, sizeof buffer, pipe.get()) != nullptr)
-        output.append(buffer);
+    }
+    std::string text;
+    char buffer[4096];
+    ssize_t length = 0;
+    while ((length = read(descriptors[0], buffer, sizeof buffer)) > 0)
+        text.append(buffer, static_cast<std::size_t>(length));
+    close(descriptors[0]);
+    int status = 0;
+    while (waitpid(pid, &status, 0) == -1) {
+        if (errno != EINTR)
+            return std::unexpected(Error::Spawn);
+    }
+    CommandOutput output;
+    output.text = std::move(text);
+    output.status = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     return output;
-}
-
-std::expected<std::string, Error> captureLine(std::string_view shellCommand) {
-    auto output = captureOutput(shellCommand);
-    if (!output)
-        return output;
-    const auto newline = output->find('\n');
-    std::string line = newline == std::string::npos ? *output : output->substr(0, newline);
-    while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
-        line.pop_back();
-    if (line.empty())
-        return std::unexpected(Error::NotFound);
-    return line;
 }
 
 bool commandExists(std::string_view name) {

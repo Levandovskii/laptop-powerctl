@@ -39,7 +39,7 @@ powerctl status
 ## Команды
 
 ```sh
-powerctl status [--json]
+powerctl status [--json]          # capacity %, charge_type, mode, пороги цвета
 powerctl policy apply [--source ac|battery|auto] [--dry-run]
 powerctl policy show [--json]
 powerctl display get [--json]

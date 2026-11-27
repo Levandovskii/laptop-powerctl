@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <chrono>
 #include <string>
 #include <vector>
@@ -30,16 +31,19 @@ TEST_CASE("stubborn child is killed") {
     REQUIRE(run({"sh", "-c", "trap '' TERM; sleep 60"}, std::chrono::milliseconds{100}) == -1);
 }
 
-TEST_CASE("capture line trims output") {
-    const auto value = powerctl::captureLine("printf 'value\\n'");
-    REQUIRE(value.has_value());
-    REQUIRE(*value == "value");
+TEST_CASE("captured output keeps every line") {
+    const std::array<std::string, 3> command{"sh", "-c", "printf 'a\\nb\\n'"};
+    const auto output = powerctl::runCaptured(command);
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text == "a\nb\n");
 }
 
-TEST_CASE("capture output keeps every line") {
-    const auto value = powerctl::captureOutput("printf 'a\\nb\\n'");
-    REQUIRE(value.has_value());
-    REQUIRE(*value == "a\nb\n");
+TEST_CASE("captured failure reports the exit status") {
+    const std::array<std::string, 3> command{"sh", "-c", "exit 3"};
+    const auto output = powerctl::runCaptured(command);
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 3);
 }
 
 TEST_CASE("command exists finds shell") {

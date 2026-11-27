@@ -7,6 +7,7 @@
 #include <thread>
 #include <unistd.h>
 
+#include <array>
 #include <cstdlib>
 #include <fstream>
 #include <optional>
@@ -193,10 +194,18 @@ runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once
         .readSource = [&sysfsRoot] { return powerSourceOf(sysfsRoot); },
         .readProfile =
             [] {
-                auto value = captureLine("powerprofilesctl get 2>/dev/null");
-                if (!value)
-                    return std::expected<std::string, Error>{std::unexpected(value.error())};
-                return value;
+                const std::array<std::string, 2> command{"powerprofilesctl", "get"};
+                const auto captured = runCaptured(command);
+                if (!captured || captured->status != 0)
+                    return std::expected<std::string, Error>{
+                        std::unexpected(Error::NotFound)};
+                std::string text = captured->text;
+                while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
+                    text.pop_back();
+                if (text.empty())
+                    return std::expected<std::string, Error>{
+                        std::unexpected(Error::NotFound)};
+                return std::expected<std::string, Error>{text};
             },
         .apply = [&config, &sysfsRoot](
                      PowerSource source) { return applyPolicy(config, sysfsRoot, source, false); },

@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <chrono>
 #include <fstream>
 #include <string>
@@ -27,9 +28,10 @@ TEST_CASE("watch status reports the daemon state") {
 }
 
 TEST_CASE("status does not leak daemon internals") {
-    const auto output = powerctl::captureOutput(std::string{POWERCTL_BINARY} + " status 2>&1");
+    const std::array<std::string, 2> command{POWERCTL_BINARY, "status"};
+    const auto output = powerctl::runCaptured(command);
     REQUIRE(output.has_value());
-    REQUIRE(output->find("watch") == std::string::npos);
+    REQUIRE(output->text.find("watch") == std::string::npos);
 }
 
 TEST_CASE("unknown command exits 2") { REQUIRE(runCli({"stauts"}) == 2); }
@@ -40,18 +42,19 @@ TEST_CASE("subcommand help exits 0") {
 }
 
 TEST_CASE("policy help explains the concept") {
-    const auto output = powerctl::captureOutput(std::string{POWERCTL_BINARY} + " help policy 2>&1");
+    const std::array<std::string, 3> command{POWERCTL_BINARY, "help", "policy"};
+    const auto output = powerctl::runCaptured(command);
     REQUIRE(output.has_value());
-    REQUIRE(output->find("whole set of settings") != std::string::npos);
-    REQUIRE(output->find("PPD profile") != std::string::npos);
-    REQUIRE(output->find("examples:") != std::string::npos);
+    REQUIRE(output->text.find("whole set of settings") != std::string::npos);
+    REQUIRE(output->text.find("PPD profile") != std::string::npos);
+    REQUIRE(output->text.find("examples:") != std::string::npos);
 }
 
 TEST_CASE("typo suggests the nearest command") {
-    const auto output =
-        powerctl::captureOutput(std::string{POWERCTL_BINARY} + " stauts 2>&1");
+    const std::array<std::string, 2> command{POWERCTL_BINARY, "stauts"};
+    const auto output = powerctl::runCaptured(command);
     REQUIRE(output.has_value());
-    REQUIRE(output->find("Did you mean \"status\"") != std::string::npos);
+    REQUIRE(output->text.find("Did you mean \"status\"") != std::string::npos);
 }
 
 TEST_CASE("help for a known command exits 0") { REQUIRE(runCli({"help", "gpu"}) == 0); }
@@ -68,17 +71,17 @@ TEST_CASE("version matches the man page") {
 }
 
 TEST_CASE("color flag removes escapes when never") {
-    const auto output =
-        powerctl::captureOutput(std::string{POWERCTL_BINARY} + " --color=never status 2>&1");
+    const std::array<std::string, 3> command{POWERCTL_BINARY, "--color=never", "status"};
+    const auto output = powerctl::runCaptured(command);
     REQUIRE(output.has_value());
-    REQUIRE(output->find("\x1b[") == std::string::npos);
+    REQUIRE(output->text.find("\x1b[") == std::string::npos);
 }
 
 TEST_CASE("color flag adds escapes when always") {
-    const auto output =
-        powerctl::captureOutput(std::string{POWERCTL_BINARY} + " --color=always status 2>&1");
+    const std::array<std::string, 3> command{POWERCTL_BINARY, "--color=always", "status"};
+    const auto output = powerctl::runCaptured(command);
     REQUIRE(output.has_value());
-    REQUIRE(output->find("\x1b[") != std::string::npos);
+    REQUIRE(output->text.find("\x1b[") != std::string::npos);
 }
 
 TEST_CASE("apply is not a command anymore") { REQUIRE(runCli({"apply"}) == 2); }

@@ -1,5 +1,6 @@
 #include "powerctl/niri.hpp"
 
+#include <array>
 #include <charconv>
 #include <string>
 
@@ -129,10 +130,11 @@ OutputState parseOutputs(std::string_view text, std::string_view outputName) {
 }
 
 std::expected<OutputState, Error> currentOutput(std::string_view outputName) {
-    const auto text = captureOutput("niri msg outputs 2>/dev/null");
-    if (!text)
-        return std::unexpected(text.error());
-    auto state = parseOutputs(*text, outputName);
+    const std::array<std::string, 3> command{"niri", "msg", "outputs"};
+    const auto captured = runCaptured(command);
+    if (!captured || captured->status != 0)
+        return std::unexpected(Error::NotFound);
+    auto state = parseOutputs(captured->text, outputName);
     if (state.name.empty() && state.modeLine.empty())
         return std::unexpected(Error::NotFound);
     return state;
