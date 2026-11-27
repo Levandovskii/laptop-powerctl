@@ -83,6 +83,32 @@ bool applyKey(Config& config, std::string_view key, std::string_view value) {
 
 } // namespace
 
+std::vector<std::pair<std::string_view, std::string>> configValues(const Config& config) {
+    return {
+        {"AC_PROFILE", config.acProfile},
+        {"BATTERY_PROFILE", config.batteryProfile},
+        {"OUTPUT_NAME", config.outputName},
+        {"AC_MODE", config.acMode},
+        {"BATTERY_MODE", config.batteryMode},
+        {"AC_VRR", config.acVrr ? "1" : "0"},
+        {"BATTERY_VRR", config.batteryVrr ? "1" : "0"},
+        {"GPU_ECO", config.gpuEco ? "1" : "0"},
+        {"CHARGE_TARGET", std::to_string(config.chargeTarget)},
+        {"AUDIO_POWER_SAVE", config.audioPowerSave ? "1" : "0"},
+        {"WIFI_POWER_SAVE", config.wifiPowerSave ? "1" : "0"},
+        {"USB_AUTOSUSPEND", config.usbAutosuspend ? "1" : "0"},
+        {"NOTIFY", config.notify ? "1" : "0"},
+        {"POLL_INTERVAL_MS", std::to_string(config.pollIntervalMs)},
+    };
+}
+
+std::string configOrigin(const Config& config, std::string_view key) {
+    const auto found = config.origins.find(std::string{key});
+    if (found == config.origins.end())
+        return "default";
+    return found->second;
+}
+
 std::filesystem::path systemConfigPath() {
     return "/etc/powerctl.conf";
 }
@@ -116,6 +142,7 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
                 continue;
             if (!applyKey(config, key, value)) {
                 logWarn("unknown config key \"{}\" in {}", key, layer.string());
+                config.unknownKeys.emplace_back(key);
                 continue;
             }
             config.origins[std::string{key}] = layer.string();

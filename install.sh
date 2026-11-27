@@ -43,6 +43,13 @@ fi
 
 install -Dm644 "$SRC_DIR/man/powerctl.1" /usr/share/man/man1/powerctl.1
 
+if [ -d /usr/share/zsh/site-functions ]; then
+    "$PREFIX/bin/powerctl" completion zsh > /usr/share/zsh/site-functions/_powerctl
+fi
+if [ -d /usr/share/bash-completion/completions ]; then
+    "$PREFIX/bin/powerctl" completion bash > /usr/share/bash-completion/completions/powerctl
+fi
+
 if [ ! -f /etc/powerctl.conf ]; then
     install -Dm644 "$SRC_DIR/etc/powerctl.conf" /etc/powerctl.conf
 fi
@@ -79,6 +86,6 @@ echo "installed:"
 ls -l "$PREFIX/bin/powerctl" "$PREFIX/bin/powerctl-helper"
 echo
 echo "next steps:"
-echo "  1. as user: powerctl session auto && powerctl status"
-echo "  2. relogin so niri picks up the include"
-echo "  3. as user: powerctl apply battery --dry-run"
+echo "  1. as user: powerctl session set auto && powerctl status"
+echo "  2. relogin so niri picks up the include and starts the daemon"
+echo "  3. after later updates: powerctl watch reload"

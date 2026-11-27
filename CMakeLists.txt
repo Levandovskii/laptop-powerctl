@@ -27,6 +27,7 @@ add_library(powerctl_core STATIC
     src/notify.cpp
     src/gpu.cpp
     src/pm.cpp
+    src/completion.cpp
     src/power.cpp
     src/watch.cpp
     src/status.cpp
@@ -44,6 +45,7 @@ add_library(powerctl_helper_core STATIC
     src/log.cpp
     src/gpu.cpp
     src/pm.cpp
+    src/completion.cpp
 )
 target_include_directories(powerctl_helper_core PUBLIC include)
 target_compile_options(powerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
@@ -67,10 +69,12 @@ set(POWERCTL_TESTS
     test_gpu
     test_pm
     test_helper
+    test_cli
 )
 
 foreach(test_name IN LISTS POWERCTL_TESTS)
     add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE powerctl_core Catch2::Catch2WithMain)
+    target_compile_definitions(${test_name} PRIVATE POWERCTL_BINARY="${CMAKE_BINARY_DIR}/powerctl")
     catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endforeach()

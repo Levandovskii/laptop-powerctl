@@ -1,0 +1,57 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <string>
+#include <vector>
+
+#include "powerctl/completion.hpp"
+#include "powerctl/exec.hpp"
+
+namespace {
+
+int runCli(std::vector<std::string> arguments) {
+    std::vector<std::string> command{POWERCTL_BINARY};
+    command.insert(command.end(), arguments.begin(), arguments.end());
+    const auto status = powerctl::runCommandStatus(command, std::chrono::seconds{5});
+    if (!status)
+        return -1;
+    return *status;
+}
+
+}
+
+TEST_CASE("unknown command exits 2") { REQUIRE(runCli({"stauts"}) == 2); }
+
+TEST_CASE("help for a known command exits 0") { REQUIRE(runCli({"help", "gpu"}) == 0); }
+
+TEST_CASE("help for an unknown command exits 2") { REQUIRE(runCli({"help", "nope"}) == 2); }
+
+TEST_CASE("version exits 0") { REQUIRE(runCli({"version"}) == 0); }
+
+TEST_CASE("config path exits 0") { REQUIRE(runCli({"config", "path"}) == 0); }
+
+TEST_CASE("config show exits 0") { REQUIRE(runCli({"config", "show"}) == 0); }
+
+TEST_CASE("config validate accepts a known config") {
+    REQUIRE(runCli({"--config", "tests/fixtures/system.conf", "config", "validate"}) == 0);
+}
+
+TEST_CASE("config validate rejects unknown keys") {
+    REQUIRE(runCli({"--config", "tests/fixtures/bad.conf", "config", "validate"}) == 2);
+}
+
+TEST_CASE("completion for an unsupported shell exits 2") {
+    REQUIRE(runCli({"completion", "fish"}) == 2);
+}
+
+TEST_CASE("completion lists every command") {
+    const auto zsh = powerctl::completion("zsh");
+    REQUIRE(zsh.has_value());
+    for (const auto* name : {"status", "policy", "display", "session", "gpu", "watch", "config",
+                             "version", "completion", "help"})
+        REQUIRE(zsh->find(name) != std::string::npos);
+    const auto bash = powerctl::completion("bash");
+    REQUIRE(bash.has_value());
+    REQUIRE(bash->find("powerctl") != std::string::npos);
+    REQUIRE_FALSE(powerctl::completion("fish").has_value());
+}

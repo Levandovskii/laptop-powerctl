@@ -1,44 +1,86 @@
 # powerctl
 
-Профили питания для Lenovo Legion 5 Pro 16ITH6H на Gentoo/OpenRC + niri.
+Профили питания, режим экрана и управление дискретной GPU для Lenovo Legion 5 Pro
+16ITH6H на Gentoo/OpenRC + niri.
 
 ## Что делает
 
-- Автоматически переключает профиль `power-profiles-daemon` по источнику питания (AC ↔ батарея) и сверяет фактическое состояние с желаемым каждые `POLL_INTERVAL_MS`.
-- Переключает режим экрана: 165 Гц и VRR на AC, 60 Гц и VRR off на батарее, через `niri msg`.
-- Показывает уведомления через noctalia (fallback `notify-send`).
-- Управляет dGPU: `gpu status`, `gpu on|off`, `gpu pin`, `gpu run <cmd>` (алиас `gpu-run`); в eco-сессии niri не открывает dGPU, поэтому модули можно выгрузить и вернуть ~11 Вт.
-- Тюнит sysfs через setuid-helper: `snd_hda_intel/power_save`, `iwlwifi/power_save`, `VPC2004:00/usb_charging`, опционально USB autosuspend.
+- Применяет политику при смене источника питания: профиль `power-profiles-daemon`, режим
+  экрана и VRR, sysfs-ручки питания, выгрузка dGPU на батарее в eco-сессии.
+- Уважает ручной выбор профиля (GUI, `powerprofilesctl`) до следующей смены источника.
+- Никогда не вызывает `nvidia-smi`: любой NVML-запрос будит карту.
 
-`nvidia-smi` не вызывается нигде: он сам будит dGPU.
+## Сборка и тесты
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build
+```
+
+Нужен `g++` с `-std=c++23` и `dev-cpp/catch` (Catch2 v3) для тестов.
 
 ## Установка
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build
-ctest --test-dir build
 doas sh install.sh
+powerctl session set auto
+powerctl status
 ```
 
-`install.sh` ставит бинари в `/usr/local/bin`, делает `powerctl-helper` setuid root:wheel (4750), создаёт `/etc/powerctl.conf`, добавляет в `~/.config/niri/config.kdl` строки `include "power-mode.kdl"` и `spawn-at-startup "powerctl" "watch"`, выключает PPD-действие `trickle_charge`.
+`install.sh` ставит бинари в `/usr/local/bin`, делает `powerctl-helper` setuid root:wheel (4750),
+ставит `/etc/powerctl.conf`, man-страницу, zsh/bash completion, добавляет в
+`~/.config/niri/config.kdl` строки `include "power-mode.kdl"` и
+`spawn-at-startup "powerctl" "watch"`, выключает PPD-действие `trickle_charge`.
 
-## Использование
+После обновления бинаря демон перезапускается командой `powerctl watch reload` — `killall`
+больше не нужен.
+
+## Команды
 
 ```sh
-powerctl status
-powerctl apply [ac|battery|auto] [--dry-run]
-powerctl watch
-powerctl gpu status
-powerctl session eco|normal|auto      # нужен перелогин
-powerctl gpu run nvidia-smi
+powerctl status [--json]
+powerctl policy apply [--source ac|battery|auto] [--dry-run]
+powerctl policy show [--json]
+powerctl display get [--json]
+powerctl display set [--refresh 60|165] [--vrr on|off] [--dry-run]
+powerctl session get [--json]
+powerctl session set eco|normal|auto
+powerctl gpu status [--json]
+powerctl gpu on|off [--dry-run]
+powerctl gpu pin on|off
+powerctl gpu run <command> [args...]      # алиас: gpu-run
+powerctl watch [--once] | watch reload
+powerctl config show|path|validate [--json]
+powerctl completion bash|zsh
+powerctl version | help [command]
 ```
+
+Коды возврата: `0` успех, `1` ошибка выполнения, `2` ошибка использования или конфигурации,
+`3` отказ по предусловию (GPU занята/запинена, второй `watch`, нет живого демона).
+
+## Конфигурация
+
+Слои, побеждает последний: `/etc/powerctl.conf`, `~/.config/powerctl/config`, затем каждый
+`--config <file>`. `powerctl config show` печатает действующие значения и файл-источник.
+
+Основные ключи: `AC_PROFILE`, `BATTERY_PROFILE`, `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`,
+`AC_VRR`, `BATTERY_VRR`, `GPU_ECO`, `AUDIO_POWER_SAVE`, `WIFI_POWER_SAVE`,
+`USB_AUTOSUSPEND`, `NOTIFY`, `POLL_INTERVAL_MS`. Полное описание — `man powerctl`.
 
 ## Eco-сессия
 
-`powerctl session eco` пишет `~/.config/niri/power-mode.kdl` с `debug { ignore-drm-device ... }`. После перелогина niri не держит `/dev/nvidia*`, и `powerctl gpu off` снимает модули. Стоимость: PRIME offload и игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu-run` работают.
+`powerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
+`debug { ignore-drm-device ... }`. После перелогина niri не держит `/dev/nvidia*`, и
+`powerctl gpu off` (или авто-выгрузка на батарее) снимает модули. Стоимость: PRIME offload и
+игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu run` работают.
 
 ## Ограничения железа
 
-- Runtime D3 не поддержан платформой: загруженный dGPU всегда потребляет ~11 Вт, выключить его можно только выгрузкой модулей.
-- Порог заряда прошивкой не градуируется (`Standard` / `Long_Life` / `Fast`), `Long_Life` даёт ~60%. По умолчанию лимит не применяется.
-- `platform_profile` отсутствует (нет DYTC), поэтому PPD показывает `PlatformDriver: placeholder`; CPU-профилем управляет `intel_pstate`.
+- Runtime D3 не поддержан платформой: загруженная dGPU всегда потребляет ~11 Вт.
+- Порог заряда прошивкой не градуируется: `Standard` / `Long_Life` (~60%) / `Fast`.
+  По умолчанию лимит не применяется.
+- `platform_profile` отсутствует (нет DYTC), поэтому PPD показывает
+  `PlatformDriver: placeholder`; CPU-профилем управляет `intel_pstate`.
+- Смена профиля требует работающего polkit (`allow_active`); polkitd запускается по D-Bus
+  активации и не имеет OpenRC-сервиса.

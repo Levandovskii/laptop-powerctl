@@ -1,133 +1,190 @@
-.TH POWERCTL 1 "2026-11-27" "powerctl" "User Commands"
+.TH POWERCTL 1 "2026-11-27" "powerctl 2.0.0" "User Commands"
 .SH NAME
-powerctl \- power profiles, display mode and dGPU control for niri laptops
+powerctl \- power policy, display mode and dGPU control for niri laptops
 .SH SYNOPSIS
 .B powerctl
-.RB [ \-h ]
 .RB [ \-\-root
 .IR dir ]
 .RB [ \-\-config
 .IR file ]
-.RB [ \-\-dry-run ]
 .RB [ \-\-verbose ]
 .I command
 .RI [ arguments ]
+
+.B powerctl
+.IR command " ["
+.B \-\-dry-run
+.IR "] [" arguments "]"
 .SH DESCRIPTION
 .B powerctl
-applies a power policy for the current power source and keeps the compositor and the
-secondary GPU in a state that matches it.
-It changes the
+keeps the machine in a state that matches its power source.
+When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
-profile, the niri output mode and variable refresh rate, several sysfs power knobs and,
-when the session is in eco mode, unloads the NVIDIA kernel modules on battery.
+profile, the niri output mode and variable refresh rate, several sysfs power knobs, and, in an
+eco session on battery, it unloads the NVIDIA kernel modules.
 .PP
-The policy is applied on power source transitions: the tool reacts when the AC adapter is
-connected or disconnected. A profile that was changed by hand, from the graphical control
-centre or with
+A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
-is treated as a deliberate choice and is kept until the power source changes.
+is treated as a deliberate choice and is kept until the power source changes. Running
+.B "powerctl policy apply"
+restores the configured policy without touching the cable.
 .PP
-.RB "The tool never calls " nvidia-smi ,
-because any NVML query wakes the discrete GPU.
+The tool never calls
+.BR nvidia-smi ,
+because any NVML query wakes the discrete GPU and defeats the saving.
 .SH COMMANDS
 .TP
-.B status
-Print the power source, battery capacity and state, the active PPD profile, whether the
-NVIDIA DRM module is loaded, the available charge types and the current niri output mode.
+.B status [\-\-json]
+Print the power source, battery capacity and state, the active PPD profile, whether the NVIDIA
+DRM module is loaded, the available charge types and the current output mode.
 .TP
-.BI apply " [ac|battery|auto]"
-Apply the policy for the given source. With no argument or with
+.BI "policy apply [\-\-source " "auto|ac|battery" "] [\-\-dry-run]"
+Apply the policy for the given source. The default
 .B auto
-the current source is detected. This is also the command that resets a manual profile
-override.
+detects the current source.
 .TP
-.B watch
-Run in the foreground and follow the power source. Requires a working session bus for
-.BR powerprofilesctl (1)
-and
-.B NIRI_SOCKET
-for display changes; absent pieces are skipped with a warning.
+.B policy show [\-\-json]
+Print the resolved policy: source, profile, output mode, VRR and whether the GPU may be
+unloaded.
 .TP
-.B gpu status
-Print whether the NVIDIA modules are loaded, whether a pin is held and which processes
-keep
-.I /dev/nvidia*
-open.
+.B display get [\-\-json]
+Print the output name, current mode, refresh rate, VRR state and the list of available modes.
 .TP
-.B gpu on | gpu off
-Load or unload the NVIDIA stack through
-.BR powerctl-helper (8).
-Unloading is refused while the GPU is pinned or in use, and the process list is printed.
+.BI "display set [\-\-refresh " hz "] [\-\-vrr " "on|off" "] [\-\-dry-run]"
+Change the refresh rate and/or the variable refresh rate. At least one of the two options is
+required. The refresh rate is matched against the modes the output advertises.
 .TP
-.B gpu pin on | off
-Create or remove the pin file. While a pin exists the GPU is never unloaded, which keeps a
-long compute job alive.
+.B session get [\-\-json]
+Print the niri session mode read from the generated include file.
 .TP
-.BI "gpu run " "command " [ arguments ...]
-Load the modules, mark the GPU pinned, run the command with inherited standard streams,
-remove the pin, then unload the modules again. The command exit status is propagated.
-.B gpu-run
-is an alias for the same operation.
-.TP
-.BI "session " "eco|normal|auto"
-Write
-.I ~/.config/niri/power-mode.kdl
-which tells niri whether to ignore the discrete GPU. Takes effect at the next login only.
+.BI "session set " "eco|normal|auto"
+Rewrite
+.I ~/.config/niri/power-mode.kdl .
+In
 .B eco
-hides the GPU from the compositor, which is what makes unloading possible;
+mode niri ignores the discrete GPU, which is what allows the modules to be unloaded;
 .B normal
 restores PRIME offload;
 .B auto
-selects eco when the machine is on battery.
+selects eco when the machine is on battery and
+.B GPU_ECO
+is enabled. The change takes effect at the next login only.
+.TP
+.B gpu status [\-\-json]
+Print whether the NVIDIA modules are loaded, whether a pin is held and which processes keep
+.I /dev/nvidia*
+open.
+.TP
+.B gpu on | gpu off [\-\-dry-run]
+Load or unload the NVIDIA stack through
+.BR powerctl-helper .
+Unloading is refused with exit code 3 while the GPU is pinned or in use, and the holding
+processes are printed.
+.TP
+.B gpu pin on | off
+Create or remove a manual pin. While a pin exists the GPU is never unloaded automatically.
+.TP
+.BI "gpu run " "command " [ arguments ...]
+Load the modules, write a process pin, run the command with inherited standard streams,
+release the pin and unload the modules. The exit status of the command is propagated.
+.B gpu-run
+is an alias.
+.TP
+.B watch [\-\-once]
+Follow the power source in the foreground. Only one instance may run; the second exits with
+code 3. The daemon writes its PID to the lock file and holds an exclusive lock on it.
+.TP
+.B watch reload
+Send
+.B SIGUSR1
+to the running daemon so it re-applies the policy without a restart.
+.TP
+.B config show [\-\-json]
+Print every configuration key with the file it came from, or
+.B default
+when no layer set it.
+.TP
+.B config path
+Print the system and user configuration paths.
+.TP
+.B config validate
+Load the configuration and fail with exit code 2 if it contains unknown keys.
+.TP
+.B version
+Print the version.
+.TP
+.BI "completion " "bash|zsh"
+Print a completion script for the shell.
+.TP
+.BI "help " [command]
+Print usage, or the usage of a single command.
 .SH OPTIONS
 .TP
 .B \-\-root \fIdir\fR
 Use another sysfs root. Intended for tests and fixtures.
 .TP
 .B \-\-config \fIfile\fR
-Read another configuration file.
-.TP
-.B \-\-dry-run
-Print the actions that would be performed without executing them. Preconditions such as a
-pin or a busy GPU are still evaluated.
+Add a configuration layer with the highest priority. May be repeated.
 .TP
 .B \-\-verbose
-Print informational messages to standard error.
+Print informational messages to standard error. Accepted before or after the command.
 .TP
-.B \-h, \-\-help
-Print usage.
+.B \-\-dry-run
+Print the actions that would be performed without executing them. Preconditions such as a pin
+or a busy GPU are still evaluated.
+.SH OUTPUT
+With
+.B \-\-json
+every read command prints exactly one object on standard output and nothing else; errors go to
+standard error. Field names are stable:
+.TP
+.B status
+.IR source ", " capacity ", " state ", " profile ", " gpu ", " charge_types ", " mode ", " refresh_hz
+.TP
+.B policy show
+.IR source ", " profile ", " mode ", " vrr ", " gpu_eco
+.TP
+.B display get
+.IR output ", " mode ", " refresh_hz ", " vrr ", " vrr_supported ", " modes
+.TP
+.B session get
+.IR mode ", " include
+.TP
+.B gpu status
+.IR state ", " pinned ", " busy
+.TP
+.B config show
+one object per key with
+.I value
+and
+.IR origin .
 .SH CONFIGURATION
-The file
-.I /etc/powerctl.conf
-contains
-.I KEY = VALUE
-lines. Unknown keys produce a warning. Keys and defaults:
+Configuration is read as layers, later layers win:
+.RS 4
+.BR /etc/powerctl.conf ,
+.BR ~/.config/powerctl/config ,
+each
+.B \-\-config
+file in the order given.
+.RE
+.PP
+Keys and defaults:
 .TP
-.B AC_PROFILE\fR (balanced)
-PPD profile while the adapter is connected.
+.B AC_PROFILE\fR (balanced), .B BATTERY_PROFILE\fR (power-saver)
+PPD profile per source.
 .TP
-.B BATTERY_PROFILE\fR (power-saver)
-PPD profile while running on battery.
-.TP
-.B OUTPUT_NAME\fR (eDP-1)
-Output passed to
-.BR "niri msg output" .
-.TP
-.B AC_MODE\fR (2560x1600@165.019)
-Output mode while on AC.
-.TP
-.B BATTERY_MODE\fR (2560x1600@60.008)
-Output mode while on battery.
+.B OUTPUT_NAME\fR (eDP-1), .B AC_MODE\fR (2560x1600@165.019), .B BATTERY_MODE\fR (2560x1600@60.008)
+Output and modes per source.
 .TP
 .B AC_VRR\fR (1), .B BATTERY_VRR\fR (0)
 Variable refresh rate per source.
 .TP
 .B GPU_ECO\fR (1)
-Allow unloading the discrete GPU on battery when the session is in eco mode.
+Allow unloading the discrete GPU on battery in an eco session.
 .TP
 .B CHARGE_TARGET\fR (0)
-Reserved. Charge limiting is not applied because the firmware only offers a binary 60 or
-100 percent limit; leave at 0.
+Reserved. The firmware only offers a binary 60 or 100 percent limit, so no charge limit is
+applied by default.
 .TP
 .B AUDIO_POWER_SAVE\fR (1)
 Set
@@ -142,54 +199,66 @@ to Y on battery. Off by default because it adds latency.
 .B USB_AUTOSUSPEND\fR (0)
 Set
 .I power/control
-to auto on battery for every USB device. Off by default because some input devices wake
-slowly.
+to auto on battery for every USB device. Off by default because some input devices wake slowly.
 .TP
 .B NOTIFY\fR (1)
 Show a desktop notification after each applied policy.
 .TP
 .B POLL_INTERVAL_MS\fR (2000)
-Watch polling interval, clamped to at least 200 ms.
+Watch polling interval, clamped to at least 200.
 .SH FILES
 .TP
 .I /etc/powerctl.conf
-Configuration.
+System configuration.
+.TP
+.I ~/.config/powerctl/config
+User configuration, overrides the system file.
 .TP
 .I ~/.config/niri/power-mode.kdl
-Session mode include, written by
-.BR "powerctl session" .
+Session include written by
+.BR "session set" ,
+also included from the niri config.
+.TP
+.I $XDG_RUNTIME_DIR/powerctl-watch.lock
+Holds the PID of the running daemon and its exclusive lock.
 .TP
 .I $XDG_RUNTIME_DIR/powerctl-gpu.pin
-Pin file holding the PID that asked to keep the GPU loaded.
+Pin file: the literal
+.B manual
+or the PID of a running
+.BR "gpu run" .
 .TP
 .I /usr/local/bin/powerctl-helper
-Setuid root helper, member of group wheel only, accepting
-.BR "gpu-on" ,
-.BR "gpu-off" ,
-.B "pm-set"
-and
-.BR "usb-autosuspend" .
+Setuid root helper, usable by group wheel only. Accepts
+.BR gpu-on ,
+.BR gpu-off ,
+.BI "pm-set " "key value" ,
+.BI "usb-autosuspend " "auto|on" .
 .SH EXIT STATUS
 .TP
 .B 0
 Success.
 .TP
 .B 1
-Runtime failure: profile could not be applied, GPU busy, helper refused, file not writable.
+Runtime failure: profile not applied, module operations failed, files not writable.
 .TP
 .B 2
-Usage error or an unrecognised command.
+Usage error, unknown command, unsupported shell, invalid configuration.
+.TP
+.B 3
+Refused by a precondition: GPU busy, GPU pinned, another watch instance, no running watch for
+.BR "watch reload" .
 .SH EXAMPLES
 Preview what happens when the charger is removed:
 .PP
 .RS 4
-powerctl apply battery \-\-dry-run
+powerctl policy apply --source battery \-\-dry-run
 .RE
 .PP
-Keep the GPU loaded during a long job:
+Keep 60 Hz on battery and restore 165 Hz on AC, then follow the source:
 .PP
 .RS 4
-powerctl gpu pin on
+powerctl watch
 .RE
 .PP
 Run one CUDA program and release the GPU afterwards:
@@ -198,20 +267,28 @@ Run one CUDA program and release the GPU afterwards:
 powerctl gpu run ./train \-\-epochs 3
 .RE
 .PP
-Prepare an eco session:
+Prepare an eco session for the next login:
 .PP
 .RS 4
-powerctl session eco
+powerctl session set eco
 .RE
 .SH NOTES
 Runtime D3 is not supported by this platform, so a loaded discrete GPU draws about 11 W
 regardless of its P-state. Unloading the modules is the only way to reach zero, and that
 requires the compositor to ignore the device, which is why eco mode needs a relogin.
 .PP
-The LED panel has two modes, 165 Hz and 60 Hz. Variable refresh rate is supported by the
-panel and is enabled on AC only by default.
+Changing the PPD profile needs polkit action
+.BR org.freedesktop.UPower.PowerProfiles.switch-profile
+with
+.I allow_active
+permission. If
+.B powerprofilesctl set
+fails while the session is active, the polkit daemon most likely started before elogind; the
+package is D-Bus activated, so restarting the session is enough to relaunch it.
 .PP
-The firmware exposes charge types
+The panel offers 165 Hz and 60 Hz. VRR is supported and is enabled on AC only by default.
+.PP
+The firmware exposes the charge types
 .IR Standard ,
 .I Fast
 and

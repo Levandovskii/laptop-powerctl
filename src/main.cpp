@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "powerctl/completion.hpp"
 #include "powerctl/config.hpp"
 #include "powerctl/display.hpp"
 #include "powerctl/gpu.hpp"
@@ -48,6 +49,10 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  gpu run <command> [args...]  load, run, unload (alias: gpu-run)");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");
     std::println(stream, "  watch reload                 ask the running daemon to re-apply");
+    std::println(stream, "  config show [--json]         effective configuration with origins");
+    std::println(stream, "  config path                  where configuration is read from");
+    std::println(stream, "  config validate              fail on unknown keys");
+    std::println(stream, "  completion <bash|zsh>        shell completion script");
     std::println(stream, "  version                      print version");
     std::println(stream, "  help [command]               print help");
     std::println(stream, "");
@@ -377,6 +382,72 @@ int commandGpu(const Globals& globals, std::span<const std::string_view> argumen
     return 2;
 }
 
+int commandConfig(const powerctl::Config& config, std::span<const std::string_view> arguments,
+                  std::string_view program) {
+    if (arguments.empty()) {
+        std::println(stderr, "powerctl: error: missing config subcommand");
+        std::println(stderr, "usage: {} config <show|path|validate> [options]", program);
+        return 2;
+    }
+    const std::string_view subcommand = arguments.front();
+    bool json{false};
+    for (std::size_t index = 1; index < arguments.size(); ++index) {
+        if (arguments[index] == "--json")
+            json = true;
+        else {
+            std::println(stderr, "powerctl: error: unknown argument \"{}\"", arguments[index]);
+            return 2;
+        }
+    }
+    if (subcommand == "show") {
+        if (json) {
+            std::string body;
+            for (const auto& [key, value] : powerctl::configValues(config)) {
+                if (!body.empty())
+                    body += ',';
+                body += std::format("\"{}\":{{\"value\":\"{}\",\"origin\":\"{}\"}}", key,
+                                    powerctl::jsonEscape(value),
+                                    powerctl::jsonEscape(powerctl::configOrigin(config, key)));
+            }
+            std::println("{{{}}}", body);
+            return 0;
+        }
+        for (const auto& [key, value] : powerctl::configValues(config))
+            std::println("{} = {}  [{}]", key, value, powerctl::configOrigin(config, key));
+        return 0;
+    }
+    if (subcommand == "path") {
+        std::println("system: {}", powerctl::systemConfigPath().string());
+        std::println("user: {}", powerctl::userConfigPath().string());
+        return 0;
+    }
+    if (subcommand == "validate") {
+        if (config.unknownKeys.empty()) {
+            std::println("configuration is valid");
+            return 0;
+        }
+        for (const auto& key : config.unknownKeys)
+            std::println(stderr, "powerctl: error: unknown configuration key \"{}\"", key);
+        return 2;
+    }
+    std::println(stderr, "powerctl: error: unknown config subcommand \"{}\"", subcommand);
+    return 2;
+}
+
+int commandCompletion(std::span<const std::string_view> arguments, std::string_view program) {
+    if (arguments.size() != 1) {
+        std::println(stderr, "usage: {} completion <bash|zsh>", program);
+        return 2;
+    }
+    const auto script = powerctl::completion(arguments.front());
+    if (!script) {
+        std::println(stderr, "powerctl: error: unsupported shell \"{}\"", arguments.front());
+        return 2;
+    }
+    std::print("{}", *script);
+    return 0;
+}
+
 int commandWatch(const Globals& globals, const powerctl::Config& config,
                  std::span<const std::string_view> arguments, std::string_view program) {
     bool once{false};
@@ -458,7 +529,9 @@ int main(int argc, char** argv) {
     if (command == "help") {
         if (arguments.empty() || arguments.front() == "status" || arguments.front() == "policy" ||
             arguments.front() == "display" || arguments.front() == "session" ||
-            arguments.front() == "watch" || arguments.front() == "version" ||
+            arguments.front() == "gpu" || arguments.front() == "config" ||
+            arguments.front() == "completion" || arguments.front() == "watch" ||
+            arguments.front() == "version" ||
             arguments.front() == "help") {
             printUsage(stdout, argv[0]);
             return 0;
@@ -500,6 +573,12 @@ int main(int argc, char** argv) {
 
     if (command == "session")
         return commandSession(globals, *config, arguments, argv[0]);
+
+    if (command == "config")
+        return commandConfig(*config, arguments, argv[0]);
+
+    if (command == "completion")
+        return commandCompletion(arguments, argv[0]);
 
     if (command == "gpu")
         return commandGpu(globals, arguments, argv[0]);

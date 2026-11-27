@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "powerctl/error.hpp"
@@ -28,9 +30,12 @@ struct Config {
     bool notify{true};
     int pollIntervalMs{2000};
     std::map<std::string, std::string> origins;
+    std::vector<std::string> unknownKeys;
 };
 
 std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>& layers);
+std::vector<std::pair<std::string_view, std::string>> configValues(const Config& config);
+std::string configOrigin(const Config& config, std::string_view key);
 std::filesystem::path systemConfigPath();
 std::filesystem::path userConfigPath();
 
