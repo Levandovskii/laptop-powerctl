@@ -20,6 +20,16 @@ int runCli(std::vector<std::string> arguments) {
 
 }
 
+TEST_CASE("watch status reports the daemon state") {
+    REQUIRE(runCli({"watch", "status"}) == 0);
+}
+
+TEST_CASE("status does not leak daemon internals") {
+    const auto output = powerctl::captureOutput(std::string{POWERCTL_BINARY} + " status 2>&1");
+    REQUIRE(output.has_value());
+    REQUIRE(output->find("watch") == std::string::npos);
+}
+
 TEST_CASE("unknown command exits 2") { REQUIRE(runCli({"stauts"}) == 2); }
 
 TEST_CASE("subcommand help exits 0") {

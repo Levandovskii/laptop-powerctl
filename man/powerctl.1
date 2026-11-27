@@ -98,6 +98,9 @@ is an alias.
 Follow the power source in the foreground. Only one instance may run; the second exits with
 code 3. The daemon writes its PID to the lock file and holds an exclusive lock on it.
 .TP
+.B watch status
+Report whether the daemon is running and its PID.
+.TP
 .B watch reload
 Send
 .B SIGUSR1

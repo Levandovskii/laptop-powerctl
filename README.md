@@ -50,7 +50,7 @@ powerctl gpu status [--json]
 powerctl gpu on|off [--dry-run]
 powerctl gpu pin on|off
 powerctl gpu run <command> [args...]      # алиас: gpu-run
-powerctl watch [--once] | watch reload
+powerctl watch [--once] | watch status | watch reload
 powerctl config show|path|validate [--json]
 powerctl completion bash|zsh
 powerctl version | help [command]

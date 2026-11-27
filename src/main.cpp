@@ -78,9 +78,11 @@ const std::vector<CommandHelp>& commandTable() {
          {"powerctl gpu status", "powerctl gpu run ./train --epochs 3"}},
         {"watch",
          "watch [--once]\n"
+         "watch status\n"
          "watch reload",
          "Follow the AC adapter and apply the policy on every change. Only one instance may run. "
-         "watch reload signals the running daemon so it re-applies without a restart.",
+         "watch status reports whether the daemon is running; watch reload signals it so it "
+         "re-applies without a restart.",
          {"powerctl watch", "powerctl watch reload"}},
         {"config",
          "config show [--json] | config path | config validate",
@@ -170,6 +172,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  gpu pin <on|off>             keep the dGPU loaded while a job runs");
     std::println(stream, "  gpu run <command> [args...]  load, run, unload (alias: gpu-run)");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");
+    std::println(stream, "  watch status                 report whether the daemon is running");
     std::println(stream, "  watch reload                 ask the running daemon to re-apply");
     std::println(stream, "  config show [--json]         effective configuration with origins");
     std::println(stream, "  config path                  where configuration is read from");
@@ -608,6 +611,17 @@ int commandCompletion(std::span<const std::string_view> arguments, std::string_v
 
 int commandWatch(const Globals& globals, const powerctl::Config& config,
                  std::span<const std::string_view> arguments, std::string_view program) {
+    if (!arguments.empty() && arguments.front() == "status") {
+        if (arguments.size() > 1) {
+            std::println(stderr, "usage: {} watch status", program);
+            return 2;
+        }
+        if (const auto pid = powerctl::watchRunning(powerctl::watchLockPath()))
+            std::println("running: pid {}", *pid);
+        else
+            std::println("running: no");
+        return 0;
+    }
     bool once{false};
     for (const auto& current : arguments) {
         if (current == "--once") {

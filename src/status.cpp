@@ -11,7 +11,6 @@
 #include "powerctl/json.hpp"
 #include "powerctl/niri.hpp"
 #include "powerctl/sysfs.hpp"
-#include "powerctl/watch.hpp"
 
 namespace powerctl {
 namespace {
@@ -59,7 +58,6 @@ std::expected<void, Error> printStatus(const Config& config,
     const auto output = currentOutput();
     const auto gpuLoaded = sysfsExists(sysfsRoot, "module/nvidia_drm") ||
                            sysfsExists(sysfsRoot, "module/nvidia");
-    const auto watchPid = watchRunning(watchLockPath());
 
     if (json) {
         std::string refresh{"null"};
@@ -67,7 +65,7 @@ std::expected<void, Error> printStatus(const Config& config,
             refresh = std::format("{}", *output->refreshHz);
         std::println(
             "{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},\"gpu\":\"{}\","
-            "\"charge_types\":{},\"mode\":{},\"refresh_hz\":{},\"watch\":{}}}",
+            "\"charge_types\":{},\"mode\":{},\"refresh_hz\":{}}}",
             online ? sourceName(*online == "1") : "unknown",
             capacity ? optionalNumber(toInt(*capacity)) : "null",
             optionalString(state),
@@ -75,8 +73,7 @@ std::expected<void, Error> printStatus(const Config& config,
             gpuLoaded ? "loaded" : "unloaded",
             optionalString(chargeTypes),
             output ? optionalText(output->mode) : "null",
-            refresh,
-            watchPid ? std::to_string(*watchPid) : "null");
+            refresh);
         return {};
     }
 
@@ -87,10 +84,6 @@ std::expected<void, Error> printStatus(const Config& config,
     std::println("drm: {}", gpuLoaded ? "loaded" : "unloaded");
     std::println("charge_types: {}", chargeTypes.value_or("absent"));
     std::println("mode: {}", output ? output->modeLine : "unknown");
-    if (watchPid)
-        std::println("watch: pid {}", *watchPid);
-    else
-        std::println("watch: not running");
     return {};
 }
 
