@@ -42,7 +42,17 @@ configure_file(
 
 target_include_directories(powerctl_core PUBLIC include ${CMAKE_BINARY_DIR}/generated)
 
-add_executable(powerctl src/main.cpp)
+add_executable(powerctl
+    src/main.cpp
+    src/cli/help.cpp
+    src/cli/common.cpp
+    src/cli/policy.cpp
+    src/cli/display.cpp
+    src/cli/session.cpp
+    src/cli/gpu.cpp
+    src/cli/config.cpp
+    src/cli/watch.cpp
+)
 target_link_libraries(powerctl PRIVATE powerctl_core)
 
 add_library(powerctl_helper_core STATIC
