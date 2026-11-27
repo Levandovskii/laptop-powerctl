@@ -21,6 +21,10 @@ add_library(powerctl_core STATIC
     src/exec.cpp
     src/log.cpp
     src/json.cpp
+    src/niri.cpp
+    src/display.cpp
+    src/session.cpp
+    src/notify.cpp
     src/power.cpp
     src/watch.cpp
     src/status.cpp
@@ -40,6 +44,9 @@ set(POWERCTL_TESTS
     test_exec
     test_power
     test_watch
+    test_niri
+    test_display
+    test_session
 )
 
 foreach(test_name IN LISTS POWERCTL_TESTS)

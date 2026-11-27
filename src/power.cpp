@@ -1,12 +1,15 @@
 #include "powerctl/power.hpp"
 
+#include <format>
 #include <print>
 #include <string>
 #include <vector>
 
+#include "powerctl/display.hpp"
 #include "powerctl/exec.hpp"
 #include "powerctl/json.hpp"
 #include "powerctl/log.hpp"
+#include "powerctl/notify.hpp"
 #include "powerctl/sysfs.hpp"
 
 namespace powerctl {
@@ -20,12 +23,12 @@ PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
 
 std::string_view sourceName(PowerSource source) {
     switch (source) {
-    case PowerSource::Ac:
-        return "ac";
-    case PowerSource::Battery:
-        return "battery";
-    case PowerSource::Unknown:
-        return "unknown";
+        case PowerSource::Ac:
+            return "ac";
+        case PowerSource::Battery:
+            return "battery";
+        case PowerSource::Unknown:
+            return "unknown";
     }
     return "unknown";
 }
@@ -53,10 +56,27 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
 
 std::expected<void, Error> applyPolicy(const Config& config,
                                        const std::filesystem::path& sysfsRoot,
-                                       PowerSource source,
-                                       bool dryRun) {
+                                       PowerSource source, bool dryRun) {
     (void)sysfsRoot;
-    return applyProfile(config, source, dryRun);
+    const auto profile = applyProfile(config, source, dryRun);
+    if (!profile)
+        return profile;
+
+    const auto display = applyDisplay(config, source, dryRun);
+    if (!display && display.error() != Error::Unsupported)
+        logWarn("display step failed: {}", describe(display.error()));
+
+    if (config.notify && !dryRun) {
+        const std::string summary =
+            source == PowerSource::Battery ? "Power: battery" : "Power: AC";
+        const std::string& mode =
+            source == PowerSource::Battery ? config.batteryMode : config.acMode;
+        const std::string body =
+            std::format("profile={} mode={}", profileFor(config, source), mode);
+        if (const auto notified = notifySend(summary, body); !notified)
+            logInfo("notification was not shown: {}", describe(notified.error()));
+    }
+    return {};
 }
 
 void printPolicy(const Config& config, PowerSource source, bool json) {
@@ -67,11 +87,7 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     if (json) {
         std::println(
             "{{\"source\":\"{}\",\"profile\":\"{}\",\"mode\":\"{}\",\"vrr\":{},\"gpu_eco\":{}}}",
-            sourceName(source),
-            jsonEscape(profile),
-            jsonEscape(mode),
-            vrr,
-            config.gpuEco);
+            sourceName(source), jsonEscape(profile), jsonEscape(mode), vrr, config.gpuEco);
         return;
     }
     std::println("source: {}", sourceName(source));
@@ -81,4 +97,4 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     std::println("gpu_eco: {}", config.gpuEco ? "on" : "off");
 }
 
-} // namespace powerctl
+}

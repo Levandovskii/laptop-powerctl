@@ -1,0 +1,45 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include "powerctl/niri.hpp"
+
+namespace {
+
+std::string fixtureText() {
+    std::ifstream file{"tests/fixtures/niri_outputs.txt"};
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    return buffer.str();
+}
+
+}
+
+TEST_CASE("output state is parsed") {
+    const auto state = powerctl::parseOutputs(fixtureText());
+    REQUIRE(state.name == "eDP-1");
+    REQUIRE(state.modeLine == "2560x1600 @ 165.019 Hz (preferred)");
+    REQUIRE(state.mode == "2560x1600@165.019");
+    REQUIRE(state.refreshHz.has_value());
+    REQUIRE(*state.refreshHz > 165.0);
+    REQUIRE(*state.refreshHz < 165.1);
+    REQUIRE(state.vrrSupported);
+    REQUIRE_FALSE(state.vrrEnabled);
+    REQUIRE(state.modes.size() == 2);
+    REQUIRE(state.modes.at(0) == "2560x1600@165.019");
+    REQUIRE(state.modes.at(1) == "2560x1600@60.008");
+}
+
+TEST_CASE("output is selected by name") {
+    REQUIRE(powerctl::parseOutputs(fixtureText(), "eDP-1").name == "eDP-1");
+    REQUIRE(powerctl::parseOutputs(fixtureText(), "HDMI-A-1").name.empty());
+}
+
+TEST_CASE("empty text yields empty state") {
+    const auto state = powerctl::parseOutputs("");
+    REQUIRE(state.name.empty());
+    REQUIRE(state.modeLine.empty());
+    REQUIRE(state.modes.empty());
+}
