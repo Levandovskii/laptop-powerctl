@@ -20,8 +20,7 @@ namespace {
 
 std::optional<int> toInt(std::string_view text) {
     int value{};
-    const auto [pointer, error] =
-        std::from_chars(text.data(), text.data() + text.size(), value);
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), value);
     if (error != std::errc{} || pointer != text.data() + text.size())
         return std::nullopt;
     return value;
@@ -82,7 +81,7 @@ std::string optionalText(std::string_view value) {
     return value.empty() ? "null" : std::format("\"{}\"", jsonEscape(value));
 }
 
-}
+} // namespace
 
 std::optional<std::string> activeChargeType(std::string_view rawTypes) {
     const auto open = rawTypes.find('[');
@@ -135,8 +134,8 @@ StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
         report.profile = trimLine(captured->text);
     if (auto output = currentOutput(); output)
         report.output = *output;
-    report.gpuLoaded = sysfsExists(sysfsRoot, "module/nvidia_drm") ||
-                       sysfsExists(sysfsRoot, "module/nvidia");
+    report.gpuLoaded =
+        sysfsExists(sysfsRoot, "module/nvidia_drm") || sysfsExists(sysfsRoot, "module/nvidia");
     return report;
 }
 
@@ -144,15 +143,18 @@ void printJsonStatus(const StatusReport& report) {
     std::string refresh{"null"};
     if (report.output && report.output->refreshHz)
         refresh = std::format("{}", *report.output->refreshHz);
-    std::println(
-        "{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},\"gpu\":\"{}\","
-        "\"charge_types\":{},\"charge_type\":{},\"mode\":{},\"refresh_hz\":{}}}",
-        report.online ? sourceName(*report.online == "1") : "unknown",
-        report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
-        optionalString(report.state), optionalString(report.profile),
-        report.gpuLoaded ? "loaded" : "unloaded", optionalString(report.chargeTypes),
-        report.chargeTypes ? optionalString(activeChargeType(*report.chargeTypes)) : "null",
-        report.output ? optionalText(report.output->mode) : "null", refresh);
+    std::println("{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},\"gpu\":\"{}\","
+                 "\"charge_types\":{},\"charge_type\":{},\"mode\":{},\"refresh_hz\":{}}}",
+                 report.online ? sourceName(*report.online == "1") : "unknown",
+                 report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
+                 optionalString(report.state),
+                 optionalString(report.profile),
+                 report.gpuLoaded ? "loaded" : "unloaded",
+                 optionalString(report.chargeTypes),
+                 report.chargeTypes ? optionalString(activeChargeType(*report.chargeTypes))
+                                    : "null",
+                 report.output ? optionalText(report.output->mode) : "null",
+                 refresh);
 }
 
 std::string_view profileColor(std::string_view profile) {
@@ -166,9 +168,8 @@ std::string_view profileColor(std::string_view profile) {
 void printHumanStatus(const StatusReport& report, const Config& config) {
     const bool onAc = report.online && *report.online == "1";
     std::println("source: {}",
-                 report.online
-                     ? paintOut(sourceName(onAc), onAc ? COLOR_GREEN : COLOR_YELLOW)
-                     : paintOut("unknown", COLOR_DIM));
+                 report.online ? paintOut(sourceName(onAc), onAc ? COLOR_GREEN : COLOR_YELLOW)
+                               : paintOut("unknown", COLOR_DIM));
 
     if (const auto percent = report.capacity ? toInt(*report.capacity) : std::nullopt)
         std::println("capacity: {}", paintOut(capacityText(percent), capacityColor(*percent)));
@@ -182,9 +183,9 @@ void printHumanStatus(const StatusReport& report, const Config& config) {
     const std::string profileText = report.profile.value_or("unknown");
     std::println("profile: {}", paintOut(profileText, profileColor(profileText)));
 
-    std::println("drm: {}", report.gpuLoaded
-                                ? paintOut(std::string{markerOn()} + " loaded", COLOR_YELLOW)
-                                : paintOut(std::string{markerOff()} + " unloaded", COLOR_GREEN));
+    std::println("drm: {}",
+                 report.gpuLoaded ? paintOut(std::string{markerOn()} + " loaded", COLOR_YELLOW)
+                                  : paintOut(std::string{markerOff()} + " unloaded", COLOR_GREEN));
 
     if (!report.chargeTypes) {
         std::println("charge_type: absent");
@@ -196,14 +197,14 @@ void printHumanStatus(const StatusReport& report, const Config& config) {
 
     const std::string expectedMode = onAc ? config.acMode : config.batteryMode;
     const bool modeMatches = report.output && report.output->mode == expectedMode;
-    std::println("mode: {}", report.output
-                                ? paintOut(formatMode(*report.output),
-                                           modeMatches ? COLOR_GREEN : COLOR_YELLOW)
-                                : paintOut("unknown", COLOR_DIM));
+    std::println("mode: {}",
+                 report.output ? paintOut(formatMode(*report.output),
+                                          modeMatches ? COLOR_GREEN : COLOR_YELLOW)
+                               : paintOut("unknown", COLOR_DIM));
 }
 
-std::expected<void, Error> printStatus(const Config& config,
-                                      const std::filesystem::path& sysfsRoot, bool json) {
+std::expected<void, Error>
+printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool json) {
     const StatusReport report = collectStatus(sysfsRoot);
     if (json)
         printJsonStatus(report);
@@ -211,4 +212,4 @@ std::expected<void, Error> printStatus(const Config& config,
         printHumanStatus(report, config);
     return {};
 }
-}
+} // namespace powerctl

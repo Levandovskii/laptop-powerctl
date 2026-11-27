@@ -7,15 +7,18 @@
 
 namespace powerctl::cli {
 
-int commandWatch(const Globals& globals, const powerctl::Config& config,
-                 std::span<const std::string_view> arguments, std::string_view program) {
+int commandWatch(const Globals& globals,
+                 const powerctl::Config& config,
+                 std::span<const std::string_view> arguments,
+                 std::string_view program) {
     if (!arguments.empty() && arguments.front() == "status") {
         if (arguments.size() > 1) {
             std::println(stderr, "usage: {} watch status", program);
             return 2;
         }
         if (const auto pid = powerctl::watchRunning(powerctl::watchLockPath()))
-            std::println("running: {} pid {}", powerctl::markerOn(),
+            std::println("running: {} pid {}",
+                         powerctl::markerOn(),
                          powerctl::paintOut(std::to_string(*pid), powerctl::COLOR_GREEN));
         else
             std::println("running: {} no", powerctl::markerOff());
@@ -48,5 +51,4 @@ int commandWatch(const Globals& globals, const powerctl::Config& config,
     return 0;
 }
 
-
-}
+} // namespace powerctl::cli

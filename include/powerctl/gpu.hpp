@@ -34,4 +34,4 @@ std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::str
 std::vector<std::string> unloadOrder();
 std::vector<std::string> loadOrder();
 
-}
+} // namespace powerctl

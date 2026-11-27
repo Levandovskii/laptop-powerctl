@@ -13,4 +13,4 @@ inline std::filesystem::path helperExecutable() {
     return "/usr/local/bin/powerctl-helper";
 }
 
-}
+} // namespace powerctl

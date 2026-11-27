@@ -10,21 +10,22 @@ namespace powerctl::cli {
 
 int exitCodeFor(powerctl::Error error) {
     switch (error) {
-        case powerctl::Error::Usage:
-            return 2;
-        case powerctl::Error::Busy:
-            return 3;
-        default:
-            return 1;
+    case powerctl::Error::Usage:
+        return 2;
+    case powerctl::Error::Busy:
+        return 3;
+    default:
+        return 1;
     }
 }
 
 int reportError(powerctl::Error error, std::string_view message) {
-    std::println(stderr, "{}", powerctl::paintErr(
-                                   std::format("powerctl: error: {}", message), powerctl::COLOR_RED));
+    std::println(
+        stderr,
+        "{}",
+        powerctl::paintErr(std::format("powerctl: error: {}", message), powerctl::COLOR_RED));
     return exitCodeFor(error);
 }
-
 
 int commandCompletion(std::span<const std::string_view> arguments, std::string_view program) {
     if (arguments.size() != 1) {
@@ -40,5 +41,4 @@ int commandCompletion(std::span<const std::string_view> arguments, std::string_v
     return 0;
 }
 
-
-}
+} // namespace powerctl::cli

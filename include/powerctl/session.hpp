@@ -14,4 +14,4 @@ std::expected<void, Error> sessionWrite(const std::filesystem::path& include, bo
 bool sessionIsEco(const std::filesystem::path& include);
 std::filesystem::path sessionIncludePath();
 
-}
+} // namespace powerctl

@@ -1,9 +1,9 @@
 #include "powerctl/pm.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
-#include <array>
 #include <climits>
 #include <format>
 #include <grp.h>
@@ -26,12 +26,18 @@ constexpr std::string_view KEY_WIFI{"wifi_power_save"};
 constexpr std::string_view KEY_USB_CHARGING{"usb_charging"};
 constexpr std::string_view KEY_USB_AUTOSUSPEND{"usb_autosuspend"};
 
-constexpr PmKnob KNOB_AUDIO{.key = KEY_AUDIO,
-                           .sysfsPath = "module/snd_hda_intel/parameters/power_save",};
-constexpr PmKnob KNOB_WIFI{.key = KEY_WIFI,
-                          .sysfsPath = "module/iwlwifi/parameters/power_save",};
-constexpr PmKnob KNOB_USB_CHARGING{.key = KEY_USB_CHARGING,
-                                  .sysfsPath = "bus/platform/devices/VPC2004:00/usb_charging",};
+constexpr PmKnob KNOB_AUDIO{
+    .key = KEY_AUDIO,
+    .sysfsPath = "module/snd_hda_intel/parameters/power_save",
+};
+constexpr PmKnob KNOB_WIFI{
+    .key = KEY_WIFI,
+    .sysfsPath = "module/iwlwifi/parameters/power_save",
+};
+constexpr PmKnob KNOB_USB_CHARGING{
+    .key = KEY_USB_CHARGING,
+    .sysfsPath = "bus/platform/devices/VPC2004:00/usb_charging",
+};
 constexpr std::array KNOBS{KNOB_AUDIO, KNOB_WIFI, KNOB_USB_CHARGING};
 
 constexpr std::string_view MODPROBE{"/sbin/modprobe"};
@@ -53,9 +59,11 @@ std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {
     return {};
 }
 
-}
+} // namespace
 
-std::span<const PmKnob> pmKnobs() { return std::span<const PmKnob>{KNOBS}; }
+std::span<const PmKnob> pmKnobs() {
+    return std::span<const PmKnob>{KNOBS};
+}
 
 std::expected<void, Error> helperProfileSet(std::string_view name) {
     if (name != "performance" && name != "balanced" && name != "power-saver")
@@ -78,19 +86,20 @@ bool pmValueAllowed(std::string_view key, std::string_view value) {
     return false;
 }
 
-std::optional<std::string> pmValueFor(std::string_view key, const Config& config,
-                                      PowerSource source) {
+std::optional<std::string>
+pmValueFor(std::string_view key, const Config& config, PowerSource source) {
     const bool battery = source == PowerSource::Battery;
     if (key == KEY_AUDIO)
-        return config.audioPowerSave ? std::optional<std::string>{battery ? "1" : "0"} : std::nullopt;
+        return config.audioPowerSave ? std::optional<std::string>{battery ? "1" : "0"}
+                                     : std::nullopt;
     if (key == KEY_WIFI)
-        return config.wifiPowerSave ? std::optional<std::string>{battery ? "Y" : "N"} : std::nullopt;
+        return config.wifiPowerSave ? std::optional<std::string>{battery ? "Y" : "N"}
+                                    : std::nullopt;
     if (key == KEY_USB_CHARGING)
         return std::string{battery ? "0" : "1"};
     if (key == KEY_USB_AUTOSUSPEND)
-        return config.usbAutosuspend
-                   ? std::optional<std::string>{battery ? "auto" : "on"}
-                   : std::nullopt;
+        return config.usbAutosuspend ? std::optional<std::string>{battery ? "auto" : "on"}
+                                     : std::nullopt;
     return std::nullopt;
 }
 
@@ -104,8 +113,10 @@ bool pmKnobAvailable(const std::filesystem::path& sysfsRoot, std::string_view ke
     return false;
 }
 
-std::expected<void, Error> pmApply(const Config& config, const std::filesystem::path& sysfsRoot,
-                                   PowerSource source, bool dryRun) {
+std::expected<void, Error> pmApply(const Config& config,
+                                   const std::filesystem::path& sysfsRoot,
+                                   PowerSource source,
+                                   bool dryRun) {
     const std::string helper = helperExecutable().string();
     for (const auto& knob : KNOBS) {
         const auto value = pmValueFor(knob.key, config, source);
@@ -166,7 +177,7 @@ std::expected<void, Error> removeModuleWithRetries(const std::string& name) {
     return std::unexpected(Error::Spawn);
 }
 
-}
+} // namespace
 
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     if (gpuStateOf(paths) == GpuState::Unloaded)
@@ -203,8 +214,8 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
     return {};
 }
 
-std::expected<void, Error> helperPmSet(const std::filesystem::path& sysfsRoot,
-                                       std::string_view key, std::string_view value) {
+std::expected<void, Error>
+helperPmSet(const std::filesystem::path& sysfsRoot, std::string_view key, std::string_view value) {
     if (!pmValueAllowed(key, value))
         return std::unexpected(Error::Invalid);
     for (const auto& knob : KNOBS) {
@@ -238,4 +249,4 @@ std::expected<void, Error> helperUsbAutosuspend(const std::filesystem::path& sys
     return failures ? std::unexpected(Error::Io) : std::expected<void, Error>{};
 }
 
-}
+} // namespace powerctl

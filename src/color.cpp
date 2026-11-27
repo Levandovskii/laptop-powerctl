@@ -30,7 +30,7 @@ std::string wrap(std::string_view text, std::string_view code, bool enabled) {
     return std::string{"\x1b["} + std::string{code} + "m" + std::string{text} + "\x1b[0m";
 }
 
-}
+} // namespace
 
 std::expected<ColorMode, Error> parseColorMode(std::string_view text) {
     if (text == "auto")
@@ -49,11 +49,17 @@ void initColor(ColorMode mode, bool stdoutIsTerminal, bool stderrIsTerminal) {
     gUnicode = term == nullptr || std::string_view{term} != "dumb";
 }
 
-bool stdoutColorEnabled() { return gStdoutColor; }
+bool stdoutColorEnabled() {
+    return gStdoutColor;
+}
 
-bool stderrColorEnabled() { return gStderrColor; }
+bool stderrColorEnabled() {
+    return gStderrColor;
+}
 
-bool unicodeEnabled() { return gUnicode; }
+bool unicodeEnabled() {
+    return gUnicode;
+}
 
 std::string paintOut(std::string_view text, std::string_view code) {
     return wrap(text, code, gStdoutColor);
@@ -70,4 +76,4 @@ std::string_view markerOn() {
 std::string_view markerOff() {
     return gUnicode ? "\u25cb" : "o";
 }
-}
+} // namespace powerctl

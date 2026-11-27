@@ -6,47 +6,47 @@
 #include "powerctl/niri.hpp"
 
 #include <charconv>
+#include <optional>
 #include <print>
 
 namespace powerctl::cli {
+namespace {
+
+struct DisplayOptions {
+    bool json{false};
+    bool dryRun{false};
+    std::optional<double> refresh;
+    std::optional<bool> vrr;
+};
 
 bool parseRefreshValue(std::string_view text, double& value) {
     const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), value);
     return error == std::errc{} && pointer == text.data() + text.size();
 }
 
-int commandDisplay(const Globals& globals, const powerctl::Config& config,
-                   std::span<const std::string_view> arguments, std::string_view program) {
-    if (arguments.empty()) {
-        std::println(stderr, "powerctl: error: missing display subcommand");
-        std::println(stderr, "usage: {} display <get|set> [options]", program);
-        return 2;
-    }
-    (void)globals;
-    const std::string_view subcommand = arguments.front();
-    bool json{false};
-    bool dryRun{false};
-    std::optional<double> refresh;
-    std::optional<bool> vrr;
+int parseDisplayOptions(std::span<const std::string_view> arguments,
+                        DisplayOptions& options,
+                        std::string_view program,
+                        std::string_view subcommand) {
     for (std::size_t index = 1; index < arguments.size(); ++index) {
         const std::string_view current = arguments[index];
         if (current == "--json") {
-            json = true;
+            options.json = true;
         } else if (current == "--dry-run") {
-            dryRun = true;
+            options.dryRun = true;
         } else if (current == "--refresh" && index + 1 < arguments.size()) {
             double value{};
             if (!parseRefreshValue(arguments[++index], value)) {
                 std::println(stderr, "powerctl: error: invalid refresh rate");
                 return 2;
             }
-            refresh = value;
+            options.refresh = value;
         } else if (current == "--vrr" && index + 1 < arguments.size()) {
             const std::string_view value = arguments[++index];
             if (value == "on") {
-                vrr = true;
+                options.vrr = true;
             } else if (value == "off") {
-                vrr = false;
+                options.vrr = false;
             } else {
                 std::println(stderr, "powerctl: error: --vrr expects on or off");
                 return 2;
@@ -57,60 +57,90 @@ int commandDisplay(const Globals& globals, const powerctl::Config& config,
             return 2;
         }
     }
-    if (subcommand == "get") {
-        if (refresh || vrr || dryRun) {
-            std::println(stderr, "powerctl: error: get takes only --json");
-            return 2;
-        }
-        const auto output = powerctl::currentOutput(config.outputName);
-        if (!output)
-            return reportError(output.error(), "cannot read the niri output state");
-        if (json) {
-            std::string modes;
-            for (const auto& mode : output->modes) {
-                if (!modes.empty())
-                    modes += ',';
-                modes += std::format("\"{}\"", powerctl::jsonEscape(mode));
-            }
-            std::println(
-                "{{\"output\":\"{}\",\"mode\":{},\"refresh_hz\":{},\"vrr\":{},\"vrr_supported\":{},"
-                "\"modes\":[{}]}}",
-                powerctl::jsonEscape(output->name),
-                output->mode.empty() ? "null"
-                                     : std::format("\"{}\"", powerctl::jsonEscape(output->mode)),
-                output->refreshHz ? std::format("{}", *output->refreshHz) : "null",
-                output->vrrEnabled, output->vrrSupported, modes);
-            return 0;
-        }
-        std::println("output: {}", output->name);
-        std::println("mode: {}", output->modeLine);
-        if (output->refreshHz)
-            std::println("refresh_hz: {}", *output->refreshHz);
-        std::println("vrr: {}, {}", output->vrrSupported ? "supported" : "unsupported",
-                     output->vrrEnabled ? "enabled" : "disabled");
+    return 0;
+}
+
+void printDisplayJson(const powerctl::OutputState& output) {
+    std::string modes;
+    for (const auto& mode : output.modes) {
+        if (!modes.empty())
+            modes += ',';
+        modes += std::format("\"{}\"", powerctl::jsonEscape(mode));
+    }
+    std::println(
+        "{{\"output\":\"{}\",\"mode\":{},\"refresh_hz\":{},\"vrr\":{},\"vrr_supported\":{},"
+        "\"modes\":[{}]}}",
+        powerctl::jsonEscape(output.name),
+        output.mode.empty() ? "null" : std::format("\"{}\"", powerctl::jsonEscape(output.mode)),
+        output.refreshHz ? std::format("{}", *output.refreshHz) : "null",
+        output.vrrEnabled,
+        output.vrrSupported,
+        modes);
+}
+
+int displayGet(const powerctl::Config& config, const DisplayOptions& options) {
+    if (options.refresh || options.vrr || options.dryRun) {
+        std::println(stderr, "powerctl: error: get takes only --json");
+        return 2;
+    }
+    const auto output = powerctl::currentOutput(config.outputName);
+    if (!output)
+        return reportError(output.error(), "cannot read the niri output state");
+    if (options.json) {
+        printDisplayJson(*output);
         return 0;
     }
-    if (subcommand == "set") {
-        if (!refresh && !vrr) {
-            std::println(stderr, "powerctl: error: nothing to change, pass --refresh or --vrr");
-            return 2;
-        }
-        if (refresh) {
-            const auto result = powerctl::setRefresh(config, *refresh, dryRun);
-            if (!result)
-                return reportError(result.error(), "cannot set the refresh rate");
-        }
-        if (vrr) {
-            const auto result = powerctl::setVrr(config, *vrr, dryRun);
-            if (!result)
-                return reportError(result.error(), "cannot set variable refresh rate");
-        }
-        return 0;
+    std::println("output: {}", output->name);
+    std::println("mode: {}", output->modeLine);
+    if (output->refreshHz)
+        std::println("refresh_hz: {}", *output->refreshHz);
+    std::println("vrr: {}, {}",
+                 output->vrrSupported ? "supported" : "unsupported",
+                 output->vrrEnabled ? "enabled" : "disabled");
+    return 0;
+}
+
+int displaySet(const powerctl::Config& config, const DisplayOptions& options) {
+    if (!options.refresh && !options.vrr) {
+        std::println(stderr, "powerctl: error: nothing to change, pass --refresh or --vrr");
+        return 2;
     }
+    if (options.refresh) {
+        const auto result = powerctl::setRefresh(config, *options.refresh, options.dryRun);
+        if (!result)
+            return reportError(result.error(), "cannot set the refresh rate");
+    }
+    if (options.vrr) {
+        const auto result = powerctl::setVrr(config, *options.vrr, options.dryRun);
+        if (!result)
+            return reportError(result.error(), "cannot set variable refresh rate");
+    }
+    return 0;
+}
+
+} // namespace
+
+int commandDisplay(const Globals& globals,
+                   const powerctl::Config& config,
+                   std::span<const std::string_view> arguments,
+                   std::string_view program) {
+    (void)globals;
+    if (arguments.empty()) {
+        std::println(stderr, "powerctl: error: missing display subcommand");
+        std::println(stderr, "usage: {} display <get|set> [options]", program);
+        return 2;
+    }
+    const std::string_view subcommand = arguments.front();
+    DisplayOptions options;
+    if (const int code = parseDisplayOptions(arguments, options, program, subcommand); code != 0)
+        return code;
+    if (subcommand == "get")
+        return displayGet(config, options);
+    if (subcommand == "set")
+        return displaySet(config, options);
     std::println(stderr, "powerctl: error: unknown display subcommand \"{}\"", subcommand);
     std::println(stderr, "usage: {} display <get|set> [options]", program);
     return 2;
 }
 
-
-}
+} // namespace powerctl::cli

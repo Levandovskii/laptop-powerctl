@@ -1,9 +1,9 @@
 #include <algorithm>
 #include <array>
-#include <exception>
 #include <charconv>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <optional>
 #include <print>
@@ -17,11 +17,13 @@
 #include "powerctl/color.hpp"
 #include "powerctl/config.hpp"
 #include "powerctl/gpu.hpp"
-#include "powerctl/status.hpp"
 #include "powerctl/log.hpp"
+#include "powerctl/status.hpp"
 #include "powerctl/version.hpp"
 
 namespace {
+
+using powerctl::cli::Globals;
 
 std::optional<std::string_view> suggestCommand(std::string_view name) {
     static constexpr std::array<std::string_view, 10> COMMANDS{
@@ -67,180 +69,226 @@ std::optional<std::string_view> suggestCommand(std::string_view name) {
     return best;
 }
 
+struct Invocation {
+    Globals globals;
+    std::optional<powerctl::ColorMode> color;
+    std::string_view command;
+    std::vector<std::string_view> arguments;
+    bool passThrough{false};
+};
 
+struct ParseResult {
+    int nextIndex{1};
+    int earlyCode{-1};
+};
+
+int parseColorOption(std::string_view value, std::optional<powerctl::ColorMode>& color) {
+    const auto mode = powerctl::parseColorMode(value);
+    if (!mode) {
+        std::println(stderr, "powerctl: error: --color expects auto, always or never");
+        return 2;
+    }
+    color = *mode;
+    return 0;
 }
 
-int main(int argc, char** argv) {
-    using namespace powerctl::cli;
-
-    Globals globals;
-    std::optional<powerctl::ColorMode> colorOption;
-    globals.layers = {powerctl::systemConfigPath(), powerctl::userConfigPath()};
-
+ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
+    invocation.globals.layers = {powerctl::systemConfigPath(), powerctl::userConfigPath()};
+    ParseResult result;
     int index = 1;
     while (index < argc) {
         const std::string_view current{argv[index]};
         if (current == "--root" && index + 1 < argc) {
-            globals.sysfsRoot = argv[++index];
-            ++index;
+            invocation.globals.sysfsRoot = argv[index + 1];
+            index += 2;
         } else if (current == "--config" && index + 1 < argc) {
-            globals.layers.emplace_back(argv[++index]);
-            ++index;
+            invocation.globals.layers.emplace_back(argv[index + 1]);
+            index += 2;
         } else if (current.starts_with("--color=")) {
-            const auto mode =
-                powerctl::parseColorMode(current.substr(std::string_view{"--color="}.size()));
-            if (!mode) {
-                std::println(stderr, "powerctl: error: --color expects auto, always or never");
-                return 2;
+            if (parseColorOption(current.substr(8), invocation.color) != 0) {
+                result.earlyCode = 2;
+                return result;
             }
-            colorOption = *mode;
             ++index;
         } else if (current == "--color" && index + 1 < argc) {
-            const auto mode = powerctl::parseColorMode(argv[index + 1]);
-            if (!mode) {
-                std::println(stderr, "powerctl: error: --color expects auto, always or never");
-                return 2;
+            if (parseColorOption(argv[index + 1], invocation.color) != 0) {
+                result.earlyCode = 2;
+                return result;
             }
-            colorOption = *mode;
             index += 2;
         } else if (current == "--verbose") {
-            globals.verbose = true;
+            invocation.globals.verbose = true;
             powerctl::setVerbose(true);
             ++index;
         } else if (current == "-h" || current == "--help") {
-            printUsage(stdout, argv[0]);
-            return 0;
+            powerctl::cli::printUsage(stdout, argv[0]);
+            result.earlyCode = 0;
+            return result;
         } else if (current.starts_with('-')) {
             std::println(stderr, "powerctl: error: unknown option \"{}\"", current);
-            printShortUsage(stderr, argv[0]);
-            printHint(stderr, argv[0]);
-            return 2;
+            powerctl::cli::printShortUsage(stderr, argv[0]);
+            powerctl::cli::printHint(stderr, argv[0]);
+            result.earlyCode = 2;
+            return result;
         } else {
             break;
         }
     }
+    result.nextIndex = index;
+    return result;
+}
 
-    if (index >= argc) {
-        printShortUsage(stderr, argv[0]);
-        printHint(stderr, argv[0]);
+int parseCommandLine(int argc, char** argv, int startIndex, Invocation& invocation) {
+    if (startIndex >= argc) {
+        powerctl::cli::printShortUsage(stderr, argv[0]);
+        powerctl::cli::printHint(stderr, argv[0]);
         return 2;
     }
-
-    std::string_view command{argv[index++]};
-    std::vector<std::string_view> arguments;
-    const bool passThrough = command == "gpu-run" || (command == "gpu" && index < argc &&
-                                                      std::string_view{argv[index]} == "run");
+    int index = startIndex;
+    invocation.command = argv[index++];
+    invocation.passThrough =
+        invocation.command == "gpu-run" ||
+        (invocation.command == "gpu" && index < argc && std::string_view{argv[index]} == "run");
+    invocation.arguments.reserve(static_cast<std::size_t>(argc));
     while (index < argc) {
         const std::string_view current{argv[index++]};
         if (current == "--verbose") {
             powerctl::setVerbose(true);
-            continue;
-        }
-        if (current.starts_with("--color=")) {
-            const auto mode = powerctl::parseColorMode(current.substr(std::string_view{"--color="}.size()));
-            if (!mode) {
-                std::println(stderr, "powerctl: error: --color expects auto, always or never");
+        } else if (current.starts_with("--color=")) {
+            if (parseColorOption(current.substr(8), invocation.color) != 0)
                 return 2;
-            }
-            colorOption = *mode;
-            continue;
-        }
-        arguments.emplace_back(current);
-    }
-
-    if (!passThrough) {
-        for (const auto argument : arguments) {
-            if (argument == "-h" || argument == "--help") {
-                if (findCommand(command) != nullptr)
-                    printCommandHelp(stdout, command);
-                else
-                    printUsage(stdout, argv[0]);
-                return 0;
-            }
+        } else {
+            invocation.arguments.emplace_back(current);
         }
     }
+    return -1;
+}
 
-    if (command == "help") {
-        if (arguments.empty()) {
-            printUsage(stdout, argv[0]);
-            return 0;
+int statusCommand(const Globals& globals,
+                  const powerctl::Config& config,
+                  std::span<const std::string_view> arguments,
+                  std::string_view program) {
+    bool json{false};
+    for (const auto& current : arguments) {
+        if (current == "--json") {
+            json = true;
+        } else {
+            std::println(stderr, "powerctl: error: unknown argument \"{}\"", current);
+            std::println(stderr, "usage: {} status [--json]", program);
+            return 2;
         }
-        if (findCommand(arguments.front()) != nullptr) {
-            printCommandHelp(stdout, arguments.front());
-            return 0;
-        }
-        std::println(stderr, "powerctl: error: unknown command \"{}\"", arguments.front());
-        printShortUsage(stderr, argv[0]);
-        return 2;
     }
+    const auto result = powerctl::printStatus(config, globals.sysfsRoot, json);
+    return result ? 0 : 1;
+}
 
-    if (command == "version") {
+int helpCommand(std::span<const std::string_view> arguments, std::string_view program) {
+    if (arguments.empty()) {
+        powerctl::cli::printUsage(stdout, program);
+        return 0;
+    }
+    if (powerctl::cli::findCommand(arguments.front()) != nullptr) {
+        powerctl::cli::printCommandHelp(stdout, arguments.front());
+        return 0;
+    }
+    std::println(stderr, "powerctl: error: unknown command \"{}\"", arguments.front());
+    powerctl::cli::printShortUsage(stderr, program);
+    return 2;
+}
+
+int gpuRunAlias(const Globals& globals, std::span<const std::string_view> arguments) {
+    std::vector<std::string> child;
+    child.reserve(arguments.size());
+    for (const auto& argument : arguments)
+        child.emplace_back(argument);
+    powerctl::GpuPaths paths = powerctl::gpuPathsDefault();
+    paths.sysfsRoot = globals.sysfsRoot;
+    const auto result = powerctl::gpuRun(paths, child);
+    if (!result)
+        return powerctl::cli::reportError(result.error(), "gpu-run failed");
+    return *result;
+}
+
+bool wantsHelp(std::span<const std::string_view> arguments) {
+    return std::ranges::any_of(arguments, [](std::string_view argument) {
+        return argument == "-h" || argument == "--help";
+    });
+}
+
+int dispatch(const Invocation& invocation, std::string_view program) {
+    using namespace powerctl::cli;
+    const auto& arguments = invocation.arguments;
+    if (!invocation.passThrough && wantsHelp(arguments)) {
+        if (findCommand(invocation.command) != nullptr)
+            printCommandHelp(stdout, invocation.command);
+        else
+            printUsage(stdout, program);
+        return 0;
+    }
+    if (invocation.command == "help")
+        return helpCommand(arguments, program);
+    if (invocation.command == "version") {
         std::println("powerctl {}", POWERCTL_VERSION);
         return 0;
     }
 
-    const auto config = powerctl::loadConfig(globals.layers);
+    const auto config = powerctl::loadConfig(invocation.globals.layers);
     if (!config)
         return reportError(config.error(), "cannot read the configuration");
-
-    const auto colorMode = colorOption.value_or(
+    const auto colorMode = invocation.color.value_or(
         powerctl::parseColorMode(config->color).value_or(powerctl::ColorMode::Auto));
     powerctl::initColor(colorMode, isatty(STDOUT_FILENO) != 0, isatty(STDERR_FILENO) != 0);
 
-    if (command == "status") {
-        bool json{false};
-        for (const auto& current : arguments) {
-            if (current == "--json") {
-                json = true;
-            } else {
-                std::println(stderr, "powerctl: error: unknown argument \"{}\"", current);
-                std::println(stderr, "usage: {} status [--json]", argv[0]);
-                return 2;
-            }
-        }
-        const auto result = powerctl::printStatus(*config, globals.sysfsRoot, json);
-        return result ? 0 : 1;
-    }
+    if (invocation.command == "status")
+        return statusCommand(invocation.globals, *config, arguments, program);
+    if (invocation.command == "policy")
+        return commandPolicy(invocation.globals, *config, arguments, program);
+    if (invocation.command == "display")
+        return commandDisplay(invocation.globals, *config, arguments, program);
+    if (invocation.command == "session")
+        return commandSession(invocation.globals, *config, arguments, program);
+    if (invocation.command == "config")
+        return commandConfig(*config, arguments, program);
+    if (invocation.command == "completion")
+        return commandCompletion(arguments, program);
+    if (invocation.command == "gpu")
+        return commandGpu(invocation.globals, arguments, program);
+    if (invocation.command == "gpu-run")
+        return gpuRunAlias(invocation.globals, arguments);
+    if (invocation.command == "watch")
+        return commandWatch(invocation.globals, *config, arguments, program);
 
-    if (command == "policy")
-        return commandPolicy(globals, *config, arguments, argv[0]);
-
-    if (command == "display")
-        return commandDisplay(globals, *config, arguments, argv[0]);
-
-    if (command == "session")
-        return commandSession(globals, *config, arguments, argv[0]);
-
-    if (command == "config")
-        return commandConfig(*config, arguments, argv[0]);
-
-    if (command == "completion")
-        return commandCompletion(arguments, argv[0]);
-
-    if (command == "gpu")
-        return commandGpu(globals, arguments, argv[0]);
-
-    if (command == "gpu-run") {
-        std::vector<std::string> child;
-        child.reserve(arguments.size());
-        for (const auto& argument : arguments)
-            child.emplace_back(argument);
-        powerctl::GpuPaths paths = powerctl::gpuPathsDefault();
-        paths.sysfsRoot = globals.sysfsRoot;
-        const auto result = powerctl::gpuRun(paths, child);
-        if (!result)
-            return reportError(result.error(), "gpu-run failed");
-        return *result;
-    }
-
-    if (command == "watch")
-        return commandWatch(globals, *config, arguments, argv[0]);
-
-    std::println(stderr, "powerctl: error: unknown command \"{}\"", command);
-    if (const auto suggestion = suggestCommand(command))
+    std::println(stderr, "powerctl: error: unknown command \"{}\"", invocation.command);
+    if (const auto suggestion = suggestCommand(invocation.command))
         std::println(stderr, "Did you mean \"{}\"?", *suggestion);
-    printShortUsage(stderr, argv[0]);
-    printHint(stderr, argv[0]);
+    printShortUsage(stderr, program);
+    printHint(stderr, program);
     return 2;
 }
 
+int run(int argc, char** argv) {
+    Invocation invocation;
+    const auto global = parseGlobalOptions(argc, argv, invocation);
+    if (global.earlyCode >= 0)
+        return global.earlyCode;
+    if (const int commandCode = parseCommandLine(argc, argv, global.nextIndex, invocation);
+        commandCode >= 0)
+        return commandCode;
+    return dispatch(invocation, argv[0]);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& error) {
+        const std::string message = std::string{"powerctl: error: "} + error.what() + "\n";
+        std::fwrite(message.data(), 1, message.size(), stderr);
+        return 1;
+    } catch (...) {
+        constexpr std::string_view message{"powerctl: error: unexpected failure\n"};
+        std::fwrite(message.data(), 1, message.size(), stderr);
+        return 1;
+    }
+}

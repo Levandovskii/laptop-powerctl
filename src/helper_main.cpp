@@ -22,7 +22,7 @@ void printUsage(std::string_view program) {
                  program);
 }
 
-}
+} // namespace
 
 int main(int argc, char** argv) {
     if (!powerctl::callerAllowed()) {
@@ -54,8 +54,8 @@ int main(int argc, char** argv) {
         return result ? 0 : exitCodeFor(result.error());
     }
     if (argc == 3 && std::strcmp(argv[1], "usb-autosuspend") == 0) {
-        const auto result = powerctl::helperUsbAutosuspend(paths.sysfsRoot,
-                                                           std::strcmp(argv[2], "auto") == 0);
+        const auto result =
+            powerctl::helperUsbAutosuspend(paths.sysfsRoot, std::strcmp(argv[2], "auto") == 0);
         return result ? 0 : exitCodeFor(result.error());
     }
     printUsage(argv[0]);

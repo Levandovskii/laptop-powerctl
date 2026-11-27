@@ -8,12 +8,12 @@
 #include "powerctl/color.hpp"
 #include "powerctl/display.hpp"
 #include "powerctl/exec.hpp"
+#include "powerctl/gpu.hpp"
 #include "powerctl/json.hpp"
 #include "powerctl/log.hpp"
 #include "powerctl/notify.hpp"
 #include "powerctl/paths.hpp"
 #include "powerctl/pm.hpp"
-#include "powerctl/gpu.hpp"
 #include "powerctl/session.hpp"
 #include "powerctl/sysfs.hpp"
 
@@ -28,12 +28,12 @@ PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
 
 std::string_view sourceName(PowerSource source) {
     switch (source) {
-        case PowerSource::Ac:
-            return "ac";
-        case PowerSource::Battery:
-            return "battery";
-        case PowerSource::Unknown:
-            return "unknown";
+    case PowerSource::Ac:
+        return "ac";
+    case PowerSource::Battery:
+        return "battery";
+    case PowerSource::Unknown:
+        return "unknown";
     }
     return "unknown";
 }
@@ -72,53 +72,63 @@ bool powerShouldUnloadGpu(const Config& config, bool sessionIsEco) {
     return config.gpuEco && sessionIsEco;
 }
 
+bool applyGpuStep(const Config& config, const std::filesystem::path& sysfsRoot, bool dryRun) {
+    if (!powerShouldUnloadGpu(config, sessionIsEco(sessionIncludePath())))
+        return false;
+    GpuPaths paths = gpuPathsDefault();
+    paths.sysfsRoot = sysfsRoot;
+    const auto unloaded = gpuUnload(paths, dryRun);
+    if (unloaded)
+        return false;
+    if (unloaded.error() == Error::Busy) {
+        logInfo("dGPU stays loaded: {}", describe(unloaded.error()));
+        return false;
+    }
+    logWarn("cannot unload the dGPU: {}", describe(unloaded.error()));
+    return !dryRun;
+}
+
+void notifyApplied(const Config& config, PowerSource source) {
+    const std::string summary = source == PowerSource::Battery ? "Power: battery" : "Power: AC";
+    const std::string& mode = source == PowerSource::Battery ? config.batteryMode : config.acMode;
+    const std::string body = std::format("profile={} mode={}", profileFor(config, source), mode);
+    if (const auto notified = notifySend(summary, body); !notified)
+        logInfo("notification was not shown: {}", describe(notified.error()));
+}
+
+void printAppliedSummary(const Config& config, PowerSource source, bool gpuFailed) {
+    std::string_view gpuText = "session-normal";
+    if (sessionIsEco(sessionIncludePath()))
+        gpuText = gpuFailed ? "loaded" : "eco";
+    const std::string& mode = source == PowerSource::Battery ? config.batteryMode : config.acMode;
+    std::println(stderr,
+                 "applied: source={} profile={} mode={} gpu={}",
+                 sourceName(source),
+                 profileFor(config, source),
+                 mode,
+                 gpuText);
+}
+
 std::expected<void, Error> applyPolicy(const Config& config,
                                        const std::filesystem::path& sysfsRoot,
-                                       PowerSource source, bool dryRun) {
-    (void)sysfsRoot;
+                                       PowerSource source,
+                                       bool dryRun) {
     const bool profileFailed = !applyProfile(config, source, dryRun);
 
-    const auto display = applyDisplay(config, source, dryRun);
-    if (!display && display.error() != Error::Unsupported)
+    if (const auto display = applyDisplay(config, source, dryRun);
+        !display && display.error() != Error::Unsupported)
         logWarn("display step failed: {}", describe(display.error()));
 
     if (const auto pmResult = pmApply(config, sysfsRoot, source, dryRun); !pmResult)
         logWarn("pm step failed: {}", describe(pmResult.error()));
 
-    bool gpuFailed{false};
-    if (powerShouldUnloadGpu(config, sessionIsEco(sessionIncludePath()))) {
-        GpuPaths paths = gpuPathsDefault();
-        paths.sysfsRoot = sysfsRoot;
-        if (const auto unloaded = gpuUnload(paths, dryRun); !unloaded) {
-            if (unloaded.error() == Error::Busy) {
-                logInfo("dGPU stays loaded: {}", describe(unloaded.error()));
-            } else {
-                logWarn("cannot unload the dGPU: {}", describe(unloaded.error()));
-                gpuFailed = !dryRun;
-            }
-        }
-    }
+    const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun);
 
-    if (config.notify && !dryRun && !profileFailed) {
-        const std::string summary =
-            source == PowerSource::Battery ? "Power: battery" : "Power: AC";
-        const std::string& mode =
-            source == PowerSource::Battery ? config.batteryMode : config.acMode;
-        const std::string body =
-            std::format("profile={} mode={}", profileFor(config, source), mode);
-        if (const auto notified = notifySend(summary, body); !notified)
-            logInfo("notification was not shown: {}", describe(notified.error()));
-    }
-    if (!dryRun) {
-        const bool eco = sessionIsEco(sessionIncludePath());
-        std::string_view gpuText = "session-normal";
-        if (eco)
-            gpuText = gpuFailed ? "loaded" : "eco";
-        const std::string& appliedMode =
-            source == PowerSource::Battery ? config.batteryMode : config.acMode;
-        std::println(stderr, "applied: source={} profile={} mode={} gpu={}", sourceName(source),
-                     profileFor(config, source), appliedMode, gpuText);
-    }
+    if (config.notify && !dryRun && !profileFailed)
+        notifyApplied(config, source);
+    if (!dryRun)
+        printAppliedSummary(config, source, gpuFailed);
+
     if (profileFailed || gpuFailed)
         return std::unexpected(Error::Spawn);
     return {};
@@ -149,8 +159,8 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     std::println("profile: {}", paintOut(profile, profileColor));
     std::println("mode: {}", mode);
     std::println("vrr: {}", paintOut(vrr ? "on" : "off", vrr ? COLOR_GREEN : COLOR_DIM));
-    std::println("gpu_eco: {}", paintOut(config.gpuEco ? "on" : "off",
-                                         config.gpuEco ? COLOR_GREEN : COLOR_DIM));
+    std::println("gpu_eco: {}",
+                 paintOut(config.gpuEco ? "on" : "off", config.gpuEco ? COLOR_GREEN : COLOR_DIM));
 }
 
-}
+} // namespace powerctl

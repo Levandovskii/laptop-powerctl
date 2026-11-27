@@ -56,12 +56,13 @@ std::string join(const std::vector<std::string_view>& items, std::string_view se
     return text;
 }
 
-}
+} // namespace
 
 std::expected<std::string, Error> completion(std::string_view shell) {
     if (shell == "bash") {
         return "# bash completion for powerctl\n"
-               "complete -W \"" + join(commands(), " ") + " " + join(subcommands(), " ") + "\" powerctl\n";
+               "complete -W \"" +
+               join(commands(), " ") + " " + join(subcommands(), " ") + "\" powerctl\n";
     }
     if (shell == "zsh") {
         std::string script = "#compdef powerctl\n"
@@ -81,4 +82,4 @@ std::expected<std::string, Error> completion(std::string_view shell) {
     return std::unexpected(Error::Unsupported);
 }
 
-}
+} // namespace powerctl

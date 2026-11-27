@@ -28,8 +28,11 @@ const std::vector<CommandHelp>& commandTable() {
                            "profile changed "
                            "by "
                            "hand is kept until the power source changes.",
-            .examples = {"powerctl policy show",
-                         "powerctl policy apply --source battery --dry-run"},
+            .examples =
+                {
+                    "powerctl policy show",
+                    "powerctl policy apply --source battery --dry-run",
+                },
         },
         {
             .name = "display",
@@ -94,15 +97,17 @@ const std::vector<CommandHelp>& commandTable() {
             .description = "Print a shell completion script.",
             .examples = {"powerctl completion zsh > ~/.zsh/completions/_powerctl"},
         },
-        {.name = "version",
-         .synopsis = "version",
-         .description = "Print the version.",
-         .examples = {"powerctl version"}},
+        {
+            .name = "version",
+            .synopsis = "version",
+            .description = "Print the version.",
+            .examples = {"powerctl version"},
+        },
         {
             .name = "help",
             .synopsis = "help [command]",
             .description = "Print usage, or the help of one command.",
-            .examples = {"powerctl help", "powerctl help policy",},
+            .examples = {"powerctl help", "powerctl help policy"},
         },
     };
     return table;
@@ -121,9 +126,8 @@ void printWrapped(std::FILE* stream, std::string_view text, std::size_t width) {
     std::size_t start{0};
     while (start <= text.size()) {
         const auto end = text.find(' ', start);
-        const auto word = text.substr(start, end == std::string_view::npos
-                                                 ? std::string_view::npos
-                                                 : end - start);
+        const auto word = text.substr(
+            start, end == std::string_view::npos ? std::string_view::npos : end - start);
         if (!word.empty()) {
             if (column != 0 && column + 1 + word.size() > width) {
                 std::println(stream, "");
@@ -175,7 +179,8 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  display set [--refresh <hz>] [--vrr <on|off>] [--dry-run]");
     std::println(stream, "  session get [--json]         niri session mode");
     std::println(stream, "  session set <eco|normal|auto>");
-    std::println(stream, "  gpu status [--json]          modules, pin and processes holding /dev/nvidia*");
+    std::println(stream,
+                 "  gpu status [--json]          modules, pin and processes holding /dev/nvidia*");
     std::println(stream, "  gpu on|off [--dry-run]       load or unload the nvidia stack");
     std::println(stream, "  gpu pin <on|off>             keep the dGPU loaded while a job runs");
     std::println(stream, "  gpu run <command> [args...]  load, run, unload (alias: gpu-run)");
@@ -207,5 +212,4 @@ void printHint(std::FILE* stream, std::string_view program) {
     std::println(stream, "Run '{} --help' for details.", program);
 }
 
-
-}
+} // namespace powerctl::cli

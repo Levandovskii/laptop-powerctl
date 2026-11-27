@@ -25,9 +25,11 @@ std::string join(const std::vector<std::string>& args) {
     return line;
 }
 
-bool niriAvailable() { return std::getenv("NIRI_SOCKET") != nullptr; }
-
+bool niriAvailable() {
+    return std::getenv("NIRI_SOCKET") != nullptr;
 }
+
+} // namespace
 
 std::vector<std::string> modeArgs(const Config& config, PowerSource source) {
     const std::string& mode = source == PowerSource::Battery ? config.batteryMode : config.acMode;
@@ -122,4 +124,4 @@ std::expected<void, Error> setVrr(const Config& config, bool enabled, bool dryRu
     return {};
 }
 
-}
+} // namespace powerctl

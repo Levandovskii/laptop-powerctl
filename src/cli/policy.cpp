@@ -7,7 +7,7 @@
 namespace powerctl::cli {
 
 std::expected<powerctl::PowerSource, powerctl::Error> parseSource(std::string_view name,
-                                                                 const Globals& globals) {
+                                                                  const Globals& globals) {
     if (name.empty() || name == "auto")
         return powerctl::powerSourceOf(globals.sysfsRoot);
     if (name == "ac")
@@ -17,8 +17,10 @@ std::expected<powerctl::PowerSource, powerctl::Error> parseSource(std::string_vi
     return std::unexpected(powerctl::Error::Usage);
 }
 
-int commandPolicy(const Globals& globals, const powerctl::Config& config,
-                  std::span<const std::string_view> arguments, std::string_view program) {
+int commandPolicy(const Globals& globals,
+                  const powerctl::Config& config,
+                  std::span<const std::string_view> arguments,
+                  std::string_view program) {
     if (arguments.empty()) {
         std::println(stderr, "powerctl: error: missing policy subcommand");
         std::println(stderr, "usage: {} policy <apply|show> [options]", program);
@@ -60,5 +62,4 @@ int commandPolicy(const Globals& globals, const powerctl::Config& config,
     return 2;
 }
 
-
-}
+} // namespace powerctl::cli

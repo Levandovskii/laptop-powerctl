@@ -16,4 +16,4 @@ std::expected<void, Error> applyDisplay(const Config& config, PowerSource source
 std::expected<void, Error> setRefresh(const Config& config, double refreshHz, bool dryRun);
 std::expected<void, Error> setVrr(const Config& config, bool enabled, bool dryRun);
 
-}
+} // namespace powerctl

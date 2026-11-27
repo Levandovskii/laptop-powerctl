@@ -1,10 +1,10 @@
 #pragma once
 
 #include <expected>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <filesystem>
 
 #include "powerctl/config.hpp"
 #include "powerctl/error.hpp"
@@ -18,4 +18,4 @@ std::string formatMode(const OutputState& output);
 std::expected<void, Error>
 printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool json);
 
-}
+} // namespace powerctl

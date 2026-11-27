@@ -5,8 +5,8 @@
 #include <charconv>
 #include <csignal>
 #include <cstdlib>
-#include <fstream>
 #include <format>
+#include <fstream>
 #include <print>
 #include <string>
 #include <unistd.h>
@@ -33,9 +33,8 @@ std::string join(const std::vector<std::string>& args) {
 }
 
 bool isNumeric(std::string_view text) {
-    return !text.empty() && std::ranges::all_of(text, [](char symbol) {
-        return symbol >= '0' && symbol <= '9';
-    });
+    return !text.empty() &&
+           std::ranges::all_of(text, [](char symbol) { return symbol >= '0' && symbol <= '9'; });
 }
 
 bool holdsNvidiaFd(const std::filesystem::path& procRoot, std::string_view pid) {
@@ -55,8 +54,8 @@ bool holdsNvidiaFd(const std::filesystem::path& procRoot, std::string_view pid) 
     return false;
 }
 
-std::expected<void, Error> callHelper(const GpuPaths& paths, std::string_view operation,
-                                      bool dryRun) {
+std::expected<void, Error>
+callHelper(const GpuPaths& paths, std::string_view operation, bool dryRun) {
     const std::vector<std::string> args{paths.helperPath.string(), std::string{operation}};
     if (dryRun) {
         std::println("would run: {}", join(args));
@@ -67,20 +66,22 @@ std::expected<void, Error> callHelper(const GpuPaths& paths, std::string_view op
     return {};
 }
 
-}
+} // namespace
 
 std::vector<std::string> unloadOrder() {
     return {"nvidia_drm", "nvidia_uvm", "nvidia_modeset", "nvidia"};
 }
 
-std::vector<std::string> loadOrder() { return {"nvidia_drm", "nvidia_uvm"}; }
+std::vector<std::string> loadOrder() {
+    return {"nvidia_drm", "nvidia_uvm"};
+}
 
 GpuPaths gpuPathsDefault() {
     GpuPaths paths;
     const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-    const std::filesystem::path base =
-        runtime != nullptr && *runtime != '\0' ? std::filesystem::path{runtime}
-                                               : std::filesystem::temp_directory_path();
+    const std::filesystem::path base = runtime != nullptr && *runtime != '\0'
+                                           ? std::filesystem::path{runtime}
+                                           : std::filesystem::temp_directory_path();
     paths.pinPath = base / "powerctl-gpu.pin";
     return paths;
 }
@@ -96,12 +97,12 @@ GpuState gpuStateOf(const GpuPaths& paths) {
 
 std::string_view gpuStateName(GpuState state) {
     switch (state) {
-        case GpuState::Loaded:
-            return "loaded";
-        case GpuState::Unloaded:
-            return "unloaded";
-        case GpuState::Unknown:
-            return "unknown";
+    case GpuState::Loaded:
+        return "loaded";
+    case GpuState::Unloaded:
+        return "unloaded";
+    case GpuState::Unknown:
+        return "unknown";
     }
     return "unknown";
 }
@@ -117,7 +118,8 @@ std::vector<pid_t> gpuBusyPids(const GpuPaths& paths) {
         if (!isNumeric(name))
             continue;
         int value{};
-        const auto [pointer, parseError] = std::from_chars(name.data(), name.data() + name.size(), value);
+        const auto [pointer, parseError] =
+            std::from_chars(name.data(), name.data() + name.size(), value);
         if (parseError != std::errc{} || pointer != name.data() + name.size())
             continue;
         if (holdsNvidiaFd(paths.procRoot, name))
@@ -228,4 +230,4 @@ std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::str
     return *status;
 }
 
-}
+} // namespace powerctl

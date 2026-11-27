@@ -59,7 +59,50 @@ std::string normalizeMode(std::string_view line) {
     return std::string{left} + "@" + std::string{right};
 }
 
+} // namespace
+
+namespace {
+
+void applyHeader(OutputState& state, std::string_view header) {
+    const auto open = header.rfind('(');
+    if (open == std::string_view::npos)
+        return;
+    const auto close = header.rfind(')');
+    if (close == std::string_view::npos || close <= open)
+        return;
+    state.name = std::string{header.substr(open + 1, close - open - 1)};
 }
+
+bool collectMode(std::string_view line, std::size_t modesIndent, OutputState& state) {
+    if (line.empty() || indentation(line) <= modesIndent)
+        return false;
+    const auto entry = trimView(line);
+    const auto space = entry.find(' ');
+    state.modes.emplace_back(entry.substr(0, space));
+    return true;
+}
+
+void applyModeLine(OutputState& state, std::string_view line) {
+    constexpr std::string_view NEEDLE{"Current mode:"};
+    const auto position = line.find(NEEDLE);
+    if (position == std::string_view::npos)
+        return;
+    state.modeLine = std::string{trimView(line.substr(position + NEEDLE.size()))};
+    state.mode = normalizeMode(state.modeLine);
+    state.refreshHz = parseRefresh(state.modeLine);
+}
+
+void applyVrrLine(OutputState& state, std::string_view line) {
+    constexpr std::string_view NEEDLE{"Variable refresh rate:"};
+    const auto position = line.find(NEEDLE);
+    if (position == std::string_view::npos)
+        return;
+    const auto value = line.substr(position + NEEDLE.size());
+    state.vrrSupported = value.contains("supported");
+    state.vrrEnabled = value.contains("enabled") && !value.contains("disabled");
+}
+
+} // namespace
 
 OutputState parseOutputs(std::string_view text, std::string_view outputName) {
     OutputState state;
@@ -87,40 +130,24 @@ OutputState parseOutputs(std::string_view text, std::string_view outputName) {
     if (headerIndex == lines.size())
         return state;
 
-    const auto header = lines[headerIndex];
-    if (const auto open = header.rfind('('); open != std::string_view::npos) {
-        if (const auto close = header.rfind(')'); close != std::string_view::npos && close > open)
-            state.name = std::string{header.substr(open + 1, close - open - 1)};
-    }
+    applyHeader(state, lines[headerIndex]);
 
-    std::size_t modesIndent{0};
     bool inModes{false};
+    std::size_t modesIndent{0};
     for (std::size_t index = headerIndex + 1; index < lines.size(); ++index) {
         const auto line = lines[index];
         if (line.starts_with("Output "))
             break;
         if (inModes) {
-            if (line.empty() || indentation(line) <= modesIndent)
+            if (!collectMode(line, modesIndent, state))
                 break;
-            const auto entry = trimView(line);
-            const auto space = entry.find(' ');
-            state.modes.emplace_back(entry.substr(0, space));
             continue;
         }
-        if (const auto mode = line.find("Current mode:"); mode != std::string_view::npos) {
-            state.modeLine = std::string{trimView(line.substr(mode + std::string_view{"Current mode:"}.size()))};
-            state.mode = normalizeMode(state.modeLine);
-            state.refreshHz = parseRefresh(state.modeLine);
-            continue;
-        }
-        if (const auto vrr = line.find("Variable refresh rate:");
-            vrr != std::string_view::npos) {
-            const auto value = line.substr(vrr + std::string_view{"Variable refresh rate:"}.size());
-            state.vrrSupported = value.contains("supported");
-            state.vrrEnabled = value.contains("enabled") && !value.contains("disabled");
-            continue;
-        }
-        if (line.contains("Available modes:")) {
+        if (line.contains("Current mode:")) {
+            applyModeLine(state, line);
+        } else if (line.contains("Variable refresh rate:")) {
+            applyVrrLine(state, line);
+        } else if (line.contains("Available modes:")) {
             inModes = true;
             modesIndent = indentation(line);
         }
@@ -139,4 +166,4 @@ std::expected<OutputState, Error> currentOutput(std::string_view outputName) {
     return state;
 }
 
-}
+} // namespace powerctl

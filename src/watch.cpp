@@ -61,8 +61,8 @@ struct WatchState {
 
 namespace {
 
-Action decideAction(const Config& config, WatchIo& watchIo, PowerSource source, int tick,
-                    WatchState& state) {
+Action decideAction(
+    const Config& config, WatchIo& watchIo, PowerSource source, int tick, WatchState& state) {
     const std::string desired{profileFor(config, source)};
     if (!state.started || source != state.previous) {
         state.overrideValue.clear();
@@ -85,7 +85,7 @@ Action decideAction(const Config& config, WatchIo& watchIo, PowerSource source, 
     return tick % DRIFT_RETRY_TICKS == 0 ? Action::Apply : Action::Skip;
 }
 
-}
+} // namespace
 
 std::expected<void, Error> watchRun(const Config& config, WatchIo& watchIo, int maxTicks) {
     WatchState state;
@@ -205,14 +205,12 @@ runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once
                 const std::array<std::string, 2> command{"powerprofilesctl", "get"};
                 const auto captured = runCaptured(command);
                 if (!captured || captured->status != 0)
-                    return std::expected<std::string, Error>{
-                        std::unexpected(Error::NotFound)};
+                    return std::expected<std::string, Error>{std::unexpected(Error::NotFound)};
                 std::string text = captured->text;
                 while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
                     text.pop_back();
                 if (text.empty())
-                    return std::expected<std::string, Error>{
-                        std::unexpected(Error::NotFound)};
+                    return std::expected<std::string, Error>{std::unexpected(Error::NotFound)};
                 return std::expected<std::string, Error>{text};
             },
         .apply = [&config, &sysfsRoot](
