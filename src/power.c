@@ -44,11 +44,11 @@ int powerApplyProfile(const Config* cfg, PowerSource src, bool dryRun) {
 }
 
 int powerApply(const Config* cfg, const char* sysfsRoot, PowerSource src, bool dryRun) {
-    powerApplyProfile(cfg, src, dryRun);
+    int profileResult = powerApplyProfile(cfg, src, dryRun);
     displayApply(cfg, src, dryRun);
     pmApply(cfg, sysfsRoot, src, dryRun);
     if (dryRun || cfg->notify == 0)
-        return 0;
+        return profileResult == 0 ? 0 : -1;
     const char* summary = src == POWER_BATTERY ? "Power: battery" : "Power: AC";
     const char* profile = powerProfileFor(cfg, src);
     const char* mode = src == POWER_BATTERY ? cfg->batteryMode : cfg->acMode;
@@ -57,7 +57,7 @@ int powerApply(const Config* cfg, const char* sysfsRoot, PowerSource src, bool d
     if (written < 0 || (size_t)written >= sizeof body)
         snprintf(body, sizeof body, "profile=%s", profile);
     notifySend(summary, body);
-    return 0;
+    return profileResult == 0 ? 0 : -1;
 }
 
 int powerWatchRun(const Config* cfg, const PowerWatchIo* io, int maxTicks) {

@@ -1,5 +1,8 @@
 #include "powerctl/power.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 #include "powerctl/config.h"
 
 #include "test.h"
@@ -192,6 +195,29 @@ static void testWatchBacksOffAfterFailure(void) {
     ASSERT_INT_EQ(fake.applyCount, 3);
 }
 
+static void testApplyReportsProfileFailure(void) {
+    unsetenv("NIRI_SOCKET");
+    const char* savedPath = getenv("PATH");
+    char pathCopy[1024];
+    if (savedPath != NULL) {
+        size_t len = strlen(savedPath);
+        if (len >= sizeof pathCopy)
+            len = sizeof pathCopy - 1;
+        memcpy(pathCopy, savedPath, len);
+        pathCopy[len] = '\0';
+    } else {
+        pathCopy[0] = '\0';
+    }
+    setenv("PATH", "/nonexistent", 1);
+    Config cfg;
+    configDefaults(&cfg);
+    cfg.notify = 0;
+    int result = powerApply(&cfg, "tests/fixtures/sys", POWER_AC, false);
+    if (pathCopy[0] != '\0')
+        setenv("PATH", pathCopy, 1);
+    ASSERT_INT_EQ(result, -1);
+}
+
 int main(void) {
     testPowerSourceAc();
     testPowerSourceBattery();
@@ -202,5 +228,6 @@ int main(void) {
     testWatchStopsOnFlag();
     testWatchUnknownSourceSkips();
     testWatchBacksOffAfterFailure();
+    testApplyReportsProfileFailure();
     return testReport("test_power");
 }
