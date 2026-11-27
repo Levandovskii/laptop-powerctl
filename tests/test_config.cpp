@@ -1,0 +1,53 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+
+#include "powerctl/config.hpp"
+
+namespace {
+
+const std::filesystem::path FIXTURES{"tests/fixtures"};
+
+}
+
+TEST_CASE("config defaults") {
+    const auto config = powerctl::loadConfig({"/nonexistent/powerctl.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->acProfile == "balanced");
+    REQUIRE(config->batteryProfile == "power-saver");
+    REQUIRE(config->batteryMode == "2560x1600@60.008");
+    REQUIRE(config->pollIntervalMs == 2000);
+    REQUIRE(config->gpuEco);
+}
+
+TEST_CASE("user layer overrides system layer") {
+    const auto config =
+        powerctl::loadConfig({FIXTURES / "system.conf", FIXTURES / "user.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->batteryProfile == "power-saver");
+    REQUIRE(config->acProfile == "balanced");
+    REQUIRE(config->pollIntervalMs == 1500);
+    REQUIRE(config->origins.at("POLL_INTERVAL_MS") == (FIXTURES / "user.conf").string());
+    REQUIRE(config->origins.at("AC_PROFILE") == (FIXTURES / "system.conf").string());
+}
+
+TEST_CASE("poll interval is clamped") {
+    const auto config = powerctl::loadConfig({FIXTURES / "powerctl_zero.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->pollIntervalMs == 200);
+    REQUIRE(config->origins.at("POLL_INTERVAL_MS") == "clamped");
+}
+
+TEST_CASE("unknown keys are ignored") {
+    const auto config = powerctl::loadConfig({FIXTURES / "powerctl_partial.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->outputName == "eDP-1");
+}
+
+TEST_CASE("booleans accept words") {
+    const auto config = powerctl::loadConfig({FIXTURES / "booleans.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE_FALSE(config->acVrr);
+    REQUIRE(config->batteryVrr);
+    REQUIRE(config->wifiPowerSave);
+}

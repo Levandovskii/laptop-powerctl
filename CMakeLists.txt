@@ -1,9 +1,9 @@
-cmake_minimum_required(VERSION 3.20)
-project(powerctl C)
+cmake_minimum_required(VERSION 3.25)
+project(powerctl CXX)
 
-set(CMAKE_C_STANDARD 17)
-set(CMAKE_C_STANDARD_REQUIRED ON)
-set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
@@ -11,41 +11,35 @@ endif()
 
 add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 
+find_package(Catch2 3 REQUIRED)
+include(Catch)
+
 add_library(powerctl_core STATIC
-    src/sysfs.c
-    src/config.c
-    src/exec.c
-    src/log.c
-    src/display.c
-    src/notify.c
-    src/gpu.c
-    src/helper.c
-    src/pm.c
-    src/power.c
-    src/status.c
+    src/error.cpp
+    src/config.cpp
+    src/sysfs.cpp
+    src/exec.cpp
+    src/log.cpp
+    src/json.cpp
+    src/status.cpp
 )
 
 target_include_directories(powerctl_core PUBLIC include)
-target_compile_definitions(powerctl_core PUBLIC _POSIX_C_SOURCE=200809L)
 
-add_executable(powerctl src/main.c)
+add_executable(powerctl src/main.cpp)
 target_link_libraries(powerctl PRIVATE powerctl_core)
-
-add_executable(powerctl-helper src/helper_main.c)
-target_link_libraries(powerctl-helper PRIVATE powerctl_core)
 
 enable_testing()
 
-set(POWERCTL_TESTS test_sysfs test_config test_power test_display test_exec test_gpu test_pm)
+set(POWERCTL_TESTS
+    test_config
+    test_sysfs
+    test_json
+    test_exec
+)
 
 foreach(test_name IN LISTS POWERCTL_TESTS)
-    add_executable(${test_name} tests/${test_name}.c)
-    target_link_libraries(${test_name} PRIVATE powerctl_core)
-    add_test(
-        NAME ${test_name}
-        COMMAND ${test_name}
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    )
+    add_executable(${test_name} tests/${test_name}.cpp)
+    target_link_libraries(${test_name} PRIVATE powerctl_core Catch2::Catch2WithMain)
+    catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endforeach()
-
-set_tests_properties(test_exec PROPERTIES TIMEOUT 10)

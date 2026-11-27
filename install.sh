@@ -14,6 +14,11 @@ if [ ! -x "$SRC_DIR/build/powerctl" ] || [ ! -x "$SRC_DIR/build/powerctl-helper"
     cmake --build "$SRC_DIR/build"
 fi
 
+if [ ! -x "$SRC_DIR/build/powerctl-helper" ]; then
+    echo "error: powerctl-helper is not built; the c++23 port is incomplete (task 4)" >&2
+    exit 1
+fi
+
 install -Dm755 "$SRC_DIR/build/powerctl" "$PREFIX/bin/powerctl"
 install -Dm755 "$SRC_DIR/build/powerctl-helper" "$PREFIX/bin/powerctl-helper"
 
