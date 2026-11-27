@@ -34,4 +34,4 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
 std::filesystem::path systemConfigPath();
 std::filesystem::path userConfigPath();
 
-}
+} // namespace powerctl

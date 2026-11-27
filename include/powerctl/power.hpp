@@ -1,0 +1,25 @@
+#pragma once
+
+#include <expected>
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+#include "powerctl/config.hpp"
+#include "powerctl/error.hpp"
+
+namespace powerctl {
+
+enum class PowerSource { Ac, Battery, Unknown };
+
+PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot);
+std::string_view sourceName(PowerSource source);
+std::string_view profileFor(const Config& config, PowerSource source);
+std::expected<void, Error> applyProfile(const Config& config, PowerSource source, bool dryRun);
+std::expected<void, Error> applyPolicy(const Config& config,
+                                       const std::filesystem::path& sysfsRoot,
+                                       PowerSource source,
+                                       bool dryRun);
+void printPolicy(const Config& config, PowerSource source, bool json);
+
+} // namespace powerctl

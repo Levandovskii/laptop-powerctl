@@ -42,7 +42,9 @@ std::string trimSpaces(std::string_view text) {
     return std::string{text.substr(first, last - first + 1)};
 }
 
-std::string sourceName(bool online) { return online ? "ac" : "battery"; }
+std::string sourceName(bool online) {
+    return online ? "ac" : "battery";
+}
 
 std::optional<std::string> readOr(const std::filesystem::path& root, std::string_view path) {
     auto value = readSysfs(root, path);
@@ -63,8 +65,8 @@ std::optional<std::string> rawModeLine() {
     while (start < output->size() && (*output)[start] == ' ')
         start++;
     auto end = output->find('\n', start);
-    std::string line = output->substr(start, end == std::string::npos ? std::string::npos
-                                                                     : end - start);
+    std::string line =
+        output->substr(start, end == std::string::npos ? std::string::npos : end - start);
     while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
         line.pop_back();
     if (line.empty())
@@ -105,10 +107,10 @@ std::string optionalString(const std::optional<std::string>& value) {
     return value ? std::format("\"{}\"", jsonEscape(*value)) : "null";
 }
 
-}
+} // namespace
 
-std::expected<void, Error> printStatus(const Config& config,
-                                      const std::filesystem::path& sysfsRoot, bool json) {
+std::expected<void, Error>
+printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool json) {
     const auto online = readSysfs(sysfsRoot, "class/power_supply/ADP0/online");
     const auto capacity = readOr(sysfsRoot, "class/power_supply/BAT0/capacity");
     const auto state = readOr(sysfsRoot, "class/power_supply/BAT0/status");
@@ -145,4 +147,4 @@ std::expected<void, Error> printStatus(const Config& config,
     return {};
 }
 
-}
+} // namespace powerctl

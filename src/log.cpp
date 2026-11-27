@@ -7,8 +7,12 @@ bool gVerbose{false};
 
 }
 
-void setVerbose(bool enabled) { gVerbose = enabled; }
-
-bool verbose() { return gVerbose; }
-
+void setVerbose(bool enabled) {
+    gVerbose = enabled;
 }
+
+bool verbose() {
+    return gVerbose;
+}
+
+} // namespace powerctl

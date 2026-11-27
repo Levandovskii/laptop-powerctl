@@ -1,14 +1,14 @@
 #include "powerctl/exec.hpp"
 
 #include <csignal>
-#include <filesystem>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
+#include <filesystem>
 #include <spawn.h>
 #include <sys/wait.h>
-#include <unistd.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 extern char** environ;
@@ -60,7 +60,7 @@ int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
     return -1;
 }
 
-}
+} // namespace
 
 int runCommand(std::span<const std::string> args, std::chrono::milliseconds timeout) {
     if (args.empty())
@@ -123,8 +123,7 @@ bool commandExists(std::string_view name) {
         const auto directory = remaining.substr(0, separator);
         const auto candidate = std::filesystem::path{directory} / name;
         std::error_code error;
-        if (std::filesystem::exists(candidate, error) &&
-            ::access(candidate.c_str(), X_OK) == 0)
+        if (std::filesystem::exists(candidate, error) && ::access(candidate.c_str(), X_OK) == 0)
             return true;
         if (separator == std::string_view::npos)
             break;
@@ -133,4 +132,4 @@ bool commandExists(std::string_view name) {
     return false;
 }
 
-}
+} // namespace powerctl

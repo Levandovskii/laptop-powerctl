@@ -81,9 +81,11 @@ bool applyKey(Config& config, std::string_view key, std::string_view value) {
     return true;
 }
 
-}
+} // namespace
 
-std::filesystem::path systemConfigPath() { return "/etc/powerctl.conf"; }
+std::filesystem::path systemConfigPath() {
+    return "/etc/powerctl.conf";
+}
 
 std::filesystem::path userConfigPath() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')
@@ -126,4 +128,4 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
     return config;
 }
 
-}
+} // namespace powerctl

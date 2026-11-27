@@ -8,7 +8,7 @@
 
 namespace powerctl {
 
-std::expected<void, Error> printStatus(const Config& config,
-                                      const std::filesystem::path& sysfsRoot, bool json);
+std::expected<void, Error>
+printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool json);
 
 }

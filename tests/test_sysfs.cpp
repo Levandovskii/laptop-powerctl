@@ -27,7 +27,7 @@ struct TempDir {
     }
 };
 
-}
+} // namespace
 
 TEST_CASE("read trims newline") {
     const auto value = powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/ADP0/online");

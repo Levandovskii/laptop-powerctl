@@ -16,4 +16,4 @@ enum class Error {
 
 std::string_view describe(Error error);
 
-}
+} // namespace powerctl

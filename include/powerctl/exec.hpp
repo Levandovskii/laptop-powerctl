@@ -18,4 +18,4 @@ std::expected<std::string, Error> captureOutput(std::string_view shellCommand);
 std::expected<std::string, Error> captureLine(std::string_view shellCommand);
 bool commandExists(std::string_view name);
 
-}
+} // namespace powerctl

@@ -21,8 +21,7 @@ TEST_CASE("config defaults") {
 }
 
 TEST_CASE("user layer overrides system layer") {
-    const auto config =
-        powerctl::loadConfig({FIXTURES / "system.conf", FIXTURES / "user.conf"});
+    const auto config = powerctl::loadConfig({FIXTURES / "system.conf", FIXTURES / "user.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->batteryProfile == "power-saver");
     REQUIRE(config->acProfile == "balanced");

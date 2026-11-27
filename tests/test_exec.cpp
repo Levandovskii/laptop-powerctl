@@ -12,7 +12,7 @@ int run(std::vector<std::string> args, std::chrono::milliseconds timeout) {
     return powerctl::runCommand(args, timeout);
 }
 
-}
+} // namespace
 
 TEST_CASE("successful command returns zero") {
     REQUIRE(run({"sh", "-c", "exit 0"}, std::chrono::seconds{2}) == 0);
