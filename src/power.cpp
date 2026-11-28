@@ -72,8 +72,11 @@ bool powerShouldUnloadGpu(const Config& config, bool sessionIsEco) {
     return config.gpuEco && sessionIsEco;
 }
 
-bool applyGpuStep(const Config& config, const std::filesystem::path& sysfsRoot, bool dryRun) {
-    if (!powerShouldUnloadGpu(config, sessionIsEco(sessionIncludePath())))
+bool applyGpuStep(const Config& config,
+                  const std::filesystem::path& sysfsRoot,
+                  bool dryRun,
+                  bool sessionEco) {
+    if (!powerShouldUnloadGpu(config, sessionEco))
         return false;
     GpuPaths paths = gpuPathsDefault();
     paths.sysfsRoot = sysfsRoot;
@@ -96,10 +99,32 @@ void notifyApplied(const Config& config, PowerSource source) {
         logInfo("notification was not shown: {}", describe(notified.error()));
 }
 
-void printAppliedSummary(const Config& config, PowerSource source, bool gpuFailed) {
-    std::string_view gpuText = "session-normal";
-    if (sessionIsEco(sessionIncludePath()))
-        gpuText = gpuFailed ? "loaded" : "eco";
+void applyPpdTrickle(const Config& config, bool dryRun) {
+    if (config.trickleCharge == "auto")
+        return;
+    const bool enable = config.trickleCharge == "on";
+    const std::vector<std::string> args{
+        helperExecutable().string(),
+        "ppd-action",
+        "trickle_charge",
+        enable ? "on" : "off",
+    };
+    if (dryRun) {
+        std::string line;
+        for (const auto& argument : args) {
+            if (!line.empty())
+                line += ' ';
+            line += argument;
+        }
+        std::println("would run: {}", line);
+        return;
+    }
+    if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
+        logWarn("failed to {} the trickle_charge action", enable ? "enable" : "disable");
+}
+
+void printAppliedSummary(const Config& config, PowerSource source, bool sessionEco) {
+    std::string_view gpuText = sessionEco ? "eco" : "session-normal";
     const std::string& mode = source == PowerSource::Battery ? config.batteryMode : config.acMode;
     std::println(stderr,
                  "applied: source={} profile={} mode={} gpu={}",
@@ -122,12 +147,14 @@ std::expected<void, Error> applyPolicy(const Config& config,
     if (const auto pmResult = pmApply(config, sysfsRoot, source, dryRun); !pmResult)
         logWarn("pm step failed: {}", describe(pmResult.error()));
 
-    const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun);
+    const bool sessionEco = sessionIsEco(sessionIncludePath());
+    const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun, sessionEco);
+    applyPpdTrickle(config, dryRun);
 
     if (config.notify && !dryRun && !profileFailed)
         notifyApplied(config, source);
-    if (!dryRun)
-        printAppliedSummary(config, source, gpuFailed);
+    if (!dryRun && !profileFailed && !gpuFailed)
+        printAppliedSummary(config, source, sessionEco);
 
     if (profileFailed || gpuFailed)
         return std::unexpected(Error::Spawn);

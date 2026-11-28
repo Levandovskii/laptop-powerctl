@@ -24,7 +24,6 @@ const std::vector<std::string_view>& commands() {
 
 const std::vector<std::string_view>& subcommands() {
     static const std::vector<std::string_view> list{
-        "apply",
         "show",
         "get",
         "set",

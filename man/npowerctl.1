@@ -203,9 +203,13 @@ Variable refresh rate per source.
 .B GPU_ECO\fR (1)
 Allow unloading the discrete GPU on battery in an eco session.
 .TP
-.B CHARGE_TARGET\fR (0)
-Reserved. The firmware only offers a binary 60 or 100 percent limit, so no charge limit is
-applied by default.
+.B TRICKLE_CHARGE\fR (auto)
+Enable, disable or leave untouched the
+.B trickle_charge
+action of power-profiles-daemon. Values:
+.BR auto ,
+.B on ,
+.BR off .
 .TP
 .B AUDIO_POWER_SAVE\fR (1)
 Set
@@ -226,7 +230,8 @@ to auto on battery for every USB device. Off by default because some input devic
 Colour mode: auto, always or never. Precedence: command line, then this key, then auto.
 .TP
 .B NOTIFY\fR (1)
-Show a desktop notification after each applied policy.
+Show a desktop notification after each applied policy, using
+.BR notify-send (1).
 .TP
 .B POLL_INTERVAL_MS\fR (2000)
 Watch polling interval, clamped to at least 200.
