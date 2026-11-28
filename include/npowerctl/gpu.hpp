@@ -8,10 +8,10 @@
 #include <string_view>
 #include <vector>
 
-#include "powerctl/error.hpp"
-#include "powerctl/paths.hpp"
+#include "npowerctl/error.hpp"
+#include "npowerctl/paths.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 enum class GpuState : std::uint8_t { Loaded, Unloaded, Unknown };
 
@@ -34,4 +34,4 @@ std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::str
 std::vector<std::string> unloadOrder();
 std::vector<std::string> loadOrder();
 
-} // namespace powerctl
+} // namespace npowerctl

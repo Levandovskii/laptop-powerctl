@@ -6,11 +6,11 @@
 #include <functional>
 #include <string>
 
-#include "powerctl/config.hpp"
-#include "powerctl/error.hpp"
-#include "powerctl/power.hpp"
+#include "npowerctl/config.hpp"
+#include "npowerctl/error.hpp"
+#include "npowerctl/power.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 struct WatchIo {
     std::function<PowerSource()> readSource;
@@ -47,4 +47,4 @@ std::expected<void, Error> watchReload(const std::filesystem::path& lockPath);
 std::expected<void, Error>
 runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once);
 
-} // namespace powerctl
+} // namespace npowerctl

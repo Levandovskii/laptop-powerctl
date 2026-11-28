@@ -1,10 +1,10 @@
-#include "powerctl/session.hpp"
+#include "npowerctl/session.hpp"
 
 #include <cstdlib>
 #include <fstream>
 #include <string>
 
-namespace powerctl {
+namespace npowerctl {
 
 std::string_view sessionContent(bool eco) {
     if (!eco)
@@ -48,4 +48,4 @@ std::filesystem::path sessionIncludePath() {
     return {};
 }
 
-} // namespace powerctl
+} // namespace npowerctl

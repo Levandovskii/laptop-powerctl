@@ -3,9 +3,9 @@
 #include <expected>
 #include <string_view>
 
-#include "powerctl/error.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 std::expected<std::string, Error> completion(std::string_view shell);
 

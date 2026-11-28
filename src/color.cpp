@@ -1,9 +1,9 @@
-#include "powerctl/color.hpp"
+#include "npowerctl/color.hpp"
 
 #include <cstdlib>
 #include <string>
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 bool gStdoutColor{false};
@@ -76,4 +76,4 @@ std::string_view markerOn() {
 std::string_view markerOff() {
     return gUnicode ? "\u25cb" : "o";
 }
-} // namespace powerctl
+} // namespace npowerctl

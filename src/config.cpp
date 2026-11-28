@@ -1,4 +1,4 @@
-#include "powerctl/config.hpp"
+#include "npowerctl/config.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -6,10 +6,10 @@
 #include <fstream>
 #include <string_view>
 
-#include "powerctl/color.hpp"
-#include "powerctl/log.hpp"
+#include "npowerctl/color.hpp"
+#include "npowerctl/log.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 std::string_view trimView(std::string_view text) {
@@ -140,14 +140,14 @@ std::string configOrigin(const Config& config, std::string_view key) {
 }
 
 std::filesystem::path systemConfigPath() {
-    return "/etc/powerctl.conf";
+    return "/etc/niri-powerctl.conf";
 }
 
 std::filesystem::path userConfigPath() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')
-        return std::filesystem::path{xdg} / "powerctl" / "config";
+        return std::filesystem::path{xdg} / "niri-powerctl" / "config";
     if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
-        return std::filesystem::path{home} / ".config" / "powerctl" / "config";
+        return std::filesystem::path{home} / ".config" / "niri-powerctl" / "config";
     return {};
 }
 
@@ -191,4 +191,4 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
     return config;
 }
 
-} // namespace powerctl
+} // namespace npowerctl

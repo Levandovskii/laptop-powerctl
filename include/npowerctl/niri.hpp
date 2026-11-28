@@ -6,9 +6,9 @@
 #include <string_view>
 #include <vector>
 
-#include "powerctl/error.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 struct OutputState {
     std::string name;
@@ -23,4 +23,4 @@ struct OutputState {
 OutputState parseOutputs(std::string_view text, std::string_view outputName = {});
 std::expected<OutputState, Error> currentOutput(std::string_view outputName = {});
 
-} // namespace powerctl
+} // namespace npowerctl

@@ -6,10 +6,10 @@
 #include <string>
 #include <string_view>
 
-#include "powerctl/config.hpp"
-#include "powerctl/error.hpp"
+#include "npowerctl/config.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 enum class PowerSource : std::uint8_t { Ac, Battery, Unknown };
 
@@ -24,4 +24,4 @@ std::expected<void, Error> applyPolicy(const Config& config,
                                        bool dryRun);
 void printPolicy(const Config& config, PowerSource source, bool json);
 
-} // namespace powerctl
+} // namespace npowerctl

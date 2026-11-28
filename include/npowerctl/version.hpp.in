@@ -1,0 +1,3 @@
+#pragma once
+
+#define NPOWERCTL_VERSION "@PROJECT_VERSION@"

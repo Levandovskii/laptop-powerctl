@@ -1,12 +1,12 @@
-#include "powerctl/niri.hpp"
+#include "npowerctl/niri.hpp"
 
 #include <array>
 #include <charconv>
 #include <string>
 
-#include "powerctl/exec.hpp"
+#include "npowerctl/exec.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 std::string_view trimView(std::string_view text) {
@@ -166,4 +166,4 @@ std::expected<OutputState, Error> currentOutput(std::string_view outputName) {
     return state;
 }
 
-} // namespace powerctl
+} // namespace npowerctl

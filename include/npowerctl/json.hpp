@@ -3,7 +3,7 @@
 #include <string>
 #include <string_view>
 
-namespace powerctl {
+namespace npowerctl {
 
 std::string jsonEscape(std::string_view text);
 

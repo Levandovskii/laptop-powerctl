@@ -6,7 +6,7 @@
 #include <filesystem>
 #include <string>
 
-#include "powerctl/power.hpp"
+#include "npowerctl/power.hpp"
 
 namespace {
 
@@ -30,40 +30,40 @@ struct PathGuard {
 } // namespace
 
 TEST_CASE("power source from sysfs") {
-    REQUIRE(powerctl::powerSourceOf(FIXTURES / "sys") == powerctl::PowerSource::Ac);
-    REQUIRE(powerctl::powerSourceOf(FIXTURES / "sys_bat") == powerctl::PowerSource::Battery);
-    REQUIRE(powerctl::powerSourceOf(FIXTURES / "empty") == powerctl::PowerSource::Unknown);
+    REQUIRE(npowerctl::powerSourceOf(FIXTURES / "sys") == npowerctl::PowerSource::Ac);
+    REQUIRE(npowerctl::powerSourceOf(FIXTURES / "sys_bat") == npowerctl::PowerSource::Battery);
+    REQUIRE(npowerctl::powerSourceOf(FIXTURES / "empty") == npowerctl::PowerSource::Unknown);
 }
 
 TEST_CASE("profile per source") {
-    const auto config = powerctl::loadConfig({}).value();
-    REQUIRE(powerctl::profileFor(config, powerctl::PowerSource::Ac) == "balanced");
-    REQUIRE(powerctl::profileFor(config, powerctl::PowerSource::Battery) == "power-saver");
-    REQUIRE(powerctl::profileFor(config, powerctl::PowerSource::Unknown) == "balanced");
+    const auto config = npowerctl::loadConfig({}).value();
+    REQUIRE(npowerctl::profileFor(config, npowerctl::PowerSource::Ac) == "balanced");
+    REQUIRE(npowerctl::profileFor(config, npowerctl::PowerSource::Battery) == "power-saver");
+    REQUIRE(npowerctl::profileFor(config, npowerctl::PowerSource::Unknown) == "balanced");
 }
 
 TEST_CASE("dry run succeeds without powerprofilesctl") {
     const PathGuard guard{"/nonexistent"};
-    const auto config = powerctl::loadConfig({}).value();
-    REQUIRE(powerctl::applyProfile(config, powerctl::PowerSource::Battery, true).has_value());
+    const auto config = npowerctl::loadConfig({}).value();
+    REQUIRE(npowerctl::applyProfile(config, npowerctl::PowerSource::Battery, true).has_value());
 }
 
 TEST_CASE("missing powerprofilesctl is reported") {
     const PathGuard guard{"/nonexistent"};
-    setenv("POWERCTL_HELPER", "/nonexistent/powerctl-helper", 1);
-    const auto config = powerctl::loadConfig({}).value();
-    const auto result = powerctl::applyProfile(config, powerctl::PowerSource::Ac, false);
-    unsetenv("POWERCTL_HELPER");
+    setenv("NPOWERCTL_HELPER", "/nonexistent/niri-powerctl-helper", 1);
+    const auto config = npowerctl::loadConfig({}).value();
+    const auto result = npowerctl::applyProfile(config, npowerctl::PowerSource::Ac, false);
+    unsetenv("NPOWERCTL_HELPER");
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == powerctl::Error::Spawn);
+    REQUIRE(result.error() == npowerctl::Error::Spawn);
 }
 
 TEST_CASE("eco session unloads the gpu regardless of the source") {
-    auto config = powerctl::loadConfig({}).value();
-    REQUIRE(powerctl::powerShouldUnloadGpu(config, true));
-    REQUIRE_FALSE(powerctl::powerShouldUnloadGpu(config, false));
+    auto config = npowerctl::loadConfig({}).value();
+    REQUIRE(npowerctl::powerShouldUnloadGpu(config, true));
+    REQUIRE_FALSE(npowerctl::powerShouldUnloadGpu(config, false));
     config.gpuEco = false;
-    REQUIRE_FALSE(powerctl::powerShouldUnloadGpu(config, true));
+    REQUIRE_FALSE(npowerctl::powerShouldUnloadGpu(config, true));
 }
 
 namespace {
@@ -72,7 +72,7 @@ struct TempHome {
     std::filesystem::path path;
 
     TempHome() {
-        path = std::filesystem::temp_directory_path() / "powerctl-apply-order";
+        path = std::filesystem::temp_directory_path() / "npowerctl-apply-order";
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path / ".config" / "niri");
         std::ofstream{path / ".config" / "niri" / "power-mode.kdl"}
@@ -102,16 +102,16 @@ TEST_CASE("apply policy continues after a profile failure") {
     }
     std::filesystem::permissions(helper, std::filesystem::perms::owner_all);
     const PathGuard pathGuard{"/nonexistent"};
-    setenv("POWERCTL_HELPER", helper.c_str(), 1);
+    setenv("NPOWERCTL_HELPER", helper.c_str(), 1);
     setenv("LOGFILE", log.c_str(), 1);
     setenv("HOME", home.path.c_str(), 1);
     unsetenv("NIRI_SOCKET");
 
-    auto config = powerctl::loadConfig({}).value();
+    auto config = npowerctl::loadConfig({}).value();
     config.notify = false;
     const auto result =
-        powerctl::applyPolicy(config, "tests/fixtures/sys_pm", powerctl::PowerSource::Ac, false);
-    unsetenv("POWERCTL_HELPER");
+        npowerctl::applyPolicy(config, "tests/fixtures/sys_pm", npowerctl::PowerSource::Ac, false);
+    unsetenv("NPOWERCTL_HELPER");
     unsetenv("LOGFILE");
     unsetenv("HOME");
 
@@ -125,7 +125,7 @@ TEST_CASE("apply policy continues after a profile failure") {
 }
 
 TEST_CASE("source names") {
-    REQUIRE(powerctl::sourceName(powerctl::PowerSource::Ac) == "ac");
-    REQUIRE(powerctl::sourceName(powerctl::PowerSource::Battery) == "battery");
-    REQUIRE(powerctl::sourceName(powerctl::PowerSource::Unknown) == "unknown");
+    REQUIRE(npowerctl::sourceName(npowerctl::PowerSource::Ac) == "ac");
+    REQUIRE(npowerctl::sourceName(npowerctl::PowerSource::Battery) == "battery");
+    REQUIRE(npowerctl::sourceName(npowerctl::PowerSource::Unknown) == "unknown");
 }

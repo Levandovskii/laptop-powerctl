@@ -5,9 +5,9 @@
 #include <string>
 #include <string_view>
 
-#include "powerctl/error.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 enum class ColorMode : std::uint8_t { Auto, Always, Never };
 
@@ -27,4 +27,4 @@ std::string paintOut(std::string_view text, std::string_view code);
 std::string paintErr(std::string_view text, std::string_view code);
 std::string_view markerOn();
 std::string_view markerOff();
-} // namespace powerctl
+} // namespace npowerctl

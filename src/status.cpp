@@ -1,4 +1,4 @@
-#include "powerctl/status.hpp"
+#include "npowerctl/status.hpp"
 
 #include <array>
 #include <charconv>
@@ -9,13 +9,13 @@
 #include <string>
 #include <string_view>
 
-#include "powerctl/color.hpp"
-#include "powerctl/exec.hpp"
-#include "powerctl/json.hpp"
-#include "powerctl/niri.hpp"
-#include "powerctl/sysfs.hpp"
+#include "npowerctl/color.hpp"
+#include "npowerctl/exec.hpp"
+#include "npowerctl/json.hpp"
+#include "npowerctl/niri.hpp"
+#include "npowerctl/sysfs.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 std::optional<int> toInt(std::string_view text) {
@@ -212,4 +212,4 @@ printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool j
         printHumanStatus(report, config);
     return {};
 }
-} // namespace powerctl
+} // namespace npowerctl

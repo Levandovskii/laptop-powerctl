@@ -2,7 +2,7 @@
 
 #include <filesystem>
 
-#include "powerctl/config.hpp"
+#include "npowerctl/config.hpp"
 
 namespace {
 
@@ -11,7 +11,7 @@ const std::filesystem::path FIXTURES{"tests/fixtures"};
 }
 
 TEST_CASE("config defaults") {
-    const auto config = powerctl::loadConfig({"/nonexistent/powerctl.conf"});
+    const auto config = npowerctl::loadConfig({"/nonexistent/npowerctl.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->acProfile == "balanced");
     REQUIRE(config->batteryProfile == "power-saver");
@@ -21,7 +21,7 @@ TEST_CASE("config defaults") {
 }
 
 TEST_CASE("user layer overrides system layer") {
-    const auto config = powerctl::loadConfig({FIXTURES / "system.conf", FIXTURES / "user.conf"});
+    const auto config = npowerctl::loadConfig({FIXTURES / "system.conf", FIXTURES / "user.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->batteryProfile == "power-saver");
     REQUIRE(config->acProfile == "balanced");
@@ -31,20 +31,20 @@ TEST_CASE("user layer overrides system layer") {
 }
 
 TEST_CASE("poll interval is clamped") {
-    const auto config = powerctl::loadConfig({FIXTURES / "powerctl_zero.conf"});
+    const auto config = npowerctl::loadConfig({FIXTURES / "powerctl_zero.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->pollIntervalMs == 200);
     REQUIRE(config->origins.at("POLL_INTERVAL_MS") == "clamped");
 }
 
 TEST_CASE("unknown keys are ignored") {
-    const auto config = powerctl::loadConfig({FIXTURES / "powerctl_partial.conf"});
+    const auto config = npowerctl::loadConfig({FIXTURES / "powerctl_partial.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->outputName == "eDP-1");
 }
 
 TEST_CASE("invalid values are reported and keep the default") {
-    const auto config = powerctl::loadConfig({FIXTURES / "bad_value.conf"});
+    const auto config = npowerctl::loadConfig({FIXTURES / "bad_value.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->acVrr);
     REQUIRE(config->pollIntervalMs == 2000);
@@ -52,7 +52,7 @@ TEST_CASE("invalid values are reported and keep the default") {
 }
 
 TEST_CASE("booleans accept words") {
-    const auto config = powerctl::loadConfig({FIXTURES / "booleans.conf"});
+    const auto config = npowerctl::loadConfig({FIXTURES / "booleans.conf"});
     REQUIRE(config.has_value());
     REQUIRE_FALSE(config->acVrr);
     REQUIRE(config->batteryVrr);

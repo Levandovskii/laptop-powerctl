@@ -1,23 +1,23 @@
-#include "powerctl/power.hpp"
+#include "npowerctl/power.hpp"
 
 #include <format>
 #include <print>
 #include <string>
 #include <vector>
 
-#include "powerctl/color.hpp"
-#include "powerctl/display.hpp"
-#include "powerctl/exec.hpp"
-#include "powerctl/gpu.hpp"
-#include "powerctl/json.hpp"
-#include "powerctl/log.hpp"
-#include "powerctl/notify.hpp"
-#include "powerctl/paths.hpp"
-#include "powerctl/pm.hpp"
-#include "powerctl/session.hpp"
-#include "powerctl/sysfs.hpp"
+#include "npowerctl/color.hpp"
+#include "npowerctl/display.hpp"
+#include "npowerctl/exec.hpp"
+#include "npowerctl/gpu.hpp"
+#include "npowerctl/json.hpp"
+#include "npowerctl/log.hpp"
+#include "npowerctl/notify.hpp"
+#include "npowerctl/paths.hpp"
+#include "npowerctl/pm.hpp"
+#include "npowerctl/session.hpp"
+#include "npowerctl/sysfs.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
     const auto value = readSysfs(sysfsRoot, "class/power_supply/ADP0/online");
@@ -62,7 +62,7 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
         logInfo("power profile set to {}", profile);
         return {};
     }
-    logWarn("failed to set power profile {}; check that powerctl-helper is installed with the "
+    logWarn("failed to set power profile {}; check that niri-powerctl-helper is installed with the "
             "setuid bit and that polkit authorizes profile changes",
             profile);
     return std::unexpected(Error::Spawn);
@@ -163,4 +163,4 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
                  paintOut(config.gpuEco ? "on" : "off", config.gpuEco ? COLOR_GREEN : COLOR_DIM));
 }
 
-} // namespace powerctl
+} // namespace npowerctl

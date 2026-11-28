@@ -1,8 +1,8 @@
-#include "powerctl/json.hpp"
+#include "npowerctl/json.hpp"
 
 #include <format>
 
-namespace powerctl {
+namespace npowerctl {
 
 std::string jsonEscape(std::string_view text) {
     std::string escaped;
@@ -32,4 +32,4 @@ std::string jsonEscape(std::string_view text) {
     return escaped;
 }
 
-} // namespace powerctl
+} // namespace npowerctl

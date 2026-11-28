@@ -4,7 +4,7 @@
 #include <sstream>
 #include <string>
 
-#include "powerctl/niri.hpp"
+#include "npowerctl/niri.hpp"
 
 namespace {
 
@@ -18,7 +18,7 @@ std::string fixtureText() {
 }
 
 TEST_CASE("output state is parsed") {
-    const auto state = powerctl::parseOutputs(fixtureText());
+    const auto state = npowerctl::parseOutputs(fixtureText());
     REQUIRE(state.name == "eDP-1");
     REQUIRE(state.modeLine == "2560x1600 @ 165.019 Hz (preferred)");
     REQUIRE(state.mode == "2560x1600@165.019");
@@ -33,12 +33,12 @@ TEST_CASE("output state is parsed") {
 }
 
 TEST_CASE("output is selected by name") {
-    REQUIRE(powerctl::parseOutputs(fixtureText(), "eDP-1").name == "eDP-1");
-    REQUIRE(powerctl::parseOutputs(fixtureText(), "HDMI-A-1").name.empty());
+    REQUIRE(npowerctl::parseOutputs(fixtureText(), "eDP-1").name == "eDP-1");
+    REQUIRE(npowerctl::parseOutputs(fixtureText(), "HDMI-A-1").name.empty());
 }
 
 TEST_CASE("empty text yields empty state") {
-    const auto state = powerctl::parseOutputs("");
+    const auto state = npowerctl::parseOutputs("");
     REQUIRE(state.name.empty());
     REQUIRE(state.modeLine.empty());
     REQUIRE(state.modes.empty());

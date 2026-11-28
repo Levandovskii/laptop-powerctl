@@ -9,13 +9,13 @@
 #include <string>
 #include <vector>
 
-#include "powerctl/config.hpp"
-#include "powerctl/watch.hpp"
+#include "npowerctl/config.hpp"
+#include "npowerctl/watch.hpp"
 
 namespace {
 
 struct FakeState {
-    std::vector<powerctl::PowerSource> sources;
+    std::vector<npowerctl::PowerSource> sources;
     std::size_t index{0};
     std::string current;
     std::string scripted;
@@ -28,8 +28,8 @@ struct FakeState {
     volatile sig_atomic_t reload{0};
 };
 
-powerctl::WatchIo makeIo(const powerctl::Config& config, FakeState& state) {
-    return powerctl::WatchIo{
+npowerctl::WatchIo makeIo(const npowerctl::Config& config, FakeState& state) {
+    return npowerctl::WatchIo{
         .readSource =
             [&state] {
                 const auto source = state.sources[std::min(state.index, state.sources.size() - 1)];
@@ -37,19 +37,19 @@ powerctl::WatchIo makeIo(const powerctl::Config& config, FakeState& state) {
                     ++state.index;
                 return source;
             },
-        .readProfile = [&state]() -> std::expected<std::string, powerctl::Error> {
+        .readProfile = [&state]() -> std::expected<std::string, npowerctl::Error> {
             if (state.hasScripted)
                 state.current = state.scripted;
             return state.current;
         },
         .apply = [&config,
-                  &state](powerctl::PowerSource source) -> std::expected<void, powerctl::Error> {
+                  &state](npowerctl::PowerSource source) -> std::expected<void, npowerctl::Error> {
             ++state.applyCount;
             if (state.reloadAfterFirstApply && state.applyCount == 1)
                 state.reload = 1;
             if (state.failApply)
-                return std::unexpected(powerctl::Error::Spawn);
-            state.current = std::string{powerctl::profileFor(config, source)};
+                return std::unexpected(npowerctl::Error::Spawn);
+            state.current = std::string{npowerctl::profileFor(config, source)};
             return {};
         },
         .sleep = [&state](std::chrono::milliseconds) { ++state.sleepCount; },
@@ -61,134 +61,134 @@ powerctl::WatchIo makeIo(const powerctl::Config& config, FakeState& state) {
 } // namespace
 
 TEST_CASE("policy is applied on transition") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
-    state.sources = {powerctl::PowerSource::Ac,
-                     powerctl::PowerSource::Ac,
-                     powerctl::PowerSource::Battery,
-                     powerctl::PowerSource::Battery,
-                     powerctl::PowerSource::Ac};
+    state.sources = {npowerctl::PowerSource::Ac,
+                     npowerctl::PowerSource::Ac,
+                     npowerctl::PowerSource::Battery,
+                     npowerctl::PowerSource::Battery,
+                     npowerctl::PowerSource::Ac};
     state.current = "balanced";
     auto io = makeIo(config, state);
-    REQUIRE(powerctl::watchRun(config, io, 5).has_value());
+    REQUIRE(npowerctl::watchRun(config, io, 5).has_value());
     REQUIRE(state.applyCount == 3);
     REQUIRE(state.current == "balanced");
     REQUIRE(state.sleepCount == 5);
 }
 
 TEST_CASE("manual profile survives until the source changes") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
     state.sources = {
-        powerctl::PowerSource::Ac, powerctl::PowerSource::Ac, powerctl::PowerSource::Ac};
+        npowerctl::PowerSource::Ac, npowerctl::PowerSource::Ac, npowerctl::PowerSource::Ac};
     state.current = "balanced";
     state.scripted = "performance";
     state.hasScripted = true;
     auto io = makeIo(config, state);
-    REQUIRE(powerctl::watchRun(config, io, 3).has_value());
+    REQUIRE(npowerctl::watchRun(config, io, 3).has_value());
     REQUIRE(state.applyCount == 1);
     REQUIRE(state.current == "performance");
 }
 
 TEST_CASE("transition drops the manual profile") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
     state.sources = {
-        powerctl::PowerSource::Ac, powerctl::PowerSource::Ac, powerctl::PowerSource::Battery};
+        npowerctl::PowerSource::Ac, npowerctl::PowerSource::Ac, npowerctl::PowerSource::Battery};
     state.current = "balanced";
     state.scripted = "performance";
     state.hasScripted = true;
     auto io = makeIo(config, state);
-    REQUIRE(powerctl::watchRun(config, io, 3).has_value());
+    REQUIRE(npowerctl::watchRun(config, io, 3).has_value());
     REQUIRE(state.applyCount == 2);
     REQUIRE(state.current == "power-saver");
 }
 
 TEST_CASE("failed apply backs off") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
-    state.sources.assign(31, powerctl::PowerSource::Ac);
+    state.sources.assign(31, npowerctl::PowerSource::Ac);
     state.scripted = "power-saver";
     state.hasScripted = true;
     state.failApply = true;
     auto io = makeIo(config, state);
-    REQUIRE(powerctl::watchRun(config, io, 31).has_value());
+    REQUIRE(npowerctl::watchRun(config, io, 31).has_value());
     REQUIRE(state.applyCount == 3);
 }
 
 TEST_CASE("fail fast reports the apply error") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
-    state.sources = {powerctl::PowerSource::Ac};
+    state.sources = {npowerctl::PowerSource::Ac};
     state.failApply = true;
     auto io = makeIo(config, state);
     io.failFast = true;
-    const auto result = powerctl::watchRun(config, io, 1);
+    const auto result = npowerctl::watchRun(config, io, 1);
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == powerctl::Error::Spawn);
+    REQUIRE(result.error() == npowerctl::Error::Spawn);
 }
 
 TEST_CASE("stop flag ends the loop") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
-    state.sources = {powerctl::PowerSource::Ac};
+    state.sources = {npowerctl::PowerSource::Ac};
     state.stop = 1;
     auto io = makeIo(config, state);
-    REQUIRE(powerctl::watchRun(config, io, 3).has_value());
+    REQUIRE(npowerctl::watchRun(config, io, 3).has_value());
     REQUIRE(state.applyCount == 0);
     REQUIRE(state.sleepCount == 0);
 }
 
 TEST_CASE("unknown source is skipped") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
-    state.sources = {powerctl::PowerSource::Unknown, powerctl::PowerSource::Unknown};
+    state.sources = {npowerctl::PowerSource::Unknown, npowerctl::PowerSource::Unknown};
     auto io = makeIo(config, state);
-    REQUIRE(powerctl::watchRun(config, io, 2).has_value());
+    REQUIRE(npowerctl::watchRun(config, io, 2).has_value());
     REQUIRE(state.applyCount == 0);
     REQUIRE(state.sleepCount == 2);
 }
 
 TEST_CASE("reload forces a transition") {
-    const auto config = powerctl::loadConfig({}).value();
+    const auto config = npowerctl::loadConfig({}).value();
     FakeState state;
-    state.sources = {powerctl::PowerSource::Ac, powerctl::PowerSource::Ac};
+    state.sources = {npowerctl::PowerSource::Ac, npowerctl::PowerSource::Ac};
     state.current = "balanced";
     state.reloadAfterFirstApply = true;
     auto io = makeIo(config, state);
-    REQUIRE(powerctl::watchRun(config, io, 2).has_value());
+    REQUIRE(npowerctl::watchRun(config, io, 2).has_value());
     REQUIRE(state.applyCount == 2);
 }
 
 TEST_CASE("second lock is refused") {
-    const auto directory = std::filesystem::temp_directory_path() / "powerctl-watch-lock-test";
+    const auto directory = std::filesystem::temp_directory_path() / "npowerctl-watch-lock-test";
     std::filesystem::create_directories(directory);
     const auto path = directory / "watch.lock";
-    auto first = powerctl::WatchLock::acquire(path);
+    auto first = npowerctl::WatchLock::acquire(path);
     REQUIRE(first.has_value());
-    auto second = powerctl::WatchLock::acquire(path);
+    auto second = npowerctl::WatchLock::acquire(path);
     REQUIRE_FALSE(second.has_value());
-    REQUIRE(second.error() == powerctl::Error::Busy);
+    REQUIRE(second.error() == npowerctl::Error::Busy);
     std::filesystem::remove_all(directory);
 }
 
 TEST_CASE("running watch is detected through the lock file") {
-    const auto directory = std::filesystem::temp_directory_path() / "powerctl-watch-state";
+    const auto directory = std::filesystem::temp_directory_path() / "npowerctl-watch-state";
     std::filesystem::create_directories(directory);
     const auto path = directory / "watch.lock";
     {
         std::ofstream file{path};
         file << getpid() << "\n";
     }
-    REQUIRE(powerctl::watchRunning(path).has_value());
-    REQUIRE(*powerctl::watchRunning(path) == getpid());
+    REQUIRE(npowerctl::watchRunning(path).has_value());
+    REQUIRE(*npowerctl::watchRunning(path) == getpid());
     std::filesystem::remove_all(directory);
-    REQUIRE_FALSE(powerctl::watchRunning(path).has_value());
+    REQUIRE_FALSE(npowerctl::watchRunning(path).has_value());
 }
 
 TEST_CASE("reload without a lock file fails") {
     const auto result =
-        powerctl::watchReload(std::filesystem::temp_directory_path() / "powerctl-missing.lock");
+        npowerctl::watchReload(std::filesystem::temp_directory_path() / "npowerctl-missing.lock");
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == powerctl::Error::NotFound);
+    REQUIRE(result.error() == npowerctl::Error::NotFound);
 }

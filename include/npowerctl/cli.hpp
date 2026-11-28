@@ -7,10 +7,10 @@
 #include <string_view>
 #include <vector>
 
-#include "powerctl/config.hpp"
-#include "powerctl/error.hpp"
+#include "npowerctl/config.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl::cli {
+namespace npowerctl::cli {
 
 struct Globals {
     std::filesystem::path sysfsRoot{"/sys"};
@@ -60,4 +60,4 @@ int commandWatch(const Globals& globals,
                  std::span<const std::string_view> arguments,
                  std::string_view program);
 
-} // namespace powerctl::cli
+} // namespace npowerctl::cli

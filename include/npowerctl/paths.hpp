@@ -4,13 +4,13 @@
 #include <filesystem>
 #include <string_view>
 
-namespace powerctl {
+namespace npowerctl {
 
 inline std::filesystem::path helperExecutable() {
-    if (const char* override = std::getenv("POWERCTL_HELPER");
+    if (const char* override = std::getenv("NPOWERCTL_HELPER");
         override != nullptr && *override != '\0')
         return override;
-    return "/usr/local/bin/powerctl-helper";
+    return "/usr/local/bin/niri-powerctl-helper";
 }
 
-} // namespace powerctl
+} // namespace npowerctl

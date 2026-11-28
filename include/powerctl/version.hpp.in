@@ -1,3 +1,0 @@
-#pragma once
-
-#define POWERCTL_VERSION "@PROJECT_VERSION@"

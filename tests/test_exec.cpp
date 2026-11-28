@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 
-#include "powerctl/exec.hpp"
+#include "npowerctl/exec.hpp"
 
 namespace {
 
 int run(std::vector<std::string> args, std::chrono::milliseconds timeout) {
-    return powerctl::runCommand(args, timeout);
+    return npowerctl::runCommand(args, timeout);
 }
 
 } // namespace
@@ -24,7 +24,7 @@ TEST_CASE("failed command returns minus one") {
 }
 
 TEST_CASE("missing binary returns minus one") {
-    REQUIRE(run({"powerctl-definitely-missing"}, std::chrono::seconds{2}) == -1);
+    REQUIRE(run({"npowerctl-definitely-missing"}, std::chrono::seconds{2}) == -1);
 }
 
 TEST_CASE("stubborn child is killed") {
@@ -33,7 +33,7 @@ TEST_CASE("stubborn child is killed") {
 
 TEST_CASE("captured output keeps every line") {
     const std::array<std::string, 3> command{"sh", "-c", "printf 'a\\nb\\n'"};
-    const auto output = powerctl::runCaptured(command);
+    const auto output = npowerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text == "a\nb\n");
@@ -41,12 +41,12 @@ TEST_CASE("captured output keeps every line") {
 
 TEST_CASE("captured failure reports the exit status") {
     const std::array<std::string, 3> command{"sh", "-c", "exit 3"};
-    const auto output = powerctl::runCaptured(command);
+    const auto output = npowerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->status == 3);
 }
 
 TEST_CASE("command exists finds shell") {
-    REQUIRE(powerctl::commandExists("sh"));
-    REQUIRE_FALSE(powerctl::commandExists("powerctl-definitely-missing"));
+    REQUIRE(npowerctl::commandExists("sh"));
+    REQUIRE_FALSE(npowerctl::commandExists("npowerctl-definitely-missing"));
 }

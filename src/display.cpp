@@ -1,4 +1,4 @@
-#include "powerctl/display.hpp"
+#include "npowerctl/display.hpp"
 
 #include <charconv>
 #include <cstdlib>
@@ -6,11 +6,11 @@
 #include <print>
 #include <string>
 
-#include "powerctl/exec.hpp"
-#include "powerctl/log.hpp"
-#include "powerctl/niri.hpp"
+#include "npowerctl/exec.hpp"
+#include "npowerctl/log.hpp"
+#include "npowerctl/niri.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 constexpr double REFRESH_TOLERANCE{0.5};
@@ -124,4 +124,4 @@ std::expected<void, Error> setVrr(const Config& config, bool enabled, bool dryRu
     return {};
 }
 
-} // namespace powerctl
+} // namespace npowerctl

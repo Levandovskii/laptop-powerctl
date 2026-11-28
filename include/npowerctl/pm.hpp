@@ -7,12 +7,12 @@
 #include <string>
 #include <string_view>
 
-#include "powerctl/config.hpp"
-#include "powerctl/error.hpp"
-#include "powerctl/gpu.hpp"
-#include "powerctl/power.hpp"
+#include "npowerctl/config.hpp"
+#include "npowerctl/error.hpp"
+#include "npowerctl/gpu.hpp"
+#include "npowerctl/power.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 struct PmKnob {
     std::string_view key;
@@ -39,4 +39,4 @@ helperPmSet(const std::filesystem::path& sysfsRoot, std::string_view key, std::s
 std::expected<void, Error> helperUsbAutosuspend(const std::filesystem::path& sysfsRoot,
                                                 bool autosuspend);
 
-} // namespace powerctl
+} // namespace npowerctl

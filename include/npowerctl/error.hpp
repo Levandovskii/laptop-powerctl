@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace powerctl {
+namespace npowerctl {
 
 enum class Error : std::uint8_t {
     NotFound,
@@ -17,4 +17,4 @@ enum class Error : std::uint8_t {
 
 std::string_view describe(Error error);
 
-} // namespace powerctl
+} // namespace npowerctl

@@ -1,4 +1,4 @@
-#include "powerctl/watch.hpp"
+#include "npowerctl/watch.hpp"
 
 #include <cerrno>
 #include <csignal>
@@ -16,10 +16,10 @@
 #include <string_view>
 #include <utility>
 
-#include "powerctl/exec.hpp"
-#include "powerctl/log.hpp"
+#include "npowerctl/exec.hpp"
+#include "npowerctl/log.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 constexpr int DRIFT_RETRY_TICKS{15};
@@ -154,8 +154,8 @@ std::expected<WatchLock, Error> WatchLock::acquire(const std::filesystem::path& 
 std::filesystem::path watchLockPath() {
     if (const char* runtime = std::getenv("XDG_RUNTIME_DIR");
         runtime != nullptr && *runtime != '\0')
-        return std::filesystem::path{runtime} / "powerctl-watch.lock";
-    return std::filesystem::temp_directory_path() / "powerctl-watch.lock";
+        return std::filesystem::path{runtime} / "niri-powerctl-watch.lock";
+    return std::filesystem::temp_directory_path() / "niri-powerctl-watch.lock";
 }
 
 std::optional<pid_t> watchRunning(const std::filesystem::path& lockPath) {
@@ -223,4 +223,4 @@ runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once
     return watchRun(config, watchIo, once ? 1 : -1);
 }
 
-} // namespace powerctl
+} // namespace npowerctl

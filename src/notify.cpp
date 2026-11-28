@@ -1,12 +1,12 @@
-#include "powerctl/notify.hpp"
+#include "npowerctl/notify.hpp"
 
 #include <string>
 #include <vector>
 
-#include "powerctl/exec.hpp"
-#include "powerctl/log.hpp"
+#include "npowerctl/exec.hpp"
+#include "npowerctl/log.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 std::expected<void, Error> notifySend(std::string_view summary, std::string_view body) {
     if (commandExists("noctalia")) {
@@ -33,4 +33,4 @@ std::expected<void, Error> notifySend(std::string_view summary, std::string_view
     return std::unexpected(Error::NotFound);
 }
 
-} // namespace powerctl
+} // namespace npowerctl

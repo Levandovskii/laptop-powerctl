@@ -1,8 +1,8 @@
-.TH POWERCTL 1 "2026-11-28" "powerctl 2.1.0" "User Commands"
+.TH NPOWERCTL 1 "2026-11-28" "npowerctl 0.2.0" "User Commands"
 .SH NAME
-powerctl \- power policy, display mode and dGPU control for niri laptops
+npowerctl \- power policy, display mode and dGPU control for niri laptops
 .SH SYNOPSIS
-.B powerctl
+.B npowerctl
 .RB [ \-\-root
 .IR dir ]
 .RB [ \-\-config
@@ -11,12 +11,12 @@ powerctl \- power policy, display mode and dGPU control for niri laptops
 .I command
 .RI [ arguments ]
 
-.B powerctl
+.B npowerctl
 .IR command " ["
 .B \-\-dry-run
 .IR "] [" arguments "]"
 .SH DESCRIPTION
-.B powerctl
+.B npowerctl
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
@@ -26,7 +26,7 @@ eco session, it unloads the NVIDIA kernel modules.
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
 is treated as a deliberate choice and is kept until the power source changes. Running
-.B "powerctl policy apply"
+.B "npowerctl policy apply"
 restores the configured policy without touching the cable.
 .PP
 The tool never calls
@@ -82,7 +82,7 @@ open.
 .TP
 .B gpu on | gpu off [\-\-dry-run]
 Load or unload the NVIDIA stack through
-.BR powerctl-helper .
+.BR niri-powerctl-helper .
 Unloading is refused with exit code 3 while the GPU is pinned or in use, and the holding
 processes are printed.
 .TP
@@ -94,7 +94,7 @@ Load the modules, write a process pin, run the command with inherited standard s
 release the pin and unload the modules. The exit status of the command is propagated.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
-started, or the modules cannot be loaded or released, powerctl exits with 1.
+started, or the modules cannot be loaded or released, npowerctl exits with 1.
 .TP
 .B watch [\-\-once]
 Follow the power source in the foreground. Only one instance may run; the second exits with
@@ -182,8 +182,8 @@ and
 .SH CONFIGURATION
 Configuration is read as layers, later layers win:
 .RS 4
-.BR /etc/powerctl.conf ,
-.BR ~/.config/powerctl/config ,
+.BR /etc/niri-powerctl.conf ,
+.BR ~/.config/npowerctl/config ,
 each
 .B \-\-config
 file in the order given.
@@ -232,10 +232,10 @@ Show a desktop notification after each applied policy.
 Watch polling interval, clamped to at least 200.
 .SH FILES
 .TP
-.I /etc/powerctl.conf
+.I /etc/niri-powerctl.conf
 System configuration.
 .TP
-.I ~/.config/powerctl/config
+.I ~/.config/npowerctl/config
 User configuration, overrides the system file.
 .TP
 .I ~/.config/niri/power-mode.kdl
@@ -243,16 +243,16 @@ Session include written by
 .BR "session set" ,
 also included from the niri config.
 .TP
-.I $XDG_RUNTIME_DIR/powerctl-watch.lock
+.I $XDG_RUNTIME_DIR/niri-powerctl-watch.lock
 Holds the PID of the running daemon and its exclusive lock.
 .TP
-.I $XDG_RUNTIME_DIR/powerctl-gpu.pin
+.I $XDG_RUNTIME_DIR/niri-powerctl-gpu.pin
 Pin file: the literal
 .B manual
 or the PID of a running
 .BR "gpu run" .
 .TP
-.I /usr/local/bin/powerctl-helper
+.I /usr/local/bin/niri-powerctl-helper
 Setuid root helper, usable by group wheel only. Accepts
 .BR gpu-on ,
 .BR gpu-off ,
@@ -281,25 +281,25 @@ Refused by a precondition: GPU busy, GPU pinned, another watch instance, no runn
 Preview what happens when the charger is removed:
 .PP
 .RS 4
-powerctl policy apply --source battery \-\-dry-run
+npowerctl policy apply --source battery \-\-dry-run
 .RE
 .PP
 Keep 60 Hz on battery and restore 165 Hz on AC, then follow the source:
 .PP
 .RS 4
-powerctl watch
+npowerctl watch
 .RE
 .PP
 Run one CUDA program and release the GPU afterwards:
 .PP
 .RS 4
-powerctl gpu run ./train \-\-epochs 3
+npowerctl gpu run ./train \-\-epochs 3
 .RE
 .PP
 Prepare an eco session for the next login:
 .PP
 .RS 4
-powerctl session set eco
+npowerctl session set eco
 .RE
 .SH NOTES
 Runtime D3 is not supported by this platform, so a loaded discrete GPU draws about 11 W
@@ -312,7 +312,7 @@ with
 .I allow_active
 permission, or root privileges. The helper performs the change as root, so the policy is applied
 even when polkit does not consider the session active; if both paths fail, check that
-.B powerctl-helper
+.B niri-powerctl-helper
 is installed with the setuid bit and that the session is active.
 .PP
 State values are highlighted with the sixteen basic ANSI colours, which follow the terminal

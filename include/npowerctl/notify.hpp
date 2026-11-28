@@ -3,9 +3,9 @@
 #include <expected>
 #include <string_view>
 
-#include "powerctl/error.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 std::expected<void, Error> notifySend(std::string_view summary, std::string_view body);
 

@@ -1,15 +1,15 @@
-#include "powerctl/cli.hpp"
+#include "npowerctl/cli.hpp"
 
-#include "powerctl/json.hpp"
+#include "npowerctl/json.hpp"
 
-#include "powerctl/display.hpp"
-#include "powerctl/niri.hpp"
+#include "npowerctl/display.hpp"
+#include "npowerctl/niri.hpp"
 
 #include <charconv>
 #include <optional>
 #include <print>
 
-namespace powerctl::cli {
+namespace npowerctl::cli {
 namespace {
 
 struct DisplayOptions {
@@ -37,7 +37,7 @@ int parseDisplayOptions(std::span<const std::string_view> arguments,
         } else if (current == "--refresh" && index + 1 < arguments.size()) {
             double value{};
             if (!parseRefreshValue(arguments[++index], value)) {
-                std::println(stderr, "powerctl: error: invalid refresh rate");
+                std::println(stderr, "npowerctl: error: invalid refresh rate");
                 return 2;
             }
             options.refresh = value;
@@ -48,11 +48,11 @@ int parseDisplayOptions(std::span<const std::string_view> arguments,
             } else if (value == "off") {
                 options.vrr = false;
             } else {
-                std::println(stderr, "powerctl: error: --vrr expects on or off");
+                std::println(stderr, "npowerctl: error: --vrr expects on or off");
                 return 2;
             }
         } else {
-            std::println(stderr, "powerctl: error: unknown argument \"{}\"", current);
+            std::println(stderr, "npowerctl: error: unknown argument \"{}\"", current);
             std::println(stderr, "usage: {} display {} [options]", program, subcommand);
             return 2;
         }
@@ -60,30 +60,30 @@ int parseDisplayOptions(std::span<const std::string_view> arguments,
     return 0;
 }
 
-void printDisplayJson(const powerctl::OutputState& output) {
+void printDisplayJson(const npowerctl::OutputState& output) {
     std::string modes;
     for (const auto& mode : output.modes) {
         if (!modes.empty())
             modes += ',';
-        modes += std::format("\"{}\"", powerctl::jsonEscape(mode));
+        modes += std::format("\"{}\"", npowerctl::jsonEscape(mode));
     }
     std::println(
         "{{\"output\":\"{}\",\"mode\":{},\"refresh_hz\":{},\"vrr\":{},\"vrr_supported\":{},"
         "\"modes\":[{}]}}",
-        powerctl::jsonEscape(output.name),
-        output.mode.empty() ? "null" : std::format("\"{}\"", powerctl::jsonEscape(output.mode)),
+        npowerctl::jsonEscape(output.name),
+        output.mode.empty() ? "null" : std::format("\"{}\"", npowerctl::jsonEscape(output.mode)),
         output.refreshHz ? std::format("{}", *output.refreshHz) : "null",
         output.vrrEnabled,
         output.vrrSupported,
         modes);
 }
 
-int displayGet(const powerctl::Config& config, const DisplayOptions& options) {
+int displayGet(const npowerctl::Config& config, const DisplayOptions& options) {
     if (options.refresh || options.vrr || options.dryRun) {
-        std::println(stderr, "powerctl: error: get takes only --json");
+        std::println(stderr, "npowerctl: error: get takes only --json");
         return 2;
     }
-    const auto output = powerctl::currentOutput(config.outputName);
+    const auto output = npowerctl::currentOutput(config.outputName);
     if (!output)
         return reportError(output.error(), "cannot read the niri output state");
     if (options.json) {
@@ -100,18 +100,18 @@ int displayGet(const powerctl::Config& config, const DisplayOptions& options) {
     return 0;
 }
 
-int displaySet(const powerctl::Config& config, const DisplayOptions& options) {
+int displaySet(const npowerctl::Config& config, const DisplayOptions& options) {
     if (!options.refresh && !options.vrr) {
-        std::println(stderr, "powerctl: error: nothing to change, pass --refresh or --vrr");
+        std::println(stderr, "npowerctl: error: nothing to change, pass --refresh or --vrr");
         return 2;
     }
     if (options.refresh) {
-        const auto result = powerctl::setRefresh(config, *options.refresh, options.dryRun);
+        const auto result = npowerctl::setRefresh(config, *options.refresh, options.dryRun);
         if (!result)
             return reportError(result.error(), "cannot set the refresh rate");
     }
     if (options.vrr) {
-        const auto result = powerctl::setVrr(config, *options.vrr, options.dryRun);
+        const auto result = npowerctl::setVrr(config, *options.vrr, options.dryRun);
         if (!result)
             return reportError(result.error(), "cannot set variable refresh rate");
     }
@@ -121,12 +121,12 @@ int displaySet(const powerctl::Config& config, const DisplayOptions& options) {
 } // namespace
 
 int commandDisplay(const Globals& globals,
-                   const powerctl::Config& config,
+                   const npowerctl::Config& config,
                    std::span<const std::string_view> arguments,
                    std::string_view program) {
     (void)globals;
     if (arguments.empty()) {
-        std::println(stderr, "powerctl: error: missing display subcommand");
+        std::println(stderr, "npowerctl: error: missing display subcommand");
         std::println(stderr, "usage: {} display <get|set> [options]", program);
         return 2;
     }
@@ -138,9 +138,9 @@ int commandDisplay(const Globals& globals,
         return displayGet(config, options);
     if (subcommand == "set")
         return displaySet(config, options);
-    std::println(stderr, "powerctl: error: unknown display subcommand \"{}\"", subcommand);
+    std::println(stderr, "npowerctl: error: unknown display subcommand \"{}\"", subcommand);
     std::println(stderr, "usage: {} display <get|set> [options]", program);
     return 2;
 }
 
-} // namespace powerctl::cli
+} // namespace npowerctl::cli

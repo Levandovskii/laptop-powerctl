@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include "powerctl/error.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 constexpr std::chrono::milliseconds DEFAULT_TIMEOUT{5000};
 
@@ -23,4 +23,4 @@ struct CommandOutput {
 std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args);
 bool commandExists(std::string_view name);
 
-} // namespace powerctl
+} // namespace npowerctl

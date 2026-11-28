@@ -1,6 +1,6 @@
-#include "powerctl/error.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 std::string_view describe(Error error) {
     switch (error) {
@@ -22,4 +22,4 @@ std::string_view describe(Error error) {
     return "unknown error";
 }
 
-} // namespace powerctl
+} // namespace npowerctl

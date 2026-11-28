@@ -1,10 +1,10 @@
-#include "powerctl/cli.hpp"
+#include "npowerctl/cli.hpp"
 
 #include <print>
 #include <string>
 #include <vector>
 
-namespace powerctl::cli {
+namespace npowerctl::cli {
 
 const std::vector<CommandHelp>& commandTable() {
     static const std::vector<CommandHelp> table{
@@ -14,7 +14,7 @@ const std::vector<CommandHelp>& commandTable() {
             .description = "Print the power source, battery charge, active PPD profile, NVIDIA "
                            "module state and "
                            "the niri output mode.",
-            .examples = {"powerctl status", "powerctl status --json | jq .profile"},
+            .examples = {"npowerctl status", "npowerctl status --json | jq .profile"},
         },
         {
             .name = "policy",
@@ -30,8 +30,8 @@ const std::vector<CommandHelp>& commandTable() {
                            "hand is kept until the power source changes.",
             .examples =
                 {
-                    "powerctl policy show",
-                    "powerctl policy apply --source battery --dry-run",
+                    "npowerctl policy show",
+                    "npowerctl policy apply --source battery --dry-run",
                 },
         },
         {
@@ -41,7 +41,7 @@ const std::vector<CommandHelp>& commandTable() {
             .description = "Read or change the output mode and variable refresh rate directly. "
                            "This bypasses the "
                            "policy: the next power source change puts the mode back.",
-            .examples = {"powerctl display get", "powerctl display set --refresh 60"},
+            .examples = {"npowerctl display get", "npowerctl display set --refresh 60"},
         },
         {
             .name = "session",
@@ -50,11 +50,11 @@ const std::vector<CommandHelp>& commandTable() {
             .description =
                 "Choose the niri session mode by rewriting the power-mode.kdl include. eco makes "
                 "the "
-                "compositor ignore the discrete GPU, which allows powerctl to unload it; normal "
+                "compositor ignore the discrete GPU, which allows npowerctl to unload it; normal "
                 "restores "
                 "PRIME offload; auto picks eco on battery. The change needs a relogin and does not "
                 "change the CPU profile.",
-            .examples = {"powerctl session get", "powerctl session set eco"},
+            .examples = {"npowerctl session get", "npowerctl session set eco"},
         },
         {
             .name = "gpu",
@@ -67,7 +67,7 @@ const std::vector<CommandHelp>& commandTable() {
                 "unchanged. Unloading is refused with exit code 3 while the GPU is pinned or a "
                 "process "
                 "holds /dev/nvidia*.",
-            .examples = {"powerctl gpu status", "powerctl gpu run ./train --epochs 3"},
+            .examples = {"npowerctl gpu status", "npowerctl gpu run ./train --epochs 3"},
         },
         {
             .name = "watch",
@@ -79,35 +79,35 @@ const std::vector<CommandHelp>& commandTable() {
                 "run. "
                 "watch status reports whether the daemon is running; watch reload signals it so it "
                 "re-applies without a restart.",
-            .examples = {"powerctl watch", "powerctl watch reload"},
+            .examples = {"npowerctl watch", "npowerctl watch reload"},
         },
         {
             .name = "config",
             .synopsis = "config show [--json] | config path | config validate",
             .description =
-                "Inspect the configuration layers: /etc/powerctl.conf, then "
-                "~/.config/powerctl/config, "
+                "Inspect the configuration layers: /etc/niri-powerctl.conf, then "
+                "~/.config/npowerctl/config, "
                 "then every --config file. Later layers win; config show prints the origin of each "
                 "value, config validate fails on unknown keys.",
-            .examples = {"powerctl config show", "powerctl config validate"},
+            .examples = {"npowerctl config show", "npowerctl config validate"},
         },
         {
             .name = "completion",
             .synopsis = "completion bash|zsh",
             .description = "Print a shell completion script.",
-            .examples = {"powerctl completion zsh > ~/.zsh/completions/_powerctl"},
+            .examples = {"npowerctl completion zsh > ~/.zsh/completions/_powerctl"},
         },
         {
             .name = "version",
             .synopsis = "version",
             .description = "Print the version.",
-            .examples = {"powerctl version"},
+            .examples = {"npowerctl version"},
         },
         {
             .name = "help",
             .synopsis = "help [command]",
             .description = "Print usage, or the help of one command.",
-            .examples = {"powerctl help", "powerctl help policy"},
+            .examples = {"npowerctl help", "npowerctl help policy"},
         },
     };
     return table;
@@ -166,7 +166,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "usage: {} [OPTIONS] <command> [arguments]", program);
     std::println(stream, "");
     printWrapped(stream,
-                 "powerctl keeps the machine in a state that matches its power source. A policy "
+                 "npowerctl keeps the machine in a state that matches its power source. A policy "
                  "bundles every setting for a source; the other groups change one aspect at a "
                  "time, outside the policy.",
                  78);
@@ -212,4 +212,4 @@ void printHint(std::FILE* stream, std::string_view program) {
     std::println(stream, "Run '{} --help' for details.", program);
 }
 
-} // namespace powerctl::cli
+} // namespace npowerctl::cli

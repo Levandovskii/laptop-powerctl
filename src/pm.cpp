@@ -1,4 +1,4 @@
-#include "powerctl/pm.hpp"
+#include "npowerctl/pm.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,12 +13,12 @@
 #include <unistd.h>
 #include <vector>
 
-#include "powerctl/exec.hpp"
-#include "powerctl/log.hpp"
-#include "powerctl/paths.hpp"
-#include "powerctl/sysfs.hpp"
+#include "npowerctl/exec.hpp"
+#include "npowerctl/log.hpp"
+#include "npowerctl/paths.hpp"
+#include "npowerctl/sysfs.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 constexpr std::string_view KEY_AUDIO{"audio_power_save"};
@@ -249,4 +249,4 @@ std::expected<void, Error> helperUsbAutosuspend(const std::filesystem::path& sys
     return failures ? std::unexpected(Error::Io) : std::expected<void, Error>{};
 }
 
-} // namespace powerctl
+} // namespace npowerctl

@@ -1,28 +1,28 @@
-#include "powerctl/cli.hpp"
+#include "npowerctl/cli.hpp"
 
-#include "powerctl/power.hpp"
+#include "npowerctl/power.hpp"
 
 #include <print>
 
-namespace powerctl::cli {
+namespace npowerctl::cli {
 
-std::expected<powerctl::PowerSource, powerctl::Error> parseSource(std::string_view name,
+std::expected<npowerctl::PowerSource, npowerctl::Error> parseSource(std::string_view name,
                                                                   const Globals& globals) {
     if (name.empty() || name == "auto")
-        return powerctl::powerSourceOf(globals.sysfsRoot);
+        return npowerctl::powerSourceOf(globals.sysfsRoot);
     if (name == "ac")
-        return powerctl::PowerSource::Ac;
+        return npowerctl::PowerSource::Ac;
     if (name == "battery")
-        return powerctl::PowerSource::Battery;
-    return std::unexpected(powerctl::Error::Usage);
+        return npowerctl::PowerSource::Battery;
+    return std::unexpected(npowerctl::Error::Usage);
 }
 
 int commandPolicy(const Globals& globals,
-                  const powerctl::Config& config,
+                  const npowerctl::Config& config,
                   std::span<const std::string_view> arguments,
                   std::string_view program) {
     if (arguments.empty()) {
-        std::println(stderr, "powerctl: error: missing policy subcommand");
+        std::println(stderr, "npowerctl: error: missing policy subcommand");
         std::println(stderr, "usage: {} policy <apply|show> [options]", program);
         return 2;
     }
@@ -39,7 +39,7 @@ int commandPolicy(const Globals& globals,
         } else if (current == "--source" && index + 1 < arguments.size()) {
             sourceName = arguments[++index];
         } else {
-            std::println(stderr, "powerctl: error: unknown argument \"{}\"", current);
+            std::println(stderr, "npowerctl: error: unknown argument \"{}\"", current);
             std::println(stderr, "usage: {} policy {} [options]", program, subcommand);
             return 2;
         }
@@ -49,17 +49,17 @@ int commandPolicy(const Globals& globals,
         if (!source)
             return reportError(source.error(), "invalid power source");
         if (subcommand == "show") {
-            powerctl::printPolicy(config, *source, json);
+            npowerctl::printPolicy(config, *source, json);
             return 0;
         }
-        const auto result = powerctl::applyPolicy(config, globals.sysfsRoot, *source, dryRun);
+        const auto result = npowerctl::applyPolicy(config, globals.sysfsRoot, *source, dryRun);
         if (!result)
             return reportError(result.error(), "cannot apply the policy");
         return 0;
     }
-    std::println(stderr, "powerctl: error: unknown policy subcommand \"{}\"", subcommand);
+    std::println(stderr, "npowerctl: error: unknown policy subcommand \"{}\"", subcommand);
     std::println(stderr, "usage: {} policy <apply|show> [options]", program);
     return 2;
 }
 
-} // namespace powerctl::cli
+} // namespace npowerctl::cli

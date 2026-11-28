@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(powerctl VERSION 2.1.0 LANGUAGES CXX)
+project(niri-powerctl VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,7 +14,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 find_package(Catch2 3 REQUIRED)
 include(Catch)
 
-add_library(powerctl_core STATIC
+add_library(npowerctl_core STATIC
     src/error.cpp
     src/config.cpp
     src/sysfs.cpp
@@ -35,14 +35,14 @@ add_library(powerctl_core STATIC
 )
 
 configure_file(
-    include/powerctl/version.hpp.in
-    ${CMAKE_BINARY_DIR}/generated/powerctl/version.hpp
+    include/npowerctl/version.hpp.in
+    ${CMAKE_BINARY_DIR}/generated/npowerctl/version.hpp
     @ONLY
 )
 
-target_include_directories(powerctl_core PUBLIC include ${CMAKE_BINARY_DIR}/generated)
+target_include_directories(npowerctl_core PUBLIC include ${CMAKE_BINARY_DIR}/generated)
 
-add_executable(powerctl
+add_executable(npowerctl
     src/main.cpp
     src/cli/help.cpp
     src/cli/common.cpp
@@ -53,9 +53,9 @@ add_executable(powerctl
     src/cli/config.cpp
     src/cli/watch.cpp
 )
-target_link_libraries(powerctl PRIVATE powerctl_core)
+target_link_libraries(npowerctl PRIVATE npowerctl_core)
 
-add_library(powerctl_helper_core STATIC
+add_library(npowerctl_helper_core STATIC
     src/error.cpp
     src/sysfs.cpp
     src/exec.cpp
@@ -65,16 +65,16 @@ add_library(powerctl_helper_core STATIC
     src/completion.cpp
     src/color.cpp
 )
-target_include_directories(powerctl_helper_core PUBLIC include)
-target_compile_options(powerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
+target_include_directories(npowerctl_helper_core PUBLIC include)
+target_compile_options(npowerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
 
-add_executable(powerctl-helper src/helper_main.cpp)
-target_link_libraries(powerctl-helper PRIVATE powerctl_helper_core)
-target_compile_options(powerctl-helper PRIVATE -fno-exceptions -fno-rtti)
+add_executable(niri-powerctl-helper src/helper_main.cpp)
+target_link_libraries(niri-powerctl-helper PRIVATE npowerctl_helper_core)
+target_compile_options(niri-powerctl-helper PRIVATE -fno-exceptions -fno-rtti)
 
 enable_testing()
 
-set(POWERCTL_TESTS
+set(NPOWERCTL_TESTS
     test_config
     test_sysfs
     test_json
@@ -92,9 +92,9 @@ set(POWERCTL_TESTS
     test_status
 )
 
-foreach(test_name IN LISTS POWERCTL_TESTS)
+foreach(test_name IN LISTS NPOWERCTL_TESTS)
     add_executable(${test_name} tests/${test_name}.cpp)
-    target_link_libraries(${test_name} PRIVATE powerctl_core Catch2::Catch2WithMain)
-    target_compile_definitions(${test_name} PRIVATE POWERCTL_BINARY="${CMAKE_BINARY_DIR}/powerctl")
+    target_link_libraries(${test_name} PRIVATE npowerctl_core Catch2::Catch2WithMain)
+    target_compile_definitions(${test_name} PRIVATE NPOWERCTL_BINARY="${CMAKE_BINARY_DIR}/npowerctl")
     catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endforeach()

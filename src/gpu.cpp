@@ -1,4 +1,4 @@
-#include "powerctl/gpu.hpp"
+#include "npowerctl/gpu.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -12,11 +12,11 @@
 #include <unistd.h>
 #include <vector>
 
-#include "powerctl/exec.hpp"
-#include "powerctl/log.hpp"
-#include "powerctl/sysfs.hpp"
+#include "npowerctl/exec.hpp"
+#include "npowerctl/log.hpp"
+#include "npowerctl/sysfs.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 constexpr std::string_view NVIDIA_FD_PREFIX{"/dev/nvidia"};
@@ -82,7 +82,7 @@ GpuPaths gpuPathsDefault() {
     const std::filesystem::path base = runtime != nullptr && *runtime != '\0'
                                            ? std::filesystem::path{runtime}
                                            : std::filesystem::temp_directory_path();
-    paths.pinPath = base / "powerctl-gpu.pin";
+    paths.pinPath = base / "niri-powerctl-gpu.pin";
     return paths;
 }
 
@@ -230,4 +230,4 @@ std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::str
     return *status;
 }
 
-} // namespace powerctl
+} // namespace npowerctl

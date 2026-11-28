@@ -1,6 +1,6 @@
-#include "powerctl/log.hpp"
+#include "npowerctl/log.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 bool gVerbose{false};
@@ -15,4 +15,4 @@ bool verbose() {
     return gVerbose;
 }
 
-} // namespace powerctl
+} // namespace npowerctl

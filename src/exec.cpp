@@ -1,4 +1,4 @@
-#include "powerctl/exec.hpp"
+#include "npowerctl/exec.hpp"
 
 #include <array>
 #include <cerrno>
@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace powerctl {
+namespace npowerctl {
 namespace {
 
 constexpr auto POLL_SLICE = std::chrono::milliseconds{50};
@@ -167,4 +167,4 @@ bool commandExists(std::string_view name) {
     return false;
 }
 
-} // namespace powerctl
+} // namespace npowerctl

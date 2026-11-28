@@ -1,4 +1,4 @@
-# powerctl
+# niri-powerctl
 
 Профили питания, режим экрана и управление дискретной GPU для Lenovo Legion 5 Pro
 16ITH6H на Gentoo/OpenRC + niri.
@@ -24,36 +24,36 @@ ctest --test-dir build
 
 ```sh
 doas sh install.sh
-powerctl session set auto
-powerctl status
+npowerctl session set auto
+npowerctl status
 ```
 
-`install.sh` ставит бинари в `/usr/local/bin`, делает `powerctl-helper` setuid root:wheel (4750),
-ставит `/etc/powerctl.conf`, man-страницу, zsh/bash completion, добавляет в
+`install.sh` ставит бинари в `/usr/local/bin`, делает `niri-powerctl-helper` setuid root:wheel (4750),
+ставит `/etc/niri-powerctl.conf`, man-страницу, zsh/bash completion, добавляет в
 `~/.config/niri/config.kdl` строки `include "power-mode.kdl"` и
-`spawn-at-startup "powerctl" "watch"`, выключает PPD-действие `trickle_charge`.
+`spawn-at-startup "npowerctl" "watch"`, выключает PPD-действие `trickle_charge`.
 
-После обновления бинаря демон перезапускается командой `powerctl watch reload` — `killall`
+После обновления бинаря демон перезапускается командой `npowerctl watch reload` — `killall`
 больше не нужен.
 
 ## Команды
 
 ```sh
-powerctl status [--json]          # capacity %, charge_type, mode, пороги цвета
-powerctl policy apply [--source ac|battery|auto] [--dry-run]
-powerctl policy show [--json]
-powerctl display get [--json]
-powerctl display set [--refresh 60|165] [--vrr on|off] [--dry-run]
-powerctl session get [--json]
-powerctl session set eco|normal|auto
-powerctl gpu status [--json]
-powerctl gpu on|off [--dry-run]
-powerctl gpu pin on|off
-powerctl gpu run <command> [args...]      # алиас: gpu-run
-powerctl watch [--once] | watch status | watch reload
-powerctl config show|path|validate [--json]
-powerctl completion bash|zsh
-powerctl version | help [command]
+npowerctl status [--json]          # capacity %, charge_type, mode, пороги цвета
+npowerctl policy apply [--source ac|battery|auto] [--dry-run]
+npowerctl policy show [--json]
+npowerctl display get [--json]
+npowerctl display set [--refresh 60|165] [--vrr on|off] [--dry-run]
+npowerctl session get [--json]
+npowerctl session set eco|normal|auto
+npowerctl gpu status [--json]
+npowerctl gpu on|off [--dry-run]
+npowerctl gpu pin on|off
+npowerctl gpu run <command> [args...]      # алиас: gpu-run
+npowerctl watch [--once] | watch status | watch reload
+npowerctl config show|path|validate [--json]
+npowerctl completion bash|zsh
+npowerctl version | help [command]
 ```
 
 Цвет: по умолчанию `auto` — только на терминале, с учётом `NO_COLOR` и `TERM=dumb`;
@@ -65,18 +65,18 @@ powerctl version | help [command]
 
 ## Конфигурация
 
-Слои, побеждает последний: `/etc/powerctl.conf`, `~/.config/powerctl/config`, затем каждый
-`--config <file>`. `powerctl config show` печатает действующие значения и файл-источник.
+Слои, побеждает последний: `/etc/niri-powerctl.conf`, `~/.config/npowerctl/config`, затем каждый
+`--config <file>`. `npowerctl config show` печатает действующие значения и файл-источник.
 
 Основные ключи: `AC_PROFILE`, `BATTERY_PROFILE`, `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`,
 `AC_VRR`, `BATTERY_VRR`, `GPU_ECO`, `AUDIO_POWER_SAVE`, `WIFI_POWER_SAVE`,
-`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `POLL_INTERVAL_MS`. Полное описание — `man powerctl`.
+`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `POLL_INTERVAL_MS`. Полное описание — `man npowerctl`.
 
 ## Eco-сессия
 
-`powerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
+`npowerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
 `debug { ignore-drm-device ... }`. После перелогина niri не держит `/dev/nvidia*`, и
-`powerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
+`npowerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
 игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu run` работают.
 Режим сессии не меняет CPU-профиль: он всегда следует источнику питания (`ac` → `balanced`,
 `battery` → `power-saver`).

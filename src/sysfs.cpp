@@ -1,10 +1,10 @@
-#include "powerctl/sysfs.hpp"
+#include "npowerctl/sysfs.hpp"
 
 #include <fstream>
 #include <iterator>
 #include <string>
 
-namespace powerctl {
+namespace npowerctl {
 
 std::expected<std::string, Error> readSysfs(const std::filesystem::path& root,
                                             std::string_view relativePath) {
@@ -40,4 +40,4 @@ bool sysfsExists(const std::filesystem::path& root, std::string_view relativePat
     return std::filesystem::exists(root / relativePath, error);
 }
 
-} // namespace powerctl
+} // namespace npowerctl

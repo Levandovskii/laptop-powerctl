@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <string>
 
-#include "powerctl/session.hpp"
+#include "npowerctl/session.hpp"
 
 namespace {
 
@@ -11,7 +11,7 @@ struct TempDir {
     std::filesystem::path path;
 
     TempDir() {
-        path = std::filesystem::temp_directory_path() / "powerctl-session-test";
+        path = std::filesystem::temp_directory_path() / "npowerctl-session-test";
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
@@ -25,25 +25,25 @@ struct TempDir {
 }
 
 TEST_CASE("eco include content") {
-    REQUIRE(powerctl::sessionContent(true) ==
+    REQUIRE(npowerctl::sessionContent(true) ==
             "debug {\n"
             "    ignore-drm-device \"/dev/dri/card1\"\n"
             "    ignore-drm-device \"/dev/dri/renderD129\"\n"
             "}\n");
-    REQUIRE(powerctl::sessionContent(false).empty());
+    REQUIRE(npowerctl::sessionContent(false).empty());
 }
 
 TEST_CASE("session write round trip") {
     TempDir directory;
     const auto include = directory.path / "power-mode.kdl";
-    REQUIRE(powerctl::sessionWrite(include, true).has_value());
-    REQUIRE(powerctl::sessionIsEco(include));
-    REQUIRE(powerctl::sessionWrite(include, false).has_value());
-    REQUIRE_FALSE(powerctl::sessionIsEco(include));
+    REQUIRE(npowerctl::sessionWrite(include, true).has_value());
+    REQUIRE(npowerctl::sessionIsEco(include));
+    REQUIRE(npowerctl::sessionWrite(include, false).has_value());
+    REQUIRE_FALSE(npowerctl::sessionIsEco(include));
 }
 
 TEST_CASE("session detection on fixtures") {
-    REQUIRE(powerctl::sessionIsEco("tests/fixtures/niri_eco.kdl"));
-    REQUIRE_FALSE(powerctl::sessionIsEco("tests/fixtures/niri_normal.kdl"));
-    REQUIRE_FALSE(powerctl::sessionIsEco("tests/fixtures/missing.kdl"));
+    REQUIRE(npowerctl::sessionIsEco("tests/fixtures/niri_eco.kdl"));
+    REQUIRE_FALSE(npowerctl::sessionIsEco("tests/fixtures/niri_normal.kdl"));
+    REQUIRE_FALSE(npowerctl::sessionIsEco("tests/fixtures/missing.kdl"));
 }

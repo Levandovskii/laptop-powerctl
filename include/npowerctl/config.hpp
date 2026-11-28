@@ -8,9 +8,9 @@
 #include <utility>
 #include <vector>
 
-#include "powerctl/error.hpp"
+#include "npowerctl/error.hpp"
 
-namespace powerctl {
+namespace npowerctl {
 
 struct Config {
     static constexpr int MIN_POLL_INTERVAL_MS{200};
@@ -41,4 +41,4 @@ std::string configOrigin(const Config& config, std::string_view key);
 std::filesystem::path systemConfigPath();
 std::filesystem::path userConfigPath();
 
-} // namespace powerctl
+} // namespace npowerctl
