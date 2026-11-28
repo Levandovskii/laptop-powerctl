@@ -40,4 +40,4 @@ bool sysfsExists(const std::filesystem::path& root, std::string_view relativePat
     return std::filesystem::exists(root / relativePath, error);
 }
 
-} // namespace npowerctl
+}

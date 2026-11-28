@@ -51,4 +51,4 @@ int commandWatch(const Globals& globals,
     return 0;
 }
 
-} // namespace npowerctl::cli
+}

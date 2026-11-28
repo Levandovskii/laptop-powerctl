@@ -23,4 +23,4 @@ struct OutputState {
 OutputState parseOutputs(std::string_view text, std::string_view outputName = {});
 std::expected<OutputState, Error> currentOutput(std::string_view outputName = {});
 
-} // namespace npowerctl
+}

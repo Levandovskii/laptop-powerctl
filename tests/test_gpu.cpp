@@ -12,8 +12,9 @@ namespace {
 
 const std::filesystem::path FIXTURES{"tests/fixtures"};
 
-npowerctl::GpuPaths fixturePaths(std::string_view sysfs, std::string_view proc,
-                      std::filesystem::path pin = "/tmp/npowerctl-none.pin") {
+npowerctl::GpuPaths fixturePaths(std::string_view sysfs,
+                                 std::string_view proc,
+                                 std::filesystem::path pin = "/tmp/npowerctl-none.pin") {
     npowerctl::GpuPaths paths;
     paths.sysfsRoot = FIXTURES / sysfs;
     paths.procRoot = FIXTURES / proc;
@@ -57,8 +58,8 @@ TEST_CASE("busy pids are found through file descriptors") {
 }
 
 TEST_CASE("module order respects dependencies") {
-    REQUIRE(npowerctl::unloadOrder() == std::vector<std::string>{"nvidia_drm", "nvidia_uvm",
-                                                                "nvidia_modeset", "nvidia"});
+    REQUIRE(npowerctl::unloadOrder() ==
+            std::vector<std::string>{"nvidia_drm", "nvidia_uvm", "nvidia_modeset", "nvidia"});
     REQUIRE(npowerctl::loadOrder() == std::vector<std::string>{"nvidia_drm", "nvidia_uvm"});
 }
 
@@ -135,9 +136,10 @@ TEST_CASE("gpu run restores the eco state") {
                 "  gpu-off) rm -rf \"$SYSDIR/module/nvidia_drm\" ;;\n"
                 "esac\n";
     }
-    std::filesystem::permissions(helper, std::filesystem::perms::owner_exec |
-                                             std::filesystem::perms::owner_read |
-                                             std::filesystem::perms::owner_write);
+    std::filesystem::permissions(helper,
+                                 std::filesystem::perms::owner_exec |
+                                     std::filesystem::perms::owner_read |
+                                     std::filesystem::perms::owner_write);
     setenv("SYSDIR", systemDir.c_str(), 1);
     npowerctl::GpuPaths paths;
     paths.sysfsRoot = systemDir;

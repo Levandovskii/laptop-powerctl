@@ -36,7 +36,7 @@ constexpr PmKnob KNOB_WIFI{
 };
 constexpr PmKnob KNOB_USB_CHARGING{
     .key = KEY_USB_CHARGING,
-    .sysfsPath = "bus/platform/devices/VPC2004:00/usb_charging",
+    .sysfsPath = "",
 };
 constexpr std::array KNOBS{KNOB_AUDIO, KNOB_WIFI, KNOB_USB_CHARGING};
 
@@ -59,7 +59,7 @@ std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {
     return {};
 }
 
-} // namespace
+}
 
 std::span<const PmKnob> pmKnobs() {
     return std::span<const PmKnob>{KNOBS};
@@ -103,10 +103,15 @@ pmValueFor(std::string_view key, const Config& config, PowerSource source) {
     return std::nullopt;
 }
 
+std::optional<std::filesystem::path> findUsbCharging(const std::filesystem::path& sysfsRoot);
+
 bool pmKnobAvailable(const std::filesystem::path& sysfsRoot, std::string_view key) {
     for (const auto& knob : KNOBS) {
-        if (knob.key == key)
-            return sysfsExists(sysfsRoot, knob.sysfsPath);
+        if (knob.key != key)
+            continue;
+        if (knob.sysfsPath.empty())
+            return findUsbCharging(sysfsRoot).has_value();
+        return sysfsExists(sysfsRoot, knob.sysfsPath);
     }
     if (key == KEY_USB_AUTOSUSPEND)
         return sysfsExists(sysfsRoot, "bus/usb/devices");
@@ -146,19 +151,59 @@ std::expected<void, Error> pmApply(const Config& config,
     return {};
 }
 
+bool isActionNameChar(char symbol) {
+    return (symbol >= 'a' && symbol <= 'z') || (symbol >= '0' && symbol <= '9') || symbol == '_';
+}
+
+std::optional<std::filesystem::path> findUsbCharging(const std::filesystem::path& sysfsRoot) {
+    const auto devices = sysfsRoot / "bus/platform/devices";
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{devices, error};
+    if (error)
+        return std::nullopt;
+    for (const auto& entry : iterator) {
+        std::error_code existsError;
+        if (!std::filesystem::exists(entry.path() / "usb_charging", existsError))
+            continue;
+        return std::filesystem::path{"bus/platform/devices"} / entry.path().filename() /
+               "usb_charging";
+    }
+    return std::nullopt;
+}
+
 bool callerAllowed() {
     if (getuid() == 0)
         return true;
-    struct group* wheel = getgrnam("wheel");
-    if (wheel == nullptr)
-        return false;
-    std::array<gid_t, NGROUPS_MAX> groups{};
-    const int count = getgroups(static_cast<int>(groups.size()), groups.data());
-    for (int index = 0; index < count; ++index) {
-        if (groups[index] == wheel->gr_gid)
+    std::array<gid_t, NGROUPS_MAX> memberships{};
+    const int count = getgroups(static_cast<int>(memberships.size()), memberships.data());
+    for (const char* name : {"wheel", "sudo"}) {
+        const struct group* target = getgrnam(name);
+        if (target == nullptr)
+            continue;
+        if (getgid() == target->gr_gid)
             return true;
+        for (int index = 0; index < count; ++index) {
+            if (memberships[index] == target->gr_gid)
+                return true;
+        }
     }
-    return getgid() == wheel->gr_gid;
+    return false;
+}
+
+std::expected<void, Error> helperPpdAction(std::string_view name, bool enable) {
+    if (name.empty() || name.size() > 32)
+        return std::unexpected(Error::Invalid);
+    if (std::ranges::any_of(name, [](char symbol) { return !isActionNameChar(symbol); }))
+        return std::unexpected(Error::Invalid);
+    const std::vector<std::string> args{
+        "powerprofilesctl",
+        "configure-action",
+        enable ? "--enable" : "--disable",
+        std::string{name},
+    };
+    if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
+        return std::unexpected(Error::Spawn);
+    return {};
 }
 
 namespace {
@@ -177,7 +222,7 @@ std::expected<void, Error> removeModuleWithRetries(const std::string& name) {
     return std::unexpected(Error::Spawn);
 }
 
-} // namespace
+}
 
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     if (gpuStateOf(paths) == GpuState::Unloaded)
@@ -221,9 +266,16 @@ helperPmSet(const std::filesystem::path& sysfsRoot, std::string_view key, std::s
     for (const auto& knob : KNOBS) {
         if (knob.key != key)
             continue;
-        const auto result = writeSysfs(sysfsRoot, knob.sysfsPath, value);
+        std::string path{knob.sysfsPath};
+        if (path.empty()) {
+            const auto found = findUsbCharging(sysfsRoot);
+            if (!found)
+                return std::unexpected(Error::NotFound);
+            path = found->string();
+        }
+        const auto result = writeSysfs(sysfsRoot, path, value);
         if (!result) {
-            std::println(stderr, "cannot write {}", knob.sysfsPath);
+            std::println(stderr, "cannot write {}", path);
             return result;
         }
         return {};
@@ -249,4 +301,4 @@ std::expected<void, Error> helperUsbAutosuspend(const std::filesystem::path& sys
     return failures ? std::unexpected(Error::Io) : std::expected<void, Error>{};
 }
 
-} // namespace npowerctl
+}

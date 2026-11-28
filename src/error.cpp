@@ -22,4 +22,4 @@ std::string_view describe(Error error) {
     return "unknown error";
 }
 
-} // namespace npowerctl
+}

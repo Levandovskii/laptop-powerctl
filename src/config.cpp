@@ -56,6 +56,10 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
         if (!parseColorMode(value))
             return KeyResult::Invalid;
         config.color = value;
+    } else if (key == "TRICKLE_CHARGE") {
+        if (value != "auto" && value != "on" && value != "off")
+            return KeyResult::Invalid;
+        config.trickleCharge = value;
     } else {
         return KeyResult::Unknown;
     }
@@ -89,9 +93,7 @@ KeyResult applyFlagKey(Config& config, std::string_view key, std::string_view va
 
 KeyResult applyIntKey(Config& config, std::string_view key, std::string_view value) {
     int* target = nullptr;
-    if (key == "CHARGE_TARGET")
-        target = &config.chargeTarget;
-    else if (key == "POLL_INTERVAL_MS")
+    if (key == "POLL_INTERVAL_MS")
         target = &config.pollIntervalMs;
     else
         return KeyResult::Unknown;
@@ -110,7 +112,7 @@ KeyResult applyKey(Config& config, std::string_view key, std::string_view value)
     return applyIntKey(config, key, value);
 }
 
-} // namespace
+}
 
 std::vector<std::pair<std::string_view, std::string>> configValues(const Config& config) {
     return {
@@ -122,13 +124,13 @@ std::vector<std::pair<std::string_view, std::string>> configValues(const Config&
         {"AC_VRR", config.acVrr ? "1" : "0"},
         {"BATTERY_VRR", config.batteryVrr ? "1" : "0"},
         {"GPU_ECO", config.gpuEco ? "1" : "0"},
-        {"CHARGE_TARGET", std::to_string(config.chargeTarget)},
         {"AUDIO_POWER_SAVE", config.audioPowerSave ? "1" : "0"},
         {"WIFI_POWER_SAVE", config.wifiPowerSave ? "1" : "0"},
         {"USB_AUTOSUSPEND", config.usbAutosuspend ? "1" : "0"},
         {"NOTIFY", config.notify ? "1" : "0"},
         {"POLL_INTERVAL_MS", std::to_string(config.pollIntervalMs)},
         {"COLOR", config.color},
+        {"TRICKLE_CHARGE", config.trickleCharge},
     };
 }
 
@@ -140,6 +142,9 @@ std::string configOrigin(const Config& config, std::string_view key) {
 }
 
 std::filesystem::path systemConfigPath() {
+    if (const char* override = std::getenv("NPOWERCTL_SYSTEM_CONFIG");
+        override != nullptr && *override != '\0')
+        return override;
     return "/etc/niri-powerctl.conf";
 }
 
@@ -191,4 +196,4 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
     return config;
 }
 
-} // namespace npowerctl
+}

@@ -3,7 +3,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <filesystem>
 #include <string>
 
 #include "npowerctl/power.hpp"
@@ -27,7 +26,7 @@ struct PathGuard {
     }
 };
 
-} // namespace
+}
 
 TEST_CASE("power source from sysfs") {
     REQUIRE(npowerctl::powerSourceOf(FIXTURES / "sys") == npowerctl::PowerSource::Ac);

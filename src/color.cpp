@@ -30,7 +30,7 @@ std::string wrap(std::string_view text, std::string_view code, bool enabled) {
     return std::string{"\x1b["} + std::string{code} + "m" + std::string{text} + "\x1b[0m";
 }
 
-} // namespace
+}
 
 std::expected<ColorMode, Error> parseColorMode(std::string_view text) {
     if (text == "auto")
@@ -76,4 +76,4 @@ std::string_view markerOn() {
 std::string_view markerOff() {
     return gUnicode ? "\u25cb" : "o";
 }
-} // namespace npowerctl
+}

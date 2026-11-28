@@ -17,11 +17,10 @@ const npowerctl::Config& defaults() {
 
 TEST_CASE("mode args per source") {
     REQUIRE(npowerctl::modeArgs(defaults(), npowerctl::PowerSource::Battery) ==
-            std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode",
-                                     "2560x1600@60.008"});
-    REQUIRE(npowerctl::modeArgs(defaults(), npowerctl::PowerSource::Ac) ==
-            std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode",
-                                     "2560x1600@165.019"});
+            std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode", "2560x1600@60.008"});
+    REQUIRE(
+        npowerctl::modeArgs(defaults(), npowerctl::PowerSource::Ac) ==
+        std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode", "2560x1600@165.019"});
 }
 
 TEST_CASE("vrr args per source") {

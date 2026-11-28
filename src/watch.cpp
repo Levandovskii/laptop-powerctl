@@ -48,7 +48,7 @@ void installHandlers() {
     sigaction(SIGUSR1, &reloadAction, nullptr);
 }
 
-} // namespace
+}
 
 enum class Action : std::uint8_t { Skip, Apply };
 
@@ -85,7 +85,7 @@ Action decideAction(
     return tick % DRIFT_RETRY_TICKS == 0 ? Action::Apply : Action::Skip;
 }
 
-} // namespace
+}
 
 std::expected<void, Error> watchRun(const Config& config, WatchIo& watchIo, int maxTicks) {
     WatchState state;
@@ -223,4 +223,4 @@ runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once
     return watchRun(config, watchIo, once ? 1 : -1);
 }
 
-} // namespace npowerctl
+}

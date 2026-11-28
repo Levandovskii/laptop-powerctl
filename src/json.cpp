@@ -32,4 +32,4 @@ std::string jsonEscape(std::string_view text) {
     return escaped;
 }
 
-} // namespace npowerctl
+}

@@ -118,7 +118,7 @@ int displaySet(const npowerctl::Config& config, const DisplayOptions& options) {
     return 0;
 }
 
-} // namespace
+}
 
 int commandDisplay(const Globals& globals,
                    const npowerctl::Config& config,
@@ -143,4 +143,4 @@ int commandDisplay(const Globals& globals,
     return 2;
 }
 
-} // namespace npowerctl::cli
+}

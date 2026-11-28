@@ -13,4 +13,4 @@ inline std::filesystem::path helperExecutable() {
     return "/usr/local/bin/niri-powerctl-helper";
 }
 
-} // namespace npowerctl
+}

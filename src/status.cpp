@@ -81,7 +81,7 @@ std::string optionalText(std::string_view value) {
     return value.empty() ? "null" : std::format("\"{}\"", jsonEscape(value));
 }
 
-} // namespace
+}
 
 std::optional<std::string> activeChargeType(std::string_view rawTypes) {
     const auto open = rawTypes.find('[');
@@ -212,4 +212,4 @@ printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool j
         printHumanStatus(report, config);
     return {};
 }
-} // namespace npowerctl
+}

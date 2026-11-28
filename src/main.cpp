@@ -277,7 +277,7 @@ int run(int argc, char** argv) {
     return dispatch(invocation, argv[0]);
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
     try {

@@ -15,4 +15,4 @@ bool verbose() {
     return gVerbose;
 }
 
-} // namespace npowerctl
+}

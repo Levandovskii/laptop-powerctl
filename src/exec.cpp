@@ -64,7 +64,7 @@ int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
     return -1;
 }
 
-} // namespace
+}
 
 int runCommand(std::span<const std::string> args, std::chrono::milliseconds timeout) {
     if (args.empty())
@@ -167,4 +167,4 @@ bool commandExists(std::string_view name) {
     return false;
 }
 
-} // namespace npowerctl
+}

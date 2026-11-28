@@ -66,7 +66,7 @@ callHelper(const GpuPaths& paths, std::string_view operation, bool dryRun) {
     return {};
 }
 
-} // namespace
+}
 
 std::vector<std::string> unloadOrder() {
     return {"nvidia_drm", "nvidia_uvm", "nvidia_modeset", "nvidia"};
@@ -230,4 +230,4 @@ std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::str
     return *status;
 }
 
-} // namespace npowerctl
+}

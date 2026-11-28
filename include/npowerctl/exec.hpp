@@ -23,4 +23,4 @@ struct CommandOutput {
 std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args);
 bool commandExists(std::string_view name);
 
-} // namespace npowerctl
+}

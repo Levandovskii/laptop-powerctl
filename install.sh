@@ -24,10 +24,13 @@ ln -sf npowerctl "$PREFIX/bin/npctl"
 install -Dm755 "$SRC_DIR/build/niri-powerctl-helper" "$PREFIX/bin/niri-powerctl-helper"
 
 if getent group wheel >/dev/null 2>&1; then
-    chown root:wheel "$PREFIX/bin/niri-powerctl-helper"
+    HELPER_GROUP=wheel
+elif getent group sudo >/dev/null 2>&1; then
+    HELPER_GROUP=sudo
 else
-    chown root:root "$PREFIX/bin/niri-powerctl-helper"
+    HELPER_GROUP=root
 fi
+chown "root:$HELPER_GROUP" "$PREFIX/bin/niri-powerctl-helper"
 chmod 4750 "$PREFIX/bin/niri-powerctl-helper"
 
 if [ "$(stat -c %a "$PREFIX/bin/niri-powerctl-helper")" != "4750" ]; then
@@ -47,10 +50,6 @@ fi
 
 if [ ! -f /etc/niri-powerctl.conf ]; then
     install -Dm644 "$SRC_DIR/etc/niri-powerctl.conf" /etc/niri-powerctl.conf
-fi
-
-if command -v powerprofilesctl >/dev/null 2>&1; then
-    powerprofilesctl configure-action --disable trickle_charge >/dev/null 2>&1 || true
 fi
 
 TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}

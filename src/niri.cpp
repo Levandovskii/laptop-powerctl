@@ -59,7 +59,7 @@ std::string normalizeMode(std::string_view line) {
     return std::string{left} + "@" + std::string{right};
 }
 
-} // namespace
+}
 
 namespace {
 
@@ -102,7 +102,7 @@ void applyVrrLine(OutputState& state, std::string_view line) {
     state.vrrEnabled = value.contains("enabled") && !value.contains("disabled");
 }
 
-} // namespace
+}
 
 OutputState parseOutputs(std::string_view text, std::string_view outputName) {
     OutputState state;
@@ -166,4 +166,4 @@ std::expected<OutputState, Error> currentOutput(std::string_view outputName) {
     return state;
 }
 
-} // namespace npowerctl
+}

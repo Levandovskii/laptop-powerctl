@@ -38,4 +38,4 @@ template <typename... Args> void logError(std::format_string<Args...> message, A
                           COLOR_RED));
 }
 
-} // namespace npowerctl
+}

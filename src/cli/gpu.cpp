@@ -107,7 +107,7 @@ int gpuRunCommand(const npowerctl::GpuPaths& paths, std::span<const std::string_
     return *result;
 }
 
-} // namespace
+}
 
 int commandGpu(const Globals& globals,
                std::span<const std::string_view> arguments,
@@ -137,4 +137,4 @@ int commandGpu(const Globals& globals,
     return 2;
 }
 
-} // namespace npowerctl::cli
+}

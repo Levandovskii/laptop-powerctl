@@ -27,4 +27,4 @@ std::string paintOut(std::string_view text, std::string_view code);
 std::string paintErr(std::string_view text, std::string_view code);
 std::string_view markerOn();
 std::string_view markerOff();
-} // namespace npowerctl
+}

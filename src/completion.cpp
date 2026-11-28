@@ -56,7 +56,7 @@ std::string join(const std::vector<std::string_view>& items, std::string_view se
     return text;
 }
 
-} // namespace
+}
 
 std::expected<std::string, Error> completion(std::string_view shell) {
     if (shell == "bash") {
@@ -82,4 +82,4 @@ std::expected<std::string, Error> completion(std::string_view shell) {
     return std::unexpected(Error::Unsupported);
 }
 
-} // namespace npowerctl
+}

@@ -48,4 +48,4 @@ std::filesystem::path sessionIncludePath() {
     return {};
 }
 
-} // namespace npowerctl
+}

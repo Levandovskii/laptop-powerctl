@@ -63,7 +63,7 @@ int sessionSet(const Globals& globals,
     return 0;
 }
 
-} // namespace
+}
 
 int commandSession(const Globals& globals,
                    const npowerctl::Config& config,
@@ -87,4 +87,4 @@ int commandSession(const Globals& globals,
     return 2;
 }
 
-} // namespace npowerctl::cli
+}

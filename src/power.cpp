@@ -163,4 +163,4 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
                  paintOut(config.gpuEco ? "on" : "off", config.gpuEco ? COLOR_GREEN : COLOR_DIM));
 }
 
-} // namespace npowerctl
+}

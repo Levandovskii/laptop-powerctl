@@ -21,4 +21,4 @@ std::expected<void, Error> notifySend(std::string_view summary, std::string_view
     return {};
 }
 
-} // namespace npowerctl
+}

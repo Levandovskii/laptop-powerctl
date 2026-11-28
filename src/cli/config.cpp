@@ -45,7 +45,7 @@ int configPath() {
     return 0;
 }
 
-} // namespace
+}
 
 int commandConfig(const npowerctl::Config& config,
                   std::span<const std::string_view> arguments,
@@ -75,4 +75,4 @@ int commandConfig(const npowerctl::Config& config,
     return 2;
 }
 
-} // namespace npowerctl::cli
+}

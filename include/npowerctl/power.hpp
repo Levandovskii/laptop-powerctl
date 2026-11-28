@@ -24,4 +24,4 @@ std::expected<void, Error> applyPolicy(const Config& config,
                                        bool dryRun);
 void printPolicy(const Config& config, PowerSource source, bool json);
 
-} // namespace npowerctl
+}

@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <chrono>
 #include <csignal>
-#include <fstream>
-#include <unistd.h>
 #include <filesystem>
+#include <fstream>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include "npowerctl/config.hpp"
@@ -58,7 +58,7 @@ npowerctl::WatchIo makeIo(const npowerctl::Config& config, FakeState& state) {
     };
 }
 
-} // namespace
+}
 
 TEST_CASE("policy is applied on transition") {
     const auto config = npowerctl::loadConfig({}).value();

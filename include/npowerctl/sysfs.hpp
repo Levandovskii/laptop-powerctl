@@ -16,4 +16,4 @@ std::expected<void, Error> writeSysfs(const std::filesystem::path& root,
                                       std::string_view value);
 bool sysfsExists(const std::filesystem::path& root, std::string_view relativePath);
 
-} // namespace npowerctl
+}

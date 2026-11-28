@@ -25,11 +25,10 @@ struct TempDir {
 }
 
 TEST_CASE("eco include content") {
-    REQUIRE(npowerctl::sessionContent(true) ==
-            "debug {\n"
-            "    ignore-drm-device \"/dev/dri/card1\"\n"
-            "    ignore-drm-device \"/dev/dri/renderD129\"\n"
-            "}\n");
+    REQUIRE(npowerctl::sessionContent(true) == "debug {\n"
+                                               "    ignore-drm-device \"/dev/dri/card1\"\n"
+                                               "    ignore-drm-device \"/dev/dri/renderD129\"\n"
+                                               "}\n");
     REQUIRE(npowerctl::sessionContent(false).empty());
 }
 

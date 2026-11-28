@@ -41,4 +41,4 @@ int commandCompletion(std::span<const std::string_view> arguments, std::string_v
     return 0;
 }
 
-} // namespace npowerctl::cli
+}

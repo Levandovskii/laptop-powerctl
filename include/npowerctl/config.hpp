@@ -23,13 +23,13 @@ struct Config {
     bool acVrr{true};
     bool batteryVrr{false};
     bool gpuEco{true};
-    int chargeTarget{0};
     bool audioPowerSave{true};
     bool wifiPowerSave{false};
     bool usbAutosuspend{false};
     bool notify{true};
     int pollIntervalMs{2000};
     std::string color{"auto"};
+    std::string trickleCharge{"auto"};
     std::map<std::string, std::string> origins;
     std::vector<std::string> unknownKeys;
     std::vector<std::string> invalidKeys;
@@ -41,4 +41,4 @@ std::string configOrigin(const Config& config, std::string_view key);
 std::filesystem::path systemConfigPath();
 std::filesystem::path userConfigPath();
 
-} // namespace npowerctl
+}

@@ -32,7 +32,8 @@ TEST_CASE("pm values honour config flags") {
     auto config = defaults();
     config.wifiPowerSave = true;
     config.usbAutosuspend = true;
-    REQUIRE(npowerctl::pmValueFor("wifi_power_save", config, npowerctl::PowerSource::Battery) == "Y");
+    REQUIRE(npowerctl::pmValueFor("wifi_power_save", config, npowerctl::PowerSource::Battery) ==
+            "Y");
     REQUIRE(npowerctl::pmValueFor("wifi_power_save", config, npowerctl::PowerSource::Ac) == "N");
     REQUIRE(npowerctl::pmValueFor("usb_autosuspend", config, npowerctl::PowerSource::Battery) ==
             "auto");
@@ -86,8 +87,8 @@ TEST_CASE("helper pm set rejects bad values") {
 
 TEST_CASE("helper pm set writes an existing knob") {
     REQUIRE(npowerctl::helperPmSet("tests/fixtures/sys_pm", "audio_power_save", "1").has_value());
-    const auto value = npowerctl::readSysfs("tests/fixtures/sys_pm",
-                                           "module/snd_hda_intel/parameters/power_save");
+    const auto value =
+        npowerctl::readSysfs("tests/fixtures/sys_pm", "module/snd_hda_intel/parameters/power_save");
     REQUIRE(value.has_value());
     REQUIRE(*value == "1");
 }

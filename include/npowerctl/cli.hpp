@@ -60,4 +60,4 @@ int commandWatch(const Globals& globals,
                  std::span<const std::string_view> arguments,
                  std::string_view program);
 
-} // namespace npowerctl::cli
+}

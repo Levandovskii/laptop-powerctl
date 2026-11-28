@@ -17,4 +17,4 @@ enum class Error : std::uint8_t {
 
 std::string_view describe(Error error);
 
-} // namespace npowerctl
+}

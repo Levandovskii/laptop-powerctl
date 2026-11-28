@@ -62,4 +62,4 @@ int commandPolicy(const Globals& globals,
     return 2;
 }
 
-} // namespace npowerctl::cli
+}

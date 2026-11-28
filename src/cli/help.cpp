@@ -212,4 +212,4 @@ void printHint(std::FILE* stream, std::string_view program) {
     std::println(stream, "Run '{} --help' for details.", program);
 }
 
-} // namespace npowerctl::cli
+}
