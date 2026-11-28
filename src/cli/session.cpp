@@ -31,7 +31,7 @@ int sessionGet(const std::filesystem::path& include, std::span<const std::string
     std::println("mode: {} {} (affects the dGPU only; the profile follows the power source)",
                  eco ? npowerctl::markerOn() : npowerctl::markerOff(),
                  npowerctl::paintOut(eco ? "eco" : "normal",
-                                    eco ? npowerctl::COLOR_GREEN : npowerctl::COLOR_DIM));
+                                     eco ? npowerctl::COLOR_GREEN : npowerctl::COLOR_DIM));
     return 0;
 }
 

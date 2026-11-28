@@ -52,18 +52,18 @@ void printGpuHuman(const npowerctl::GpuPaths& paths, npowerctl::GpuState state) 
     std::println("state: {} {}",
                  unloaded ? npowerctl::markerOff() : npowerctl::markerOn(),
                  npowerctl::paintOut(npowerctl::gpuStateName(state),
-                                    unloaded ? npowerctl::COLOR_GREEN : npowerctl::COLOR_YELLOW));
+                                     unloaded ? npowerctl::COLOR_GREEN : npowerctl::COLOR_YELLOW));
     const bool pinned = npowerctl::gpuPinned(paths);
     std::println("pinned: {}",
                  npowerctl::paintOut(pinned ? "yes" : "no",
-                                    pinned ? npowerctl::COLOR_YELLOW : npowerctl::COLOR_DIM));
+                                     pinned ? npowerctl::COLOR_YELLOW : npowerctl::COLOR_DIM));
     const auto busy = npowerctl::gpuBusyPids(paths);
     if (busy.empty())
         std::println("busy: 0");
     else
         std::println("busy: {}",
                      npowerctl::paintOut(std::format("{} pids {}", busy.size(), busy.front()),
-                                        npowerctl::COLOR_YELLOW));
+                                         npowerctl::COLOR_YELLOW));
 }
 
 int gpuStatus(const npowerctl::GpuPaths& paths, bool json) {

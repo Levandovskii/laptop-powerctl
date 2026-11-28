@@ -7,7 +7,7 @@
 namespace npowerctl::cli {
 
 std::expected<npowerctl::PowerSource, npowerctl::Error> parseSource(std::string_view name,
-                                                                  const Globals& globals) {
+                                                                    const Globals& globals) {
     if (name.empty() || name == "auto")
         return npowerctl::powerSourceOf(globals.sysfsRoot);
     if (name == "ac")
