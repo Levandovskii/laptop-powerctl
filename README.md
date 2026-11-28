@@ -28,10 +28,10 @@ npowerctl session set auto
 npowerctl status
 ```
 
-`install.sh` ставит бинари в `/usr/local/bin`, делает `niri-powerctl-helper` setuid root:wheel (4750),
+`install.sh` ставит бинари в `/usr/local/bin`, делает `niri-powerctl-helper` setuid root:wheel или root:sudo (4750),
 ставит `/etc/niri-powerctl.conf`, man-страницу, zsh/bash completion, добавляет в
 `~/.config/niri/config.kdl` строки `include "power-mode.kdl"` и
-`spawn-at-startup "npowerctl" "watch"`, выключает PPD-действие `trickle_charge`.
+`spawn-at-startup "npowerctl" "watch"`.
 
 После обновления бинаря демон перезапускается командой `npowerctl watch reload` — `killall`
 больше не нужен.
@@ -70,7 +70,7 @@ npowerctl version | help [command]
 
 Основные ключи: `AC_PROFILE`, `BATTERY_PROFILE`, `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`,
 `AC_VRR`, `BATTERY_VRR`, `GPU_ECO`, `AUDIO_POWER_SAVE`, `WIFI_POWER_SAVE`,
-`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `POLL_INTERVAL_MS`. Полное описание — `man npowerctl`.
+`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `TRICKLE_CHARGE`, `POLL_INTERVAL_MS`. Полное описание — `man npowerctl`.
 
 ## Eco-сессия
 
