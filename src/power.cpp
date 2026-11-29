@@ -1,24 +1,24 @@
-#include "npowerctl/power.hpp"
+#include "niri-powerctl/power.hpp"
 
 #include <format>
 #include <print>
 #include <string>
 #include <vector>
 
-#include "npowerctl/color.hpp"
-#include "npowerctl/display.hpp"
-#include "npowerctl/exec.hpp"
-#include "npowerctl/gpu.hpp"
-#include "npowerctl/json.hpp"
-#include "npowerctl/log.hpp"
-#include "npowerctl/niri.hpp"
-#include "npowerctl/notify.hpp"
-#include "npowerctl/paths.hpp"
-#include "npowerctl/pm.hpp"
-#include "npowerctl/session.hpp"
-#include "npowerctl/sysfs.hpp"
+#include "niri-powerctl/color.hpp"
+#include "niri-powerctl/display.hpp"
+#include "niri-powerctl/exec.hpp"
+#include "niri-powerctl/gpu.hpp"
+#include "niri-powerctl/json.hpp"
+#include "niri-powerctl/log.hpp"
+#include "niri-powerctl/niri.hpp"
+#include "niri-powerctl/notify.hpp"
+#include "niri-powerctl/paths.hpp"
+#include "niri-powerctl/pm.hpp"
+#include "niri-powerctl/session.hpp"
+#include "niri-powerctl/sysfs.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
     const auto value = readSysfs(sysfsRoot, "class/power_supply/ADP0/online");

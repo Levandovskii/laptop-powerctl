@@ -6,10 +6,10 @@
 #include <string>
 #include <string_view>
 
-#include "npowerctl/config.hpp"
-#include "npowerctl/error.hpp"
+#include "niri-powerctl/config.hpp"
+#include "niri-powerctl/error.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 enum class PowerSource : std::uint8_t { Ac, Battery, Unknown };
 

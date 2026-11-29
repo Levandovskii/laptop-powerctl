@@ -6,17 +6,17 @@
 #include <string>
 #include <vector>
 
-#include "npowerctl/gpu.hpp"
-#include "npowerctl/session.hpp"
+#include "niri-powerctl/gpu.hpp"
+#include "niri-powerctl/session.hpp"
 
 namespace {
 
 const std::filesystem::path FIXTURES{"tests/fixtures"};
 
-npowerctl::GpuPaths fixturePaths(std::string_view sysfs,
-                                 std::string_view proc,
-                                 std::filesystem::path pin = "/tmp/npowerctl-none.pin") {
-    npowerctl::GpuPaths paths;
+niri_powerctl::GpuPaths fixturePaths(std::string_view sysfs,
+                                     std::string_view proc,
+                                     std::filesystem::path pin = "/tmp/niri-powerctl-none.pin") {
+    niri_powerctl::GpuPaths paths;
     paths.sysfsRoot = FIXTURES / sysfs;
     paths.procRoot = FIXTURES / proc;
     paths.pinPath = std::move(pin);
@@ -28,7 +28,7 @@ struct TempDir {
     std::filesystem::path path;
 
     TempDir() {
-        path = std::filesystem::temp_directory_path() / "npowerctl-gpu-test";
+        path = std::filesystem::temp_directory_path() / "niri-powerctl-gpu-test";
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
@@ -42,48 +42,48 @@ struct TempDir {
 }
 
 TEST_CASE("gpu state from module directory") {
-    REQUIRE(npowerctl::gpuStateOf(fixturePaths("sys_mod_loaded", "proc_empty")) ==
-            npowerctl::GpuState::Loaded);
-    REQUIRE(npowerctl::gpuStateOf(fixturePaths("sys_mod_core", "proc_empty")) ==
-            npowerctl::GpuState::Loaded);
-    REQUIRE(npowerctl::gpuStateOf(fixturePaths("sys_mod_empty", "proc_empty")) ==
-            npowerctl::GpuState::Unloaded);
-    REQUIRE(npowerctl::gpuStateOf(fixturePaths("not_a_sysfs", "proc_empty")) ==
-            npowerctl::GpuState::Unknown);
+    REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("sys_mod_loaded", "proc_empty")) ==
+            niri_powerctl::GpuState::Loaded);
+    REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("sys_mod_core", "proc_empty")) ==
+            niri_powerctl::GpuState::Loaded);
+    REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("sys_mod_empty", "proc_empty")) ==
+            niri_powerctl::GpuState::Unloaded);
+    REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("not_a_sysfs", "proc_empty")) ==
+            niri_powerctl::GpuState::Unknown);
 }
 
 TEST_CASE("busy pids are found through file descriptors") {
-    const auto busy = npowerctl::gpuBusyPids(fixturePaths("sys_mod_loaded", "proc_busy"));
+    const auto busy = niri_powerctl::gpuBusyPids(fixturePaths("sys_mod_loaded", "proc_busy"));
     REQUIRE(busy == std::vector<pid_t>{1234});
-    REQUIRE(npowerctl::gpuBusyPids(fixturePaths("sys_mod_loaded", "proc_empty")).empty());
+    REQUIRE(niri_powerctl::gpuBusyPids(fixturePaths("sys_mod_loaded", "proc_empty")).empty());
 }
 
 TEST_CASE("module order respects dependencies") {
-    REQUIRE(npowerctl::unloadOrder() ==
+    REQUIRE(niri_powerctl::unloadOrder() ==
             std::vector<std::string>{"nvidia_drm", "nvidia_uvm", "nvidia_modeset", "nvidia"});
-    REQUIRE(npowerctl::loadOrder() == std::vector<std::string>{"nvidia_drm", "nvidia_uvm"});
+    REQUIRE(niri_powerctl::loadOrder() == std::vector<std::string>{"nvidia_drm", "nvidia_uvm"});
 }
 
 TEST_CASE("manual pin is a marker, not a pid") {
     TempDir directory;
     auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
-    REQUIRE(npowerctl::gpuPinWrite(paths, true).has_value());
+    REQUIRE(niri_powerctl::gpuPinWrite(paths, true).has_value());
     std::ifstream file{paths.pinPath};
     std::string content;
     file >> content;
     REQUIRE(content == "manual");
-    REQUIRE(npowerctl::gpuPinned(paths));
-    REQUIRE(npowerctl::gpuPinWrite(paths, false).has_value());
+    REQUIRE(niri_powerctl::gpuPinned(paths));
+    REQUIRE(niri_powerctl::gpuPinWrite(paths, false).has_value());
 }
 
 TEST_CASE("pin lifecycle") {
     TempDir directory;
     auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
-    REQUIRE_FALSE(npowerctl::gpuPinned(paths));
-    REQUIRE(npowerctl::gpuPinWrite(paths, true).has_value());
-    REQUIRE(npowerctl::gpuPinned(paths));
-    REQUIRE(npowerctl::gpuPinWrite(paths, false).has_value());
-    REQUIRE_FALSE(npowerctl::gpuPinned(paths));
+    REQUIRE_FALSE(niri_powerctl::gpuPinned(paths));
+    REQUIRE(niri_powerctl::gpuPinWrite(paths, true).has_value());
+    REQUIRE(niri_powerctl::gpuPinned(paths));
+    REQUIRE(niri_powerctl::gpuPinWrite(paths, false).has_value());
+    REQUIRE_FALSE(niri_powerctl::gpuPinned(paths));
 }
 
 TEST_CASE("stale pin is ignored") {
@@ -93,34 +93,34 @@ TEST_CASE("stale pin is ignored") {
         std::ofstream file{paths.pinPath};
         file << "999999\n";
     }
-    REQUIRE_FALSE(npowerctl::gpuPinned(paths));
+    REQUIRE_FALSE(niri_powerctl::gpuPinned(paths));
     REQUIRE_FALSE(std::filesystem::exists(paths.pinPath));
 }
 
 TEST_CASE("unload is refused when pinned") {
     TempDir directory;
     auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
-    REQUIRE(npowerctl::gpuPinWrite(paths, true).has_value());
-    const auto result = npowerctl::gpuUnload(paths, true);
+    REQUIRE(niri_powerctl::gpuPinWrite(paths, true).has_value());
+    const auto result = niri_powerctl::gpuUnload(paths, true);
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == npowerctl::Error::Busy);
+    REQUIRE(result.error() == niri_powerctl::Error::Busy);
 }
 
 TEST_CASE("unload is refused when busy") {
     auto paths = fixturePaths("sys_mod_loaded", "proc_busy");
-    const auto result = npowerctl::gpuUnload(paths, true);
+    const auto result = niri_powerctl::gpuUnload(paths, true);
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == npowerctl::Error::Busy);
+    REQUIRE(result.error() == niri_powerctl::Error::Busy);
 }
 
 TEST_CASE("unload dry run prints the plan") {
     auto paths = fixturePaths("sys_mod_loaded", "proc_empty");
-    REQUIRE(npowerctl::gpuUnload(paths, true).has_value());
+    REQUIRE(niri_powerctl::gpuUnload(paths, true).has_value());
 }
 
 TEST_CASE("already unloaded is a no-op") {
     auto paths = fixturePaths("sys_mod_empty", "proc_busy");
-    REQUIRE(npowerctl::gpuUnload(paths, true).has_value());
+    REQUIRE(niri_powerctl::gpuUnload(paths, true).has_value());
 }
 
 TEST_CASE("gpu run restores the eco state") {
@@ -142,18 +142,18 @@ TEST_CASE("gpu run restores the eco state") {
                                      std::filesystem::perms::owner_read |
                                      std::filesystem::perms::owner_write);
     setenv("SYSDIR", systemDir.c_str(), 1);
-    npowerctl::GpuPaths paths;
+    niri_powerctl::GpuPaths paths;
     paths.sysfsRoot = systemDir;
     paths.procRoot = FIXTURES / "proc_empty";
     paths.pinPath = directory.path / "gpu.pin";
     paths.helperPath = helper;
     const std::vector<std::string> command{"true"};
-    const auto result = npowerctl::gpuRun(paths, command);
+    const auto result = niri_powerctl::gpuRun(paths, command);
     unsetenv("SYSDIR");
     REQUIRE(result.has_value());
     REQUIRE(*result == 0);
-    REQUIRE(npowerctl::gpuStateOf(paths) == npowerctl::GpuState::Unloaded);
-    REQUIRE_FALSE(npowerctl::gpuPinned(paths));
+    REQUIRE(niri_powerctl::gpuStateOf(paths) == niri_powerctl::GpuState::Unloaded);
+    REQUIRE_FALSE(niri_powerctl::gpuPinned(paths));
 }
 
 namespace {
@@ -164,7 +164,7 @@ struct GpuTree {
     std::filesystem::path proc;
 
     GpuTree() {
-        root = std::filesystem::temp_directory_path() / "npowerctl-gpu-tree";
+        root = std::filesystem::temp_directory_path() / "niri-powerctl-gpu-tree";
         std::filesystem::remove_all(root);
         sysfs = root / "sys";
         proc = root / "proc";
@@ -190,8 +190,8 @@ struct GpuTree {
         (void)bootVga;
     }
 
-    npowerctl::GpuPaths paths() const {
-        npowerctl::GpuPaths value;
+    niri_powerctl::GpuPaths paths() const {
+        niri_powerctl::GpuPaths value;
         value.sysfsRoot = sysfs;
         value.procRoot = proc;
         value.pinPath = root / "pin";
@@ -216,14 +216,14 @@ TEST_CASE("nvidia device is detected through pci and drm links") {
     std::ofstream{tree.proc / "driver/nvidia/gpus/0000:01:00.0/power"}
         << "Runtime D3 status:          Not supported\n";
 
-    const auto detected = npowerctl::gpuDetect(tree.paths());
-    REQUIRE(detected.vendor == npowerctl::GpuVendor::Nvidia);
-    REQUIRE(detected.mode == npowerctl::GpuPowerMode::ModuleUnload);
+    const auto detected = niri_powerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.vendor == niri_powerctl::GpuVendor::Nvidia);
+    REQUIRE(detected.mode == niri_powerctl::GpuPowerMode::ModuleUnload);
     REQUIRE(detected.cardNode == "/dev/dri/card1");
     REQUIRE(detected.renderNode == "/dev/dri/renderD129");
     REQUIRE(detected.runtimeStatus == "active");
     REQUIRE_FALSE(detected.runtimeD3);
-    REQUIRE(npowerctl::gpuDrmNodes(detected) ==
+    REQUIRE(niri_powerctl::gpuDrmNodes(detected) ==
             std::vector<std::string>{"/dev/dri/card1", "/dev/dri/renderD129"});
 }
 
@@ -239,9 +239,9 @@ TEST_CASE("runtime d3 switches nvidia to runtime pm") {
     std::ofstream{tree.proc / "driver/nvidia/gpus/0000:01:00.0/power"}
         << "Runtime D3 status:          Enabled\n";
 
-    const auto detected = npowerctl::gpuDetect(tree.paths());
+    const auto detected = niri_powerctl::gpuDetect(tree.paths());
     REQUIRE(detected.runtimeD3);
-    REQUIRE(detected.mode == npowerctl::GpuPowerMode::RuntimePm);
+    REQUIRE(detected.mode == niri_powerctl::GpuPowerMode::RuntimePm);
     REQUIRE(detected.runtimeStatus == "suspended");
 }
 
@@ -254,9 +254,9 @@ TEST_CASE("amd device uses runtime pm") {
     std::filesystem::create_directories(device / "power");
     tree.setAttribute(device / "power", "runtime_status", "active");
 
-    const auto detected = npowerctl::gpuDetect(tree.paths());
-    REQUIRE(detected.vendor == npowerctl::GpuVendor::Amd);
-    REQUIRE(detected.mode == npowerctl::GpuPowerMode::RuntimePm);
+    const auto detected = niri_powerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.vendor == niri_powerctl::GpuVendor::Amd);
+    REQUIRE(detected.mode == niri_powerctl::GpuPowerMode::RuntimePm);
 }
 
 TEST_CASE("integrated gpu is ignored") {
@@ -266,13 +266,13 @@ TEST_CASE("integrated gpu is ignored") {
     tree.setAttribute(device, "class", "0x030000");
     tree.setAttribute(device, "boot_vga", "1");
 
-    const auto detected = npowerctl::gpuDetect(tree.paths());
-    REQUIRE(detected.vendor == npowerctl::GpuVendor::None);
+    const auto detected = niri_powerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.vendor == niri_powerctl::GpuVendor::None);
 }
 
 TEST_CASE("eco include uses detected nodes") {
     const std::vector<std::string> nodes{"/dev/dri/card2", "/dev/dri/renderD130"};
-    REQUIRE(npowerctl::sessionContent(true, nodes) ==
+    REQUIRE(niri_powerctl::sessionContent(true, nodes) ==
             "debug {\n"
             "    ignore-drm-device \"/dev/dri/card2\"\n"
             "    ignore-drm-device \"/dev/dri/renderD130\"\n"

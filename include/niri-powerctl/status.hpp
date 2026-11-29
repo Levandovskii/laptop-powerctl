@@ -6,11 +6,11 @@
 #include <string>
 #include <string_view>
 
-#include "npowerctl/config.hpp"
-#include "npowerctl/error.hpp"
-#include "npowerctl/niri.hpp"
+#include "niri-powerctl/config.hpp"
+#include "niri-powerctl/error.hpp"
+#include "niri-powerctl/niri.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 std::optional<std::string> activeChargeType(std::string_view rawTypes);
 std::string formatMode(const OutputState& output);

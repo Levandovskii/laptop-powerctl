@@ -1,29 +1,29 @@
-#include "npowerctl/cli.hpp"
+#include "niri-powerctl/cli.hpp"
 
-#include "npowerctl/color.hpp"
-#include "npowerctl/completion.hpp"
+#include "niri-powerctl/color.hpp"
+#include "niri-powerctl/completion.hpp"
 
 #include <format>
 #include <print>
 
-namespace npowerctl::cli {
+namespace niri_powerctl::cli {
 
-int exitCodeFor(npowerctl::Error error) {
+int exitCodeFor(niri_powerctl::Error error) {
     switch (error) {
-    case npowerctl::Error::Usage:
+    case niri_powerctl::Error::Usage:
         return 2;
-    case npowerctl::Error::Busy:
+    case niri_powerctl::Error::Busy:
         return 3;
     default:
         return 1;
     }
 }
 
-int reportError(npowerctl::Error error, std::string_view message) {
-    std::println(
-        stderr,
-        "{}",
-        npowerctl::paintErr(std::format("npowerctl: error: {}", message), npowerctl::COLOR_RED));
+int reportError(niri_powerctl::Error error, std::string_view message) {
+    std::println(stderr,
+                 "{}",
+                 niri_powerctl::paintErr(std::format("niri-powerctl: error: {}", message),
+                                         niri_powerctl::COLOR_RED));
     return exitCodeFor(error);
 }
 
@@ -32,9 +32,9 @@ int commandCompletion(std::span<const std::string_view> arguments, std::string_v
         std::println(stderr, "usage: {} completion <bash|zsh>", program);
         return 2;
     }
-    const auto script = npowerctl::completion(arguments.front());
+    const auto script = niri_powerctl::completion(arguments.front());
     if (!script) {
-        std::println(stderr, "npowerctl: error: unsupported shell \"{}\"", arguments.front());
+        std::println(stderr, "niri-powerctl: error: unsupported shell \"{}\"", arguments.front());
         return 2;
     }
     std::print("{}", *script);

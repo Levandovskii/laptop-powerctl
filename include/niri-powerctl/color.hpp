@@ -5,9 +5,9 @@
 #include <string>
 #include <string_view>
 
-#include "npowerctl/error.hpp"
+#include "niri-powerctl/error.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 enum class ColorMode : std::uint8_t { Auto, Always, Never };
 

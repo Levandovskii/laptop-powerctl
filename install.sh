@@ -9,7 +9,7 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-if [ ! -x "$SRC_DIR/build/npowerctl" ] || [ ! -x "$SRC_DIR/build/niri-powerctl-helper" ]; then
+if [ ! -x "$SRC_DIR/build/niri-powerctl" ] || [ ! -x "$SRC_DIR/build/niri-powerctl-helper" ]; then
     cmake -S "$SRC_DIR" -B "$SRC_DIR/build" -G Ninja
     cmake --build "$SRC_DIR/build"
 fi
@@ -19,8 +19,8 @@ if [ ! -x "$SRC_DIR/build/niri-powerctl-helper" ]; then
     exit 1
 fi
 
-install -Dm755 "$SRC_DIR/build/npowerctl" "$PREFIX/bin/npowerctl"
-ln -sf npowerctl "$PREFIX/bin/npctl"
+install -Dm755 "$SRC_DIR/build/niri-powerctl" "$PREFIX/bin/niri-powerctl"
+ln -sf niri-powerctl "$PREFIX/bin/npctl"
 install -Dm755 "$SRC_DIR/build/niri-powerctl-helper" "$PREFIX/bin/niri-powerctl-helper"
 
 if getent group wheel >/dev/null 2>&1; then
@@ -37,15 +37,15 @@ if [ "$(stat -c %a "$PREFIX/bin/niri-powerctl-helper")" != "4750" ]; then
     echo "warning: setuid bit did not stick on $PREFIX/bin/niri-powerctl-helper (nosuid mount?)" >&2
 fi
 
-install -Dm644 "$SRC_DIR/man/npowerctl.1" /usr/share/man/man1/npowerctl.1
+install -Dm644 "$SRC_DIR/man/niri-powerctl.1" /usr/share/man/man1/niri-powerctl.1
 
 if [ -d /usr/share/zsh/site-functions ]; then
-    "$PREFIX/bin/npowerctl" completion zsh > /usr/share/zsh/site-functions/_npowerctl
-    ln -sf _npowerctl /usr/share/zsh/site-functions/_npctl
+    "$PREFIX/bin/niri-powerctl" completion zsh > /usr/share/zsh/site-functions/_niri-powerctl
+    ln -sf _niri-powerctl /usr/share/zsh/site-functions/_npctl
 fi
 if [ -d /usr/share/bash-completion/completions ]; then
-    "$PREFIX/bin/npowerctl" completion bash > /usr/share/bash-completion/completions/npowerctl
-    ln -sf npowerctl /usr/share/bash-completion/completions/npctl
+    "$PREFIX/bin/niri-powerctl" completion bash > /usr/share/bash-completion/completions/niri-powerctl
+    ln -sf niri-powerctl /usr/share/bash-completion/completions/npctl
 fi
 
 if [ ! -f /etc/niri-powerctl.conf ]; then
@@ -65,8 +65,8 @@ if [ -n "$HOME_DIR" ] && [ -f "$HOME_DIR/.config/niri/config.kdl" ]; then
     if ! grep -q 'include "power-mode.kdl"' "$CONFIG"; then
         printf '\ninclude "power-mode.kdl"\n' >> "$CONFIG"
     fi
-    if ! grep -q 'spawn-at-startup "npowerctl" "watch"' "$CONFIG"; then
-        printf 'spawn-at-startup "npowerctl" "watch"\n' >> "$CONFIG"
+    if ! grep -q 'spawn-at-startup "niri-powerctl" "watch"' "$CONFIG"; then
+        printf 'spawn-at-startup "niri-powerctl" "watch"\n' >> "$CONFIG"
     fi
     if [ ! -f "$HOME_DIR/.config/niri/power-mode.kdl" ]; then
         : > "$HOME_DIR/.config/niri/power-mode.kdl"
@@ -77,9 +77,9 @@ if [ -n "$HOME_DIR" ] && [ -f "$HOME_DIR/.config/niri/config.kdl" ]; then
 fi
 
 echo "installed:"
-ls -l "$PREFIX/bin/npowerctl" "$PREFIX/bin/niri-powerctl-helper"
+ls -l "$PREFIX/bin/niri-powerctl" "$PREFIX/bin/niri-powerctl-helper"
 echo
 echo "next steps:"
-echo "  1. as user: npowerctl session set auto && npowerctl status"
+echo "  1. as user: niri-powerctl session set auto && niri-powerctl status"
 echo "  2. relogin so niri picks up the include and starts the daemon"
-echo "  3. after later updates: npowerctl watch reload"
+echo "  3. after later updates: niri-powerctl watch reload"

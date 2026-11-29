@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 enum class Error : std::uint8_t {
     NotFound,

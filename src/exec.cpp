@@ -1,4 +1,4 @@
-#include "npowerctl/exec.hpp"
+#include "niri-powerctl/exec.hpp"
 
 #include <array>
 #include <cerrno>
@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 constexpr auto POLL_SLICE = std::chrono::milliseconds{50};

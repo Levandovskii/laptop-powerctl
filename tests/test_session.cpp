@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "npowerctl/session.hpp"
+#include "niri-powerctl/session.hpp"
 
 namespace {
 
@@ -12,7 +12,7 @@ struct TempDir {
     std::filesystem::path path;
 
     TempDir() {
-        path = std::filesystem::temp_directory_path() / "npowerctl-session-test";
+        path = std::filesystem::temp_directory_path() / "niri-powerctl-session-test";
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
@@ -27,27 +27,27 @@ struct TempDir {
 
 TEST_CASE("eco include content") {
     const std::vector<std::string> nodes{"/dev/dri/card1", "/dev/dri/renderD129"};
-    REQUIRE(npowerctl::sessionContent(true, nodes) ==
+    REQUIRE(niri_powerctl::sessionContent(true, nodes) ==
             "debug {\n"
             "    ignore-drm-device \"/dev/dri/card1\"\n"
             "    ignore-drm-device \"/dev/dri/renderD129\"\n"
             "}\n");
-    REQUIRE(npowerctl::sessionContent(false, nodes).empty());
-    REQUIRE(npowerctl::sessionContent(true, {}) == "debug {\n}\n");
+    REQUIRE(niri_powerctl::sessionContent(false, nodes).empty());
+    REQUIRE(niri_powerctl::sessionContent(true, {}) == "debug {\n}\n");
 }
 
 TEST_CASE("session write round trip") {
     TempDir directory;
     const auto include = directory.path / "power-mode.kdl";
     const std::vector<std::string> nodes{"/dev/dri/card1"};
-    REQUIRE(npowerctl::sessionWrite(include, true, nodes).has_value());
-    REQUIRE(npowerctl::sessionIsEco(include));
-    REQUIRE(npowerctl::sessionWrite(include, false, nodes).has_value());
-    REQUIRE_FALSE(npowerctl::sessionIsEco(include));
+    REQUIRE(niri_powerctl::sessionWrite(include, true, nodes).has_value());
+    REQUIRE(niri_powerctl::sessionIsEco(include));
+    REQUIRE(niri_powerctl::sessionWrite(include, false, nodes).has_value());
+    REQUIRE_FALSE(niri_powerctl::sessionIsEco(include));
 }
 
 TEST_CASE("session detection on fixtures") {
-    REQUIRE(npowerctl::sessionIsEco("tests/fixtures/niri_eco.kdl"));
-    REQUIRE_FALSE(npowerctl::sessionIsEco("tests/fixtures/niri_normal.kdl"));
-    REQUIRE_FALSE(npowerctl::sessionIsEco("tests/fixtures/missing.kdl"));
+    REQUIRE(niri_powerctl::sessionIsEco("tests/fixtures/niri_eco.kdl"));
+    REQUIRE_FALSE(niri_powerctl::sessionIsEco("tests/fixtures/niri_normal.kdl"));
+    REQUIRE_FALSE(niri_powerctl::sessionIsEco("tests/fixtures/missing.kdl"));
 }

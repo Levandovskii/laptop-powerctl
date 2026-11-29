@@ -1,6 +1,6 @@
-#include "npowerctl/log.hpp"
+#include "niri-powerctl/log.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 bool gVerbose{false};

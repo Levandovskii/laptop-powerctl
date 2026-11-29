@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include "npowerctl/error.hpp"
+#include "niri-powerctl/error.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 constexpr std::chrono::milliseconds DEFAULT_TIMEOUT{5000};
 

@@ -9,5 +9,5 @@ Checks: >
   -readability-magic-numbers,
   -readability-braces-around-statements
 WarningsAsErrors: ''
-HeaderFilterRegex: 'include/npowerctl/.*'
+HeaderFilterRegex: 'include/niri-powerctl/.*'
 FormatStyle: file

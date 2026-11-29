@@ -1,4 +1,4 @@
-#include "npowerctl/display.hpp"
+#include "niri-powerctl/display.hpp"
 
 #include <charconv>
 #include <cstdlib>
@@ -6,11 +6,11 @@
 #include <print>
 #include <string>
 
-#include "npowerctl/exec.hpp"
-#include "npowerctl/log.hpp"
-#include "npowerctl/niri.hpp"
+#include "niri-powerctl/exec.hpp"
+#include "niri-powerctl/log.hpp"
+#include "niri-powerctl/niri.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 constexpr double REFRESH_TOLERANCE{0.5};

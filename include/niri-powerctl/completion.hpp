@@ -3,9 +3,9 @@
 #include <expected>
 #include <string_view>
 
-#include "npowerctl/error.hpp"
+#include "niri-powerctl/error.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 std::expected<std::string, Error> completion(std::string_view shell);
 

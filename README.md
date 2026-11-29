@@ -24,36 +24,36 @@ ctest --test-dir build
 
 ```sh
 doas sh install.sh
-npowerctl session set auto
-npowerctl status
+niri-powerctl session set auto
+niri-powerctl status
 ```
 
 `install.sh` ставит бинари в `/usr/local/bin`, делает `niri-powerctl-helper` setuid root:wheel или root:sudo (4750),
 ставит `/etc/niri-powerctl.conf`, man-страницу, zsh/bash completion, добавляет в
 `~/.config/niri/config.kdl` строки `include "power-mode.kdl"` и
-`spawn-at-startup "npowerctl" "watch"`.
+`spawn-at-startup "niri-powerctl" "watch"`.
 
-После обновления бинаря демон перезапускается командой `npowerctl watch reload` — `killall`
+После обновления бинаря демон перезапускается командой `niri-powerctl watch reload` — `killall`
 больше не нужен.
 
 ## Команды
 
 ```sh
-npowerctl status [--json]          # capacity %, charge_type, mode, пороги цвета
-npowerctl policy apply [--source ac|battery|auto] [--dry-run]
-npowerctl policy show [--json]
-npowerctl display get [--json]
-npowerctl display set [--refresh 60|165] [--vrr on|off] [--dry-run]
-npowerctl session get [--json]
-npowerctl session set eco|normal|auto
-npowerctl gpu status [--json]
-npowerctl gpu on|off [--dry-run]
-npowerctl gpu pin on|off
-npowerctl gpu run <command> [args...]      # алиас: gpu-run
-npowerctl watch [--once] | watch status | watch reload
-npowerctl config show|path|validate [--json]
-npowerctl completion bash|zsh
-npowerctl version | help [command]
+niri-powerctl status [--json]          # capacity %, charge_type, mode, пороги цвета
+niri-powerctl policy apply [--source ac|battery|auto] [--dry-run]
+niri-powerctl policy show [--json]
+niri-powerctl display get [--json]
+niri-powerctl display set [--refresh 60|165] [--vrr on|off] [--dry-run]
+niri-powerctl session get [--json]
+niri-powerctl session set eco|normal|auto
+niri-powerctl gpu status [--json]
+niri-powerctl gpu on|off [--dry-run]
+niri-powerctl gpu pin on|off
+niri-powerctl gpu run <command> [args...]      # алиас: gpu-run
+niri-powerctl watch [--once] | watch status | watch reload
+niri-powerctl config show|path|validate [--json]
+niri-powerctl completion bash|zsh
+niri-powerctl version | help [command]
 ```
 
 Цвет: по умолчанию `auto` — только на терминале, с учётом `NO_COLOR` и `TERM=dumb`;
@@ -65,20 +65,20 @@ npowerctl version | help [command]
 
 ## Конфигурация
 
-Слои, побеждает последний: `/etc/niri-powerctl.conf`, `~/.config/npowerctl/config`, затем каждый
-`--config <file>`. `npowerctl config show` печатает действующие значения и файл-источник.
+Слои, побеждает последний: `/etc/niri-powerctl.conf`, `~/.config/niri-powerctl/config`, затем каждый
+`--config <file>`. `niri-powerctl config show` печатает действующие значения и файл-источник.
 
 Основные ключи: `AC_PROFILE`, `BATTERY_PROFILE`, `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`,
 `AC_VRR`, `BATTERY_VRR`, `GPU_ECO`, `AUDIO_POWER_SAVE`, `WIFI_POWER_SAVE`,
 `USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `TRICKLE_CHARGE`, `POLL_INTERVAL_MS`.
 Выход и режимы можно не задавать: они определяются из `niri msg outputs`
-(самый быстрый режим для AC, ближайший к 60 Гц для батареи). Полное описание — `man npowerctl`.
+(самый быстрый режим для AC, ближайший к 60 Гц для батареи). Полное описание — `man niri-powerctl`.
 
 ## Eco-сессия
 
-`npowerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
+`niri-powerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
 `debug { ignore-drm-device ... }`. После перелогина niri не держит `/dev/nvidia*`, и
-`npowerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
+`niri-powerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
 игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu run` работают.
 Режим сессии не меняет CPU-профиль: он всегда следует источнику питания (`ac` → `balanced`,
 `battery` → `power-saver`).

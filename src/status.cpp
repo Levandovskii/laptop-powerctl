@@ -1,4 +1,4 @@
-#include "npowerctl/status.hpp"
+#include "niri-powerctl/status.hpp"
 
 #include <array>
 #include <charconv>
@@ -9,15 +9,15 @@
 #include <string>
 #include <string_view>
 
-#include "npowerctl/color.hpp"
-#include "npowerctl/display.hpp"
-#include "npowerctl/exec.hpp"
-#include "npowerctl/gpu.hpp"
-#include "npowerctl/json.hpp"
-#include "npowerctl/niri.hpp"
-#include "npowerctl/sysfs.hpp"
+#include "niri-powerctl/color.hpp"
+#include "niri-powerctl/display.hpp"
+#include "niri-powerctl/exec.hpp"
+#include "niri-powerctl/gpu.hpp"
+#include "niri-powerctl/json.hpp"
+#include "niri-powerctl/niri.hpp"
+#include "niri-powerctl/sysfs.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 std::optional<int> toInt(std::string_view text) {

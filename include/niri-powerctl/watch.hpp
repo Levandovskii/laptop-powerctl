@@ -6,11 +6,11 @@
 #include <functional>
 #include <string>
 
-#include "npowerctl/config.hpp"
-#include "npowerctl/error.hpp"
-#include "npowerctl/power.hpp"
+#include "niri-powerctl/config.hpp"
+#include "niri-powerctl/error.hpp"
+#include "niri-powerctl/power.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 struct WatchIo {
     std::function<PowerSource()> readSource;

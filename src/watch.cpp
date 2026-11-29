@@ -1,4 +1,4 @@
-#include "npowerctl/watch.hpp"
+#include "niri-powerctl/watch.hpp"
 
 #include <cerrno>
 #include <csignal>
@@ -16,10 +16,10 @@
 #include <string_view>
 #include <utility>
 
-#include "npowerctl/exec.hpp"
-#include "npowerctl/log.hpp"
+#include "niri-powerctl/exec.hpp"
+#include "niri-powerctl/log.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 constexpr int DRIFT_RETRY_TICKS{15};

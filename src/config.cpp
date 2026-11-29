@@ -1,4 +1,4 @@
-#include "npowerctl/config.hpp"
+#include "niri-powerctl/config.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -6,10 +6,10 @@
 #include <fstream>
 #include <string_view>
 
-#include "npowerctl/color.hpp"
-#include "npowerctl/log.hpp"
+#include "niri-powerctl/color.hpp"
+#include "niri-powerctl/log.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 std::string_view trimView(std::string_view text) {
@@ -142,7 +142,7 @@ std::string configOrigin(const Config& config, std::string_view key) {
 }
 
 std::filesystem::path systemConfigPath() {
-    if (const char* override = std::getenv("NPOWERCTL_SYSTEM_CONFIG");
+    if (const char* override = std::getenv("NIRI_POWERCTL_SYSTEM_CONFIG");
         override != nullptr && *override != '\0')
         return override;
     return "/etc/niri-powerctl.conf";

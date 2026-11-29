@@ -6,9 +6,9 @@
 #include <string_view>
 #include <vector>
 
-#include "npowerctl/error.hpp"
+#include "niri-powerctl/error.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 struct OutputState {
     std::string name;

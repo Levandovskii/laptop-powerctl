@@ -1,4 +1,4 @@
-#include "npowerctl/pm.hpp"
+#include "niri-powerctl/pm.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,12 +13,12 @@
 #include <unistd.h>
 #include <vector>
 
-#include "npowerctl/exec.hpp"
-#include "npowerctl/log.hpp"
-#include "npowerctl/paths.hpp"
-#include "npowerctl/sysfs.hpp"
+#include "niri-powerctl/exec.hpp"
+#include "niri-powerctl/log.hpp"
+#include "niri-powerctl/paths.hpp"
+#include "niri-powerctl/sysfs.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 constexpr std::string_view KEY_AUDIO{"audio_power_save"};

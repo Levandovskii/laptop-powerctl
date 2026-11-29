@@ -1,13 +1,13 @@
-#include "npowerctl/niri.hpp"
+#include "niri-powerctl/niri.hpp"
 
 #include <array>
 #include <charconv>
 #include <cmath>
 #include <string>
 
-#include "npowerctl/exec.hpp"
+#include "niri-powerctl/exec.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 std::string_view trimView(std::string_view text) {

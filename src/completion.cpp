@@ -1,9 +1,9 @@
-#include "npowerctl/completion.hpp"
+#include "niri-powerctl/completion.hpp"
 
 #include <string>
 #include <vector>
 
-namespace npowerctl {
+namespace niri_powerctl {
 namespace {
 
 const std::vector<std::string_view>& commands() {
@@ -59,13 +59,13 @@ std::string join(const std::vector<std::string_view>& items, std::string_view se
 
 std::expected<std::string, Error> completion(std::string_view shell) {
     if (shell == "bash") {
-        return "# bash completion for npowerctl\n"
+        return "# bash completion for niri-powerctl\n"
                "complete -W \"" +
-               join(commands(), " ") + " " + join(subcommands(), " ") + "\" npowerctl\n";
+               join(commands(), " ") + " " + join(subcommands(), " ") + "\" niri-powerctl\n";
     }
     if (shell == "zsh") {
-        std::string script = "#compdef npowerctl\n"
-                             "_npowerctl() {\n"
+        std::string script = "#compdef niri-powerctl\n"
+                             "_niri-powerctl() {\n"
                              "    local -a commands\n"
                              "    commands=(\n";
         for (const auto command : commands())
@@ -75,7 +75,7 @@ std::expected<std::string, Error> completion(std::string_view shell) {
         script += "    )\n"
                   "    _describe 'command' commands\n"
                   "}\n"
-                  "_npowerctl \"$@\"\n";
+                  "_niri-powerctl \"$@\"\n";
         return script;
     }
     return std::unexpected(Error::Unsupported);

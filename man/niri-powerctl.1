@@ -1,8 +1,8 @@
-.TH NPOWERCTL 1 "2026-11-28" "npowerctl 0.2.0" "User Commands"
+.TH NIRI-POWERCTL 1 "2026-11-28" "niri-powerctl 0.2.0" "User Commands"
 .SH NAME
-npowerctl \- power policy, display mode and dGPU control for niri laptops
+niri-powerctl \- power policy, display mode and dGPU control for niri laptops
 .SH SYNOPSIS
-.B npowerctl
+.B niri-powerctl
 .RB [ \-\-root
 .IR dir ]
 .RB [ \-\-config
@@ -11,12 +11,12 @@ npowerctl \- power policy, display mode and dGPU control for niri laptops
 .I command
 .RI [ arguments ]
 
-.B npowerctl
+.B niri-powerctl
 .IR command " ["
 .B \-\-dry-run
 .IR "] [" arguments "]"
 .SH DESCRIPTION
-.B npowerctl
+.B niri-powerctl
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
@@ -26,7 +26,7 @@ eco session, it unloads the NVIDIA kernel modules.
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
 is treated as a deliberate choice and is kept until the power source changes. Running
-.B "npowerctl policy apply"
+.B "niri-powerctl policy apply"
 restores the configured policy without touching the cable.
 .PP
 The tool never calls
@@ -98,7 +98,7 @@ Load the modules, write a process pin, run the command with inherited standard s
 release the pin and unload the modules. The exit status of the command is propagated.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
-started, or the modules cannot be loaded or released, npowerctl exits with 1.
+started, or the modules cannot be loaded or released, niri-powerctl exits with 1.
 .TP
 .B watch [\-\-once]
 Follow the power source in the foreground. Only one instance may run; the second exits with
@@ -245,7 +245,7 @@ Watch polling interval, clamped to at least 200.
 .I /etc/niri-powerctl.conf
 System configuration.
 .TP
-.I ~/.config/npowerctl/config
+.I ~/.config/niri-powerctl/config
 User configuration, overrides the system file.
 .TP
 .I ~/.config/niri/power-mode.kdl
@@ -291,25 +291,25 @@ Refused by a precondition: GPU busy, GPU pinned, another watch instance, no runn
 Preview what happens when the charger is removed:
 .PP
 .RS 4
-npowerctl policy apply --source battery \-\-dry-run
+niri-powerctl policy apply --source battery \-\-dry-run
 .RE
 .PP
 Keep 60 Hz on battery and restore 165 Hz on AC, then follow the source:
 .PP
 .RS 4
-npowerctl watch
+niri-powerctl watch
 .RE
 .PP
 Run one CUDA program and release the GPU afterwards:
 .PP
 .RS 4
-npowerctl gpu run ./train \-\-epochs 3
+niri-powerctl gpu run ./train \-\-epochs 3
 .RE
 .PP
 Prepare an eco session for the next login:
 .PP
 .RS 4
-npowerctl session set eco
+niri-powerctl session set eco
 .RE
 .SH NOTES
 Whether a discrete GPU can be powered off at runtime depends on the platform: it needs ACPI

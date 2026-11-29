@@ -7,12 +7,12 @@
 #include <string>
 #include <string_view>
 
-#include "npowerctl/config.hpp"
-#include "npowerctl/error.hpp"
-#include "npowerctl/gpu.hpp"
-#include "npowerctl/power.hpp"
+#include "niri-powerctl/config.hpp"
+#include "niri-powerctl/error.hpp"
+#include "niri-powerctl/gpu.hpp"
+#include "niri-powerctl/power.hpp"
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 struct PmKnob {
     std::string_view key;

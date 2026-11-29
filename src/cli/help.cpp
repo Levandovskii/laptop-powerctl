@@ -1,10 +1,10 @@
-#include "npowerctl/cli.hpp"
+#include "niri-powerctl/cli.hpp"
 
 #include <print>
 #include <string>
 #include <vector>
 
-namespace npowerctl::cli {
+namespace niri_powerctl::cli {
 
 const std::vector<CommandHelp>& commandTable() {
     static const std::vector<CommandHelp> table{
@@ -14,7 +14,7 @@ const std::vector<CommandHelp>& commandTable() {
             .description = "Print the power source, battery charge, active PPD profile, NVIDIA "
                            "module state and "
                            "the niri output mode.",
-            .examples = {"npowerctl status", "npowerctl status --json | jq .profile"},
+            .examples = {"niri-powerctl status", "niri-powerctl status --json | jq .profile"},
         },
         {
             .name = "policy",
@@ -30,8 +30,8 @@ const std::vector<CommandHelp>& commandTable() {
                            "hand is kept until the power source changes.",
             .examples =
                 {
-                    "npowerctl policy show",
-                    "npowerctl policy apply --source battery --dry-run",
+                    "niri-powerctl policy show",
+                    "niri-powerctl policy apply --source battery --dry-run",
                 },
         },
         {
@@ -41,7 +41,7 @@ const std::vector<CommandHelp>& commandTable() {
             .description = "Read or change the output mode and variable refresh rate directly. "
                            "This bypasses the "
                            "policy: the next power source change puts the mode back.",
-            .examples = {"npowerctl display get", "npowerctl display set --refresh 60"},
+            .examples = {"niri-powerctl display get", "niri-powerctl display set --refresh 60"},
         },
         {
             .name = "session",
@@ -50,11 +50,12 @@ const std::vector<CommandHelp>& commandTable() {
             .description =
                 "Choose the niri session mode by rewriting the power-mode.kdl include. eco makes "
                 "the "
-                "compositor ignore the discrete GPU, which allows npowerctl to unload it; normal "
+                "compositor ignore the discrete GPU, which allows niri-powerctl to unload it; "
+                "normal "
                 "restores "
                 "PRIME offload; auto picks eco on battery. The change needs a relogin and does not "
                 "change the CPU profile.",
-            .examples = {"npowerctl session get", "npowerctl session set eco"},
+            .examples = {"niri-powerctl session get", "niri-powerctl session set eco"},
         },
         {
             .name = "gpu",
@@ -66,7 +67,7 @@ const std::vector<CommandHelp>& commandTable() {
                 "modules. gpu run loads the device for one command and releases it afterwards, "
                 "returning the command exit status unchanged. Unloading is refused with exit "
                 "code 3 while the GPU is pinned or a process holds its DRM nodes.",
-            .examples = {"npowerctl gpu status", "npowerctl gpu run ./train --epochs 3"},
+            .examples = {"niri-powerctl gpu status", "niri-powerctl gpu run ./train --epochs 3"},
         },
         {
             .name = "watch",
@@ -78,35 +79,35 @@ const std::vector<CommandHelp>& commandTable() {
                 "run. "
                 "watch status reports whether the daemon is running; watch reload signals it so it "
                 "re-applies without a restart.",
-            .examples = {"npowerctl watch", "npowerctl watch reload"},
+            .examples = {"niri-powerctl watch", "niri-powerctl watch reload"},
         },
         {
             .name = "config",
             .synopsis = "config show [--json] | config path | config validate",
             .description =
                 "Inspect the configuration layers: /etc/niri-powerctl.conf, then "
-                "~/.config/npowerctl/config, "
+                "~/.config/niri-powerctl/config, "
                 "then every --config file. Later layers win; config show prints the origin of each "
                 "value, config validate fails on unknown keys.",
-            .examples = {"npowerctl config show", "npowerctl config validate"},
+            .examples = {"niri-powerctl config show", "niri-powerctl config validate"},
         },
         {
             .name = "completion",
             .synopsis = "completion bash|zsh",
             .description = "Print a shell completion script.",
-            .examples = {"npowerctl completion zsh > ~/.zsh/completions/_powerctl"},
+            .examples = {"niri-powerctl completion zsh > ~/.zsh/completions/_powerctl"},
         },
         {
             .name = "version",
             .synopsis = "version",
             .description = "Print the version.",
-            .examples = {"npowerctl version"},
+            .examples = {"niri-powerctl version"},
         },
         {
             .name = "help",
             .synopsis = "help [command]",
             .description = "Print usage, or the help of one command.",
-            .examples = {"npowerctl help", "npowerctl help policy"},
+            .examples = {"niri-powerctl help", "niri-powerctl help policy"},
         },
     };
     return table;
@@ -164,11 +165,12 @@ void printCommandHelp(std::FILE* stream, std::string_view command) {
 void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "usage: {} [OPTIONS] <command> [arguments]", program);
     std::println(stream, "");
-    printWrapped(stream,
-                 "npowerctl keeps the machine in a state that matches its power source. A policy "
-                 "bundles every setting for a source; the other groups change one aspect at a "
-                 "time, outside the policy.",
-                 78);
+    printWrapped(
+        stream,
+        "niri-powerctl keeps the machine in a state that matches its power source. A policy "
+        "bundles every setting for a source; the other groups change one aspect at a "
+        "time, outside the policy.",
+        78);
     std::println(stream, "");
     std::println(stream, "commands:");
     std::println(stream, "  status [--json]              power source, charge, PPD profile, dGPU");

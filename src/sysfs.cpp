@@ -1,10 +1,10 @@
-#include "npowerctl/sysfs.hpp"
+#include "niri-powerctl/sysfs.hpp"
 
 #include <fstream>
 #include <iterator>
 #include <string>
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 std::expected<std::string, Error> readSysfs(const std::filesystem::path& root,
                                             std::string_view relativePath) {

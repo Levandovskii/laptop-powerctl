@@ -1,10 +1,10 @@
-#include "npowerctl/session.hpp"
+#include "niri-powerctl/session.hpp"
 
 #include <cstdlib>
 #include <fstream>
 #include <string>
 
-namespace npowerctl {
+namespace niri_powerctl {
 
 std::string sessionContent(bool eco, std::span<const std::string> nodes) {
     if (!eco)

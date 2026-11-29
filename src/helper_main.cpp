@@ -1,4 +1,4 @@
-#include "npowerctl/pm.hpp"
+#include "niri-powerctl/pm.hpp"
 
 #include <array>
 #include <cstdio>
@@ -11,10 +11,10 @@
 
 namespace {
 
-int exitCodeFor(npowerctl::Error error) {
-    if (error == npowerctl::Error::Busy)
+int exitCodeFor(niri_powerctl::Error error) {
+    if (error == niri_powerctl::Error::Busy)
         return 3;
-    if (error == npowerctl::Error::Invalid)
+    if (error == niri_powerctl::Error::Invalid)
         return 2;
     return 1;
 }
@@ -29,54 +29,55 @@ void printUsage(std::string_view program) {
 
 using Arguments = std::span<const std::string_view>;
 
-int handleGpuOff(Arguments arguments, const npowerctl::GpuPaths& paths) {
+int handleGpuOff(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
     (void)arguments;
-    const auto result = npowerctl::helperGpuOff(paths);
+    const auto result = niri_powerctl::helperGpuOff(paths);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleGpuOn(Arguments arguments, const npowerctl::GpuPaths& paths) {
+int handleGpuOn(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
     (void)arguments;
-    const auto result = npowerctl::helperGpuOn(paths);
+    const auto result = niri_powerctl::helperGpuOn(paths);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handlePmSet(Arguments arguments, const npowerctl::GpuPaths& paths) {
-    const auto result = npowerctl::helperPmSet(paths.sysfsRoot, arguments[0], arguments[1]);
+int handlePmSet(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+    const auto result = niri_powerctl::helperPmSet(paths.sysfsRoot, arguments[0], arguments[1]);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleProfileSet(Arguments arguments, const npowerctl::GpuPaths& paths) {
+int handleProfileSet(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
     (void)paths;
-    const auto result = npowerctl::helperProfileSet(arguments[0]);
+    const auto result = niri_powerctl::helperProfileSet(arguments[0]);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handlePpdAction(Arguments arguments, const npowerctl::GpuPaths& paths) {
+int handlePpdAction(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
     (void)paths;
     const bool enable = arguments[1] == "on";
     if (!enable && arguments[1] != "off")
         return 2;
-    const auto result = npowerctl::helperPpdAction(arguments[0], enable);
+    const auto result = niri_powerctl::helperPpdAction(arguments[0], enable);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleGpuRuntimePm(Arguments arguments, const npowerctl::GpuPaths& paths) {
+int handleGpuRuntimePm(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
     if (arguments[0] != "auto" && arguments[0] != "on")
         return 2;
-    const auto result = npowerctl::helperGpuRuntimePm(paths, arguments[0] == "auto");
+    const auto result = niri_powerctl::helperGpuRuntimePm(paths, arguments[0] == "auto");
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleUsbAutosuspend(Arguments arguments, const npowerctl::GpuPaths& paths) {
-    const auto result = npowerctl::helperUsbAutosuspend(paths.sysfsRoot, arguments[0] == "auto");
+int handleUsbAutosuspend(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+    const auto result =
+        niri_powerctl::helperUsbAutosuspend(paths.sysfsRoot, arguments[0] == "auto");
     return result ? 0 : exitCodeFor(result.error());
 }
 
 struct Operation {
     std::string_view name;
     std::size_t argumentCount;
-    int (*run)(Arguments, const npowerctl::GpuPaths&);
+    int (*run)(Arguments, const niri_powerctl::GpuPaths&);
 };
 
 constexpr Operation OP_GPU_OFF{
@@ -127,7 +128,7 @@ constexpr std::array OPERATIONS{
 }
 
 int main(int argc, char** argv) {
-    if (!npowerctl::callerAllowed()) {
+    if (!niri_powerctl::callerAllowed()) {
         std::println(stderr, "niri-powerctl-helper: caller is not in group wheel or sudo");
         return 1;
     }
@@ -143,7 +144,7 @@ int main(int argc, char** argv) {
     }
     const std::string_view name{argv[1]};
     const auto provided = static_cast<std::size_t>(argc - 2);
-    const npowerctl::GpuPaths paths = npowerctl::gpuPathsDefault();
+    const niri_powerctl::GpuPaths paths = niri_powerctl::gpuPathsDefault();
     for (const auto& operation : OPERATIONS) {
         if (operation.name != name)
             continue;

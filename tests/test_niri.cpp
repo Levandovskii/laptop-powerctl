@@ -4,7 +4,7 @@
 #include <sstream>
 #include <string>
 
-#include "npowerctl/niri.hpp"
+#include "niri-powerctl/niri.hpp"
 
 namespace {
 
@@ -18,7 +18,7 @@ std::string fixtureText() {
 }
 
 TEST_CASE("output state is parsed") {
-    const auto state = npowerctl::parseOutputs(fixtureText());
+    const auto state = niri_powerctl::parseOutputs(fixtureText());
     REQUIRE(state.name == "eDP-1");
     REQUIRE(state.modeLine == "2560x1600 @ 165.019 Hz (preferred)");
     REQUIRE(state.mode == "2560x1600@165.019");
@@ -33,20 +33,20 @@ TEST_CASE("output state is parsed") {
 }
 
 TEST_CASE("output is selected by name") {
-    REQUIRE(npowerctl::parseOutputs(fixtureText(), "eDP-1").name == "eDP-1");
-    REQUIRE(npowerctl::parseOutputs(fixtureText(), "HDMI-A-1").name.empty());
+    REQUIRE(niri_powerctl::parseOutputs(fixtureText(), "eDP-1").name == "eDP-1");
+    REQUIRE(niri_powerctl::parseOutputs(fixtureText(), "HDMI-A-1").name.empty());
 }
 
 TEST_CASE("empty text yields empty state") {
-    const auto state = npowerctl::parseOutputs("");
+    const auto state = niri_powerctl::parseOutputs("");
     REQUIRE(state.name.empty());
     REQUIRE(state.modeLine.empty());
     REQUIRE(state.modes.empty());
 }
 
 TEST_CASE("display defaults pick the fastest and the 60 Hz mode") {
-    const auto state = npowerctl::parseOutputs(fixtureText());
-    const auto defaults = npowerctl::displayDefaults(state);
+    const auto state = niri_powerctl::parseOutputs(fixtureText());
+    const auto defaults = niri_powerctl::displayDefaults(state);
     REQUIRE(defaults.has_value());
     REQUIRE(defaults->output == "eDP-1");
     REQUIRE(defaults->acMode == "2560x1600@165.019");
@@ -54,7 +54,7 @@ TEST_CASE("display defaults pick the fastest and the 60 Hz mode") {
 }
 
 TEST_CASE("display defaults need modes") {
-    npowerctl::OutputState empty;
+    niri_powerctl::OutputState empty;
     empty.name = "eDP-1";
-    REQUIRE_FALSE(npowerctl::displayDefaults(empty).has_value());
+    REQUIRE_FALSE(niri_powerctl::displayDefaults(empty).has_value());
 }
