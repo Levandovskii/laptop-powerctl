@@ -6,20 +6,25 @@
 
 namespace npowerctl {
 
-std::string_view sessionContent(bool eco) {
+std::string sessionContent(bool eco, std::span<const std::string> nodes) {
     if (!eco)
         return {};
-    return "debug {\n"
-           "    ignore-drm-device \"/dev/dri/card1\"\n"
-           "    ignore-drm-device \"/dev/dri/renderD129\"\n"
-           "}\n";
+    std::string text{"debug {\n"};
+    for (const auto& node : nodes) {
+        text += "    ignore-drm-device \"";
+        text += node;
+        text += "\"\n";
+    }
+    text += "}\n";
+    return text;
 }
 
-std::expected<void, Error> sessionWrite(const std::filesystem::path& include, bool eco) {
+std::expected<void, Error>
+sessionWrite(const std::filesystem::path& include, bool eco, std::span<const std::string> nodes) {
     std::ofstream file{include, std::ios::trunc};
     if (!file.is_open())
         return std::unexpected(Error::Io);
-    const std::string_view content = sessionContent(eco);
+    const std::string content = sessionContent(eco, nodes);
     file.write(content.data(), static_cast<std::streamsize>(content.size()));
     file.flush();
     if (!file)

@@ -11,6 +11,7 @@
 
 #include "npowerctl/color.hpp"
 #include "npowerctl/exec.hpp"
+#include "npowerctl/gpu.hpp"
 #include "npowerctl/json.hpp"
 #include "npowerctl/niri.hpp"
 #include "npowerctl/sysfs.hpp"
@@ -111,7 +112,7 @@ struct StatusReport {
     std::optional<std::string> profile;
     std::optional<std::string> chargeTypes;
     std::optional<OutputState> output;
-    bool gpuLoaded{false};
+    std::string gpu;
 };
 
 std::optional<std::string> trimLine(std::string text) {
@@ -134,8 +135,19 @@ StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
         report.profile = trimLine(captured->text);
     if (auto output = currentOutput(); output)
         report.output = *output;
-    report.gpuLoaded =
-        sysfsExists(sysfsRoot, "module/nvidia_drm") || sysfsExists(sysfsRoot, "module/nvidia");
+    GpuPaths gpuPaths;
+    gpuPaths.sysfsRoot = sysfsRoot;
+    const GpuDevice device = gpuDetect(gpuPaths);
+    if (device.vendor == GpuVendor::None) {
+        report.gpu = "none";
+    } else if (device.vendor == GpuVendor::Nvidia) {
+        report.gpu =
+            sysfsExists(sysfsRoot, "module/nvidia_drm") || sysfsExists(sysfsRoot, "module/nvidia")
+                ? "loaded"
+                : "unloaded";
+    } else {
+        report.gpu = device.runtimeStatus.empty() ? "unknown" : device.runtimeStatus;
+    }
     return report;
 }
 
@@ -149,7 +161,7 @@ void printJsonStatus(const StatusReport& report) {
                  report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
                  optionalString(report.state),
                  optionalString(report.profile),
-                 report.gpuLoaded ? "loaded" : "unloaded",
+                 report.gpu,
                  optionalString(report.chargeTypes),
                  report.chargeTypes ? optionalString(activeChargeType(*report.chargeTypes))
                                     : "null",
@@ -183,9 +195,10 @@ void printHumanStatus(const StatusReport& report, const Config& config) {
     const std::string profileText = report.profile.value_or("unknown");
     std::println("profile: {}", paintOut(profileText, profileColor(profileText)));
 
-    std::println("drm: {}",
-                 report.gpuLoaded ? paintOut(std::string{markerOn()} + " loaded", COLOR_YELLOW)
-                                  : paintOut(std::string{markerOff()} + " unloaded", COLOR_GREEN));
+    const bool gpuActive = report.gpu == "loaded" || report.gpu == "active";
+    std::println("gpu: {}",
+                 gpuActive ? paintOut(std::string{markerOn()} + " " + report.gpu, COLOR_YELLOW)
+                           : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN));
 
     if (!report.chargeTypes) {
         std::println("charge_type: absent");

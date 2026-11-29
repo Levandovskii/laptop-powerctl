@@ -61,12 +61,11 @@ const std::vector<CommandHelp>& commandTable() {
             .synopsis =
                 "gpu status [--json] | gpu on|off [--dry-run] | gpu pin on|off | gpu run <command>",
             .description =
-                "Inspect and control the NVIDIA stack. gpu run loads the modules, pins them for "
-                "the "
-                "duration of one command and unloads afterwards, returning the command exit status "
-                "unchanged. Unloading is refused with exit code 3 while the GPU is pinned or a "
-                "process "
-                "holds /dev/nvidia*.",
+                "Inspect and control the discrete GPU. The power mode is chosen per device: "
+                "runtime PM when the firmware supports D3cold, otherwise unloading the NVIDIA "
+                "modules. gpu run loads the device for one command and releases it afterwards, "
+                "returning the command exit status unchanged. Unloading is refused with exit "
+                "code 3 while the GPU is pinned or a process holds its DRM nodes.",
             .examples = {"npowerctl gpu status", "npowerctl gpu run ./train --epochs 3"},
         },
         {

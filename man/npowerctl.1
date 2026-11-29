@@ -76,15 +76,19 @@ is enabled. The change takes effect at the next login only and never changes the
 which always follows the power source.
 .TP
 .B gpu status [\-\-json]
-Print whether the NVIDIA modules are loaded, whether a pin is held and which processes keep
-.I /dev/nvidia*
+Print the vendor, the chosen power mode
+.RB ( module-unload
+or
+.BR runtime-pm ),
+the runtime power status, whether a pin is held and which processes keep the device nodes
 open.
 .TP
 .B gpu on | gpu off [\-\-dry-run]
-Load or unload the NVIDIA stack through
+Power the discrete GPU on or off through
 .BR niri-powerctl-helper .
-Unloading is refused with exit code 3 while the GPU is pinned or in use, and the holding
-processes are printed.
+The method depends on the platform: with D3cold support the helper switches PCI runtime power
+management, otherwise it unloads the NVIDIA modules. Unloading is refused with exit code 3
+while the GPU is pinned or in use, and the holding processes are printed.
 .TP
 .B gpu pin on | off
 Create or remove a manual pin. While a pin exists the GPU is never unloaded automatically.
@@ -172,7 +176,7 @@ standard error. Field names are stable:
 .IR mode ", " include
 .TP
 .B gpu status
-.IR state ", " pinned ", " busy
+.IR state ", " vendor ", " mode ", " runtime ", " pinned ", " busy
 .TP
 .B config show
 one object per key with
@@ -183,7 +187,7 @@ and
 Configuration is read as layers, later layers win:
 .RS 4
 .BR /etc/niri-powerctl.conf ,
-.BR ~/.config/npowerctl/config ,
+.BR ~/.config/niri-powerctl/config ,
 each
 .B \-\-config
 file in the order given.
@@ -307,9 +311,11 @@ Prepare an eco session for the next login:
 npowerctl session set eco
 .RE
 .SH NOTES
-Runtime D3 is not supported by this platform, so a loaded discrete GPU draws about 11 W
-regardless of its P-state. Unloading the modules is the only way to reach zero, and that
-requires the compositor to ignore the device, which is why eco mode needs a relogin.
+Whether a discrete GPU can be powered off at runtime depends on the platform: it needs ACPI
+power resources (D3cold) for the device. With them, runtime PM is used and the device stays
+available; without them, the NVIDIA modules are unloaded and the compositor must ignore the
+device, which is why eco mode needs a relogin. AMD support uses runtime PM and is experimental:
+it has not been verified on hardware.
 .PP
 Changing the PPD profile needs polkit action
 .BR org.freedesktop.UPower.PowerProfiles.switch-profile

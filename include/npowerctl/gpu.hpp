@@ -14,6 +14,18 @@
 namespace npowerctl {
 
 enum class GpuState : std::uint8_t { Loaded, Unloaded, Unknown };
+enum class GpuVendor : std::uint8_t { None, Nvidia, Amd };
+enum class GpuPowerMode : std::uint8_t { None, ModuleUnload, RuntimePm };
+
+struct GpuDevice {
+    GpuVendor vendor{GpuVendor::None};
+    GpuPowerMode mode{GpuPowerMode::None};
+    std::filesystem::path pciPath;
+    std::string cardNode;
+    std::string renderNode;
+    std::string runtimeStatus;
+    bool runtimeD3{false};
+};
 
 struct GpuPaths {
     std::filesystem::path sysfsRoot{"/sys"};
@@ -23,6 +35,10 @@ struct GpuPaths {
 };
 
 GpuPaths gpuPathsDefault();
+GpuDevice gpuDetect(const GpuPaths& paths);
+std::string_view gpuVendorName(GpuVendor vendor);
+std::string_view gpuModeName(GpuPowerMode mode);
+std::vector<std::string> gpuDrmNodes(const GpuDevice& device);
 GpuState gpuStateOf(const GpuPaths& paths);
 std::string_view gpuStateName(GpuState state);
 std::vector<pid_t> gpuBusyPids(const GpuPaths& paths);

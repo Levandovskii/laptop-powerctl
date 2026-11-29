@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "npowerctl/gpu.hpp"
+#include "npowerctl/session.hpp"
 
 namespace {
 
@@ -153,4 +154,127 @@ TEST_CASE("gpu run restores the eco state") {
     REQUIRE(*result == 0);
     REQUIRE(npowerctl::gpuStateOf(paths) == npowerctl::GpuState::Unloaded);
     REQUIRE_FALSE(npowerctl::gpuPinned(paths));
+}
+
+namespace {
+
+struct GpuTree {
+    std::filesystem::path root;
+    std::filesystem::path sysfs;
+    std::filesystem::path proc;
+
+    GpuTree() {
+        root = std::filesystem::temp_directory_path() / "npowerctl-gpu-tree";
+        std::filesystem::remove_all(root);
+        sysfs = root / "sys";
+        proc = root / "proc";
+        std::filesystem::create_directories(sysfs / "bus/pci/devices/0000:01:00.0");
+        std::filesystem::create_directories(sysfs / "class/drm");
+        std::filesystem::create_directories(proc);
+    }
+
+    ~GpuTree() {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+    }
+
+    void setAttribute(const std::filesystem::path& device, const char* name, const char* value) {
+        std::ofstream file{device / name};
+        file << value << "\n";
+    }
+
+    void addCard(const char* name, bool bootVga) {
+        const auto card = sysfs / "class/drm" / name;
+        std::filesystem::create_directories(card);
+        std::filesystem::create_symlink(sysfs / "bus/pci/devices/0000:01:00.0", card / "device");
+        (void)bootVga;
+    }
+
+    npowerctl::GpuPaths paths() const {
+        npowerctl::GpuPaths value;
+        value.sysfsRoot = sysfs;
+        value.procRoot = proc;
+        value.pinPath = root / "pin";
+        value.helperPath = "/bin/true";
+        return value;
+    }
+};
+
+}
+
+TEST_CASE("nvidia device is detected through pci and drm links") {
+    GpuTree tree;
+    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
+    tree.setAttribute(device, "vendor", "0x10de");
+    tree.setAttribute(device, "class", "0x030000");
+    tree.setAttribute(device, "boot_vga", "0");
+    std::filesystem::create_directories(device / "power");
+    tree.setAttribute(device / "power", "runtime_status", "active");
+    tree.addCard("card1", false);
+    tree.addCard("renderD129", false);
+    std::filesystem::create_directories(tree.proc / "driver/nvidia/gpus/0000:01:00.0");
+    std::ofstream{tree.proc / "driver/nvidia/gpus/0000:01:00.0/power"}
+        << "Runtime D3 status:          Not supported\n";
+
+    const auto detected = npowerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.vendor == npowerctl::GpuVendor::Nvidia);
+    REQUIRE(detected.mode == npowerctl::GpuPowerMode::ModuleUnload);
+    REQUIRE(detected.cardNode == "/dev/dri/card1");
+    REQUIRE(detected.renderNode == "/dev/dri/renderD129");
+    REQUIRE(detected.runtimeStatus == "active");
+    REQUIRE_FALSE(detected.runtimeD3);
+    REQUIRE(npowerctl::gpuDrmNodes(detected) ==
+            std::vector<std::string>{"/dev/dri/card1", "/dev/dri/renderD129"});
+}
+
+TEST_CASE("runtime d3 switches nvidia to runtime pm") {
+    GpuTree tree;
+    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
+    tree.setAttribute(device, "vendor", "0x10de");
+    tree.setAttribute(device, "class", "0x030000");
+    tree.setAttribute(device, "boot_vga", "0");
+    std::filesystem::create_directories(device / "power");
+    tree.setAttribute(device / "power", "runtime_status", "suspended");
+    std::filesystem::create_directories(tree.proc / "driver/nvidia/gpus/0000:01:00.0");
+    std::ofstream{tree.proc / "driver/nvidia/gpus/0000:01:00.0/power"}
+        << "Runtime D3 status:          Enabled\n";
+
+    const auto detected = npowerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.runtimeD3);
+    REQUIRE(detected.mode == npowerctl::GpuPowerMode::RuntimePm);
+    REQUIRE(detected.runtimeStatus == "suspended");
+}
+
+TEST_CASE("amd device uses runtime pm") {
+    GpuTree tree;
+    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
+    tree.setAttribute(device, "vendor", "0x1002");
+    tree.setAttribute(device, "class", "0x030000");
+    tree.setAttribute(device, "boot_vga", "0");
+    std::filesystem::create_directories(device / "power");
+    tree.setAttribute(device / "power", "runtime_status", "active");
+
+    const auto detected = npowerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.vendor == npowerctl::GpuVendor::Amd);
+    REQUIRE(detected.mode == npowerctl::GpuPowerMode::RuntimePm);
+}
+
+TEST_CASE("integrated gpu is ignored") {
+    GpuTree tree;
+    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
+    tree.setAttribute(device, "vendor", "0x8086");
+    tree.setAttribute(device, "class", "0x030000");
+    tree.setAttribute(device, "boot_vga", "1");
+
+    const auto detected = npowerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.vendor == npowerctl::GpuVendor::None);
+}
+
+TEST_CASE("eco include uses detected nodes") {
+    const std::vector<std::string> nodes{"/dev/dri/card2", "/dev/dri/renderD130"};
+    REQUIRE(npowerctl::sessionContent(true, nodes) ==
+            "debug {\n"
+            "    ignore-drm-device \"/dev/dri/card2\"\n"
+            "    ignore-drm-device \"/dev/dri/renderD130\"\n"
+            "}\n");
 }

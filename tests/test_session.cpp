@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "npowerctl/session.hpp"
 
@@ -25,19 +26,23 @@ struct TempDir {
 }
 
 TEST_CASE("eco include content") {
-    REQUIRE(npowerctl::sessionContent(true) == "debug {\n"
-                                               "    ignore-drm-device \"/dev/dri/card1\"\n"
-                                               "    ignore-drm-device \"/dev/dri/renderD129\"\n"
-                                               "}\n");
-    REQUIRE(npowerctl::sessionContent(false).empty());
+    const std::vector<std::string> nodes{"/dev/dri/card1", "/dev/dri/renderD129"};
+    REQUIRE(npowerctl::sessionContent(true, nodes) ==
+            "debug {\n"
+            "    ignore-drm-device \"/dev/dri/card1\"\n"
+            "    ignore-drm-device \"/dev/dri/renderD129\"\n"
+            "}\n");
+    REQUIRE(npowerctl::sessionContent(false, nodes).empty());
+    REQUIRE(npowerctl::sessionContent(true, {}) == "debug {\n}\n");
 }
 
 TEST_CASE("session write round trip") {
     TempDir directory;
     const auto include = directory.path / "power-mode.kdl";
-    REQUIRE(npowerctl::sessionWrite(include, true).has_value());
+    const std::vector<std::string> nodes{"/dev/dri/card1"};
+    REQUIRE(npowerctl::sessionWrite(include, true, nodes).has_value());
     REQUIRE(npowerctl::sessionIsEco(include));
-    REQUIRE(npowerctl::sessionWrite(include, false).has_value());
+    REQUIRE(npowerctl::sessionWrite(include, false, nodes).has_value());
     REQUIRE_FALSE(npowerctl::sessionIsEco(include));
 }
 

@@ -34,44 +34,63 @@ int parseGpuOptions(std::span<const std::string_view> arguments,
     return 0;
 }
 
-void printGpuJson(const npowerctl::GpuPaths& paths, npowerctl::GpuState state) {
+std::string stateText(const npowerctl::GpuPaths& paths, const npowerctl::GpuDevice& device) {
+    if (device.vendor == npowerctl::GpuVendor::None)
+        return "none";
+    if (device.vendor == npowerctl::GpuVendor::Nvidia)
+        return std::string{npowerctl::gpuStateName(npowerctl::gpuStateOf(paths))};
+    return device.runtimeStatus.empty() ? "unknown" : device.runtimeStatus;
+}
+
+void printGpuJson(const npowerctl::GpuPaths& paths) {
+    const auto device = npowerctl::gpuDetect(paths);
     std::string pids;
     for (const auto pid : npowerctl::gpuBusyPids(paths)) {
         if (!pids.empty())
             pids += ',';
         pids += std::to_string(pid);
     }
-    std::println(R"({{"state":"{}","pinned":{},"busy":[{}]}})",
-                 npowerctl::gpuStateName(state),
-                 npowerctl::gpuPinned(paths),
-                 pids);
+    std::println(
+        R"({{"state":"{}","vendor":"{}","mode":"{}","runtime":"{}","pinned":{},"busy":[{}]}})",
+        stateText(paths, device),
+        npowerctl::gpuVendorName(device.vendor),
+        npowerctl::gpuModeName(device.mode),
+        device.runtimeStatus,
+        npowerctl::gpuPinned(paths),
+        pids);
 }
 
-void printGpuHuman(const npowerctl::GpuPaths& paths, npowerctl::GpuState state) {
-    const bool unloaded = state == npowerctl::GpuState::Unloaded;
-    std::println("state: {} {}",
-                 unloaded ? npowerctl::markerOff() : npowerctl::markerOn(),
-                 npowerctl::paintOut(npowerctl::gpuStateName(state),
-                                     unloaded ? npowerctl::COLOR_GREEN : npowerctl::COLOR_YELLOW));
+void printGpuHuman(const npowerctl::GpuPaths& paths) {
+    const auto device = npowerctl::gpuDetect(paths);
+    const std::string state = stateText(paths, device);
+    const bool idle = state == "unloaded" || state == "suspended" || state == "none";
+    std::println(
+        "state: {} {}",
+        idle ? npowerctl::markerOff() : npowerctl::markerOn(),
+        npowerctl::paintOut(state, idle ? npowerctl::COLOR_GREEN : npowerctl::COLOR_YELLOW));
+    std::println("vendor: {}", npowerctl::gpuVendorName(device.vendor));
+    std::println("mode: {}", npowerctl::gpuModeName(device.mode));
+    if (!device.runtimeStatus.empty())
+        std::println("runtime: {}", device.runtimeStatus);
     const bool pinned = npowerctl::gpuPinned(paths);
     std::println("pinned: {}",
                  npowerctl::paintOut(pinned ? "yes" : "no",
                                      pinned ? npowerctl::COLOR_YELLOW : npowerctl::COLOR_DIM));
     const auto busy = npowerctl::gpuBusyPids(paths);
-    if (busy.empty())
+    if (busy.empty()) {
         std::println("busy: 0");
-    else
+    } else {
         std::println("busy: {}",
                      npowerctl::paintOut(std::format("{} pids {}", busy.size(), busy.front()),
                                          npowerctl::COLOR_YELLOW));
+    }
 }
 
 int gpuStatus(const npowerctl::GpuPaths& paths, bool json) {
-    const auto state = npowerctl::gpuStateOf(paths);
     if (json)
-        printGpuJson(paths, state);
+        printGpuJson(paths);
     else
-        printGpuHuman(paths, state);
+        printGpuHuman(paths);
     return 0;
 }
 

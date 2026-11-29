@@ -20,10 +20,11 @@ int exitCodeFor(npowerctl::Error error) {
 }
 
 void printUsage(std::string_view program) {
-    std::println(stderr,
-                 "usage: {} gpu-off|gpu-on|pm-set <key> <value>|profile-set <name>|"
-                 "ppd-action <name> <on|off>|usb-autosuspend <auto|on>",
-                 program);
+    std::println(
+        stderr,
+        "usage: {} gpu-off|gpu-on|gpu-pm <auto|on>|pm-set <key> <value>|profile-set <name>|"
+        "ppd-action <name> <on|off>|usb-autosuspend <auto|on>",
+        program);
 }
 
 using Arguments = std::span<const std::string_view>;
@@ -60,6 +61,13 @@ int handlePpdAction(Arguments arguments, const npowerctl::GpuPaths& paths) {
     return result ? 0 : exitCodeFor(result.error());
 }
 
+int handleGpuRuntimePm(Arguments arguments, const npowerctl::GpuPaths& paths) {
+    if (arguments[0] != "auto" && arguments[0] != "on")
+        return 2;
+    const auto result = npowerctl::helperGpuRuntimePm(paths, arguments[0] == "auto");
+    return result ? 0 : exitCodeFor(result.error());
+}
+
 int handleUsbAutosuspend(Arguments arguments, const npowerctl::GpuPaths& paths) {
     const auto result = npowerctl::helperUsbAutosuspend(paths.sysfsRoot, arguments[0] == "auto");
     return result ? 0 : exitCodeFor(result.error());
@@ -86,6 +94,11 @@ constexpr Operation OP_PM_SET{
     .argumentCount = 2,
     .run = handlePmSet,
 };
+constexpr Operation OP_GPU_PM{
+    .name = "gpu-pm",
+    .argumentCount = 1,
+    .run = handleGpuRuntimePm,
+};
 constexpr Operation OP_PROFILE_SET{
     .name = "profile-set",
     .argumentCount = 1,
@@ -105,6 +118,7 @@ constexpr std::array OPERATIONS{
     OP_GPU_OFF,
     OP_GPU_ON,
     OP_PM_SET,
+    OP_GPU_PM,
     OP_PROFILE_SET,
     OP_PPD_ACTION,
     OP_USB_AUTOSUSPEND,

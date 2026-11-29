@@ -1,5 +1,6 @@
 #include "npowerctl/cli.hpp"
 
+#include "npowerctl/gpu.hpp"
 #include "npowerctl/json.hpp"
 
 #include "npowerctl/color.hpp"
@@ -7,6 +8,7 @@
 #include "npowerctl/session.hpp"
 
 #include <print>
+#include <vector>
 
 namespace npowerctl::cli {
 namespace {
@@ -55,7 +57,17 @@ int sessionSet(const Globals& globals,
         std::println(stderr, "npowerctl: error: unknown session mode \"{}\"", mode);
         return 2;
     }
-    const auto result = npowerctl::sessionWrite(include, eco);
+    std::vector<std::string> nodes;
+    if (eco) {
+        npowerctl::GpuPaths paths = npowerctl::gpuPathsDefault();
+        paths.sysfsRoot = globals.sysfsRoot;
+        nodes = npowerctl::gpuDrmNodes(npowerctl::gpuDetect(paths));
+        if (nodes.empty())
+            return reportError(npowerctl::Error::Unsupported,
+                               "cannot find the discrete GPU DRM nodes; run `npowerctl gpu on` "
+                               "once and retry");
+    }
+    const auto result = npowerctl::sessionWrite(include, eco, nodes);
     if (!result)
         return reportError(result.error(), "cannot write the session include");
     std::println("session mode: {} (relogin required); the cpu profile is unchanged",

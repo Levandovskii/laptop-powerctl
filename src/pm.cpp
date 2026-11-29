@@ -190,6 +190,14 @@ bool callerAllowed() {
     return false;
 }
 
+std::expected<void, Error> helperGpuRuntimePm(const GpuPaths& paths, bool automatic) {
+    const auto device = gpuDetect(paths);
+    if (device.pciPath.empty())
+        return std::unexpected(Error::NotFound);
+    const auto control = device.pciPath / "power/control";
+    return writeSysfs(paths.sysfsRoot, control.string(), automatic ? "auto" : "on");
+}
+
 std::expected<void, Error> helperPpdAction(std::string_view name, bool enable) {
     if (name.empty() || name.size() > 32)
         return std::unexpected(Error::Invalid);
