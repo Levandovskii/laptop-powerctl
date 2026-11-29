@@ -93,8 +93,10 @@ int parseColorOption(std::string_view value, std::optional<niri_powerctl::ColorM
 }
 
 ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
-    invocation.globals.layers = {niri_powerctl::systemConfigPath(),
-                                 niri_powerctl::userConfigPath()};
+    invocation.globals.layers = {
+        niri_powerctl::systemConfigPath(),
+        niri_powerctl::userConfigPath(),
+    };
     ParseResult result;
     int index = 1;
     while (index < argc) {
