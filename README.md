@@ -70,7 +70,9 @@ npowerctl version | help [command]
 
 Основные ключи: `AC_PROFILE`, `BATTERY_PROFILE`, `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`,
 `AC_VRR`, `BATTERY_VRR`, `GPU_ECO`, `AUDIO_POWER_SAVE`, `WIFI_POWER_SAVE`,
-`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `TRICKLE_CHARGE`, `POLL_INTERVAL_MS`. Полное описание — `man npowerctl`.
+`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `TRICKLE_CHARGE`, `POLL_INTERVAL_MS`.
+Выход и режимы можно не задавать: они определяются из `niri msg outputs`
+(самый быстрый режим для AC, ближайший к 60 Гц для батареи). Полное описание — `man npowerctl`.
 
 ## Eco-сессия
 

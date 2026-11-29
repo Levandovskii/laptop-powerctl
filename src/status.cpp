@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "npowerctl/color.hpp"
+#include "npowerctl/display.hpp"
 #include "npowerctl/exec.hpp"
 #include "npowerctl/gpu.hpp"
 #include "npowerctl/json.hpp"
@@ -208,7 +209,10 @@ void printHumanStatus(const StatusReport& report, const Config& config) {
         std::println("charge_type: {}", *report.chargeTypes);
     }
 
-    const std::string expectedMode = onAc ? config.acMode : config.batteryMode;
+    const auto resolved = resolveDisplay(config);
+    std::string expectedMode;
+    if (resolved)
+        expectedMode = onAc ? resolved->acMode : resolved->batteryMode;
     const bool modeMatches = report.output && report.output->mode == expectedMode;
     std::println("mode: {}",
                  report.output ? paintOut(formatMode(*report.output),

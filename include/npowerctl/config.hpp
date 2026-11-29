@@ -17,9 +17,9 @@ struct Config {
 
     std::string acProfile{"balanced"};
     std::string batteryProfile{"power-saver"};
-    std::string outputName{"eDP-1"};
-    std::string acMode{"2560x1600@165.019"};
-    std::string batteryMode{"2560x1600@60.008"};
+    std::string outputName;
+    std::string acMode;
+    std::string batteryMode;
     bool acVrr{true};
     bool batteryVrr{false};
     bool gpuEco{true};

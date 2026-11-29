@@ -43,3 +43,18 @@ TEST_CASE("empty text yields empty state") {
     REQUIRE(state.modeLine.empty());
     REQUIRE(state.modes.empty());
 }
+
+TEST_CASE("display defaults pick the fastest and the 60 Hz mode") {
+    const auto state = npowerctl::parseOutputs(fixtureText());
+    const auto defaults = npowerctl::displayDefaults(state);
+    REQUIRE(defaults.has_value());
+    REQUIRE(defaults->output == "eDP-1");
+    REQUIRE(defaults->acMode == "2560x1600@165.019");
+    REQUIRE(defaults->batteryMode == "2560x1600@60.008");
+}
+
+TEST_CASE("display defaults need modes") {
+    npowerctl::OutputState empty;
+    empty.name = "eDP-1";
+    REQUIRE_FALSE(npowerctl::displayDefaults(empty).has_value());
+}

@@ -20,7 +20,14 @@ struct OutputState {
     std::vector<std::string> modes;
 };
 
+struct DisplayDefaults {
+    std::string output;
+    std::string acMode;
+    std::string batteryMode;
+};
+
 OutputState parseOutputs(std::string_view text, std::string_view outputName = {});
+std::optional<DisplayDefaults> displayDefaults(const OutputState& state);
 std::expected<OutputState, Error> currentOutput(std::string_view outputName = {});
 
 }

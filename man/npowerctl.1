@@ -198,8 +198,9 @@ Keys and defaults:
 .B AC_PROFILE\fR (balanced), .B BATTERY_PROFILE\fR (power-saver)
 PPD profile per source.
 .TP
-.B OUTPUT_NAME\fR (eDP-1), .B AC_MODE\fR (2560x1600@165.019), .B BATTERY_MODE\fR (2560x1600@60.008)
-Output and modes per source.
+.B OUTPUT_NAME\fR (auto), .B AC_MODE\fR (auto), .B BATTERY_MODE\fR (auto)
+Output and modes per source. When unset, the current niri output is used, the fastest mode for AC
+and the mode closest to 60 Hz for battery.
 .TP
 .B AC_VRR\fR (1), .B BATTERY_VRR\fR (0)
 Variable refresh rate per source.

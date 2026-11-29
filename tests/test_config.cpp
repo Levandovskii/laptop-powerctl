@@ -15,7 +15,7 @@ TEST_CASE("config defaults") {
     REQUIRE(config.has_value());
     REQUIRE(config->acProfile == "balanced");
     REQUIRE(config->batteryProfile == "power-saver");
-    REQUIRE(config->batteryMode == "2560x1600@60.008");
+    REQUIRE(config->batteryMode.empty());
     REQUIRE(config->pollIntervalMs == 2000);
     REQUIRE(config->gpuEco);
 }
@@ -40,7 +40,7 @@ TEST_CASE("poll interval is clamped") {
 TEST_CASE("unknown keys are ignored") {
     const auto config = npowerctl::loadConfig({FIXTURES / "powerctl_partial.conf"});
     REQUIRE(config.has_value());
-    REQUIRE(config->outputName == "eDP-1");
+    REQUIRE(config->outputName.empty());
 }
 
 TEST_CASE("invalid values are reported and keep the default") {

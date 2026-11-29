@@ -2,6 +2,7 @@
 
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <string>
 
 #include "npowerctl/exec.hpp"
@@ -153,6 +154,50 @@ OutputState parseOutputs(std::string_view text, std::string_view outputName) {
         }
     }
     return state;
+}
+
+std::optional<double> modeRefresh(std::string_view mode) {
+    const auto separator = mode.find('@');
+    if (separator == std::string_view::npos)
+        return std::nullopt;
+    auto text = mode.substr(separator + 1);
+    const auto space = text.find(' ');
+    if (space != std::string_view::npos)
+        text = text.substr(0, space);
+    double value{};
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || pointer != text.data() + text.size())
+        return std::nullopt;
+    return value;
+}
+
+std::optional<DisplayDefaults> displayDefaults(const OutputState& state) {
+    if (state.name.empty() || state.modes.empty())
+        return std::nullopt;
+    DisplayDefaults defaults;
+    defaults.output = state.name;
+    double highest{-1.0};
+    double closest{1e9};
+    for (const auto& mode : state.modes) {
+        const auto refresh = modeRefresh(mode);
+        if (!refresh)
+            continue;
+        if (*refresh > highest) {
+            highest = *refresh;
+            defaults.acMode = mode;
+        }
+        const double distance = std::abs(*refresh - 60.0);
+        if (distance < closest ||
+            (distance == closest && *refresh > modeRefresh(defaults.batteryMode).value_or(0.0))) {
+            closest = distance;
+            defaults.batteryMode = mode;
+        }
+    }
+    if (defaults.acMode.empty())
+        return std::nullopt;
+    if (defaults.batteryMode.empty())
+        defaults.batteryMode = defaults.acMode;
+    return defaults;
 }
 
 std::expected<OutputState, Error> currentOutput(std::string_view outputName) {

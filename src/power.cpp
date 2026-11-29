@@ -11,6 +11,7 @@
 #include "npowerctl/gpu.hpp"
 #include "npowerctl/json.hpp"
 #include "npowerctl/log.hpp"
+#include "npowerctl/niri.hpp"
 #include "npowerctl/notify.hpp"
 #include "npowerctl/paths.hpp"
 #include "npowerctl/pm.hpp"
@@ -164,7 +165,10 @@ std::expected<void, Error> applyPolicy(const Config& config,
 void printPolicy(const Config& config, PowerSource source, bool json) {
     const std::string profile{profileFor(config, source)};
     const bool battery = source == PowerSource::Battery;
-    const std::string& mode = battery ? config.batteryMode : config.acMode;
+    const auto resolved = resolveDisplay(config);
+    std::string mode;
+    if (resolved)
+        mode = battery ? resolved->batteryMode : resolved->acMode;
     const bool vrr = battery ? config.batteryVrr : config.acVrr;
     if (json) {
         std::println(R"({{"source":"{}","profile":"{}","mode":"{}","vrr":{},"gpu_eco":{}}})",
