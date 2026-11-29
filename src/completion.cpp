@@ -13,6 +13,7 @@ const std::vector<std::string_view>& commands() {
         "display",
         "session",
         "gpu",
+        "gpu-run",
         "watch",
         "config",
         "version",

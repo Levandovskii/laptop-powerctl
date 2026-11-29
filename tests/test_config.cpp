@@ -59,3 +59,12 @@ TEST_CASE("booleans accept words") {
     REQUIRE(config->batteryVrr);
     REQUIRE(config->wifiPowerSave);
 }
+
+TEST_CASE("sample configuration is valid") {
+    const auto config = niri_powerctl::loadConfig({"etc/niri-powerctl.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->unknownKeys.empty());
+    REQUIRE(config->invalidKeys.empty());
+    REQUIRE(config->batteryProfile == "power-saver");
+    REQUIRE(config->trickleCharge == "auto");
+}

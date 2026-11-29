@@ -11,8 +11,8 @@ const std::vector<CommandHelp>& commandTable() {
         {
             .name = "status",
             .synopsis = "status [--json]",
-            .description = "Print the power source, battery charge, active PPD profile, NVIDIA "
-                           "module state and "
+            .description = "Print the power source, battery charge, active PPD profile, "
+                           "discrete GPU state and "
                            "the niri output mode.",
             .examples = {"niri-powerctl status", "niri-powerctl status --json | jq .profile"},
         },
@@ -88,19 +88,19 @@ const std::vector<CommandHelp>& commandTable() {
                 "Inspect the configuration layers: /etc/niri-powerctl.conf, then "
                 "~/.config/niri-powerctl/config, "
                 "then every --config file. Later layers win; config show prints the origin of each "
-                "value, config validate fails on unknown keys.",
+                "value, config validate fails on unknown keys or invalid values.",
             .examples = {"niri-powerctl config show", "niri-powerctl config validate"},
         },
         {
             .name = "completion",
             .synopsis = "completion bash|zsh",
             .description = "Print a shell completion script.",
-            .examples = {"niri-powerctl completion zsh > ~/.zsh/completions/_powerctl"},
+            .examples = {"niri-powerctl completion zsh > ~/.zsh/completions/_niri-powerctl"},
         },
         {
             .name = "version",
             .synopsis = "version",
-            .description = "Print the version.",
+            .description = "Print the version. The same value is available as --version.",
             .examples = {"niri-powerctl version"},
         },
         {
@@ -114,6 +114,8 @@ const std::vector<CommandHelp>& commandTable() {
 }
 
 const CommandHelp* findCommand(std::string_view name) {
+    if (name == "gpu-run")
+        name = "gpu";
     for (const auto& entry : commandTable()) {
         if (entry.name == name)
             return &entry;
@@ -172,6 +174,11 @@ void printUsage(std::FILE* stream, std::string_view program) {
         "time, outside the policy.",
         78);
     std::println(stream, "");
+    std::println(stream, "examples:");
+    std::println(stream, "  niri-powerctl status");
+    std::println(stream, "  niri-powerctl policy apply --source battery --dry-run");
+    std::println(stream, "  niri-powerctl gpu run ./train --epochs 3");
+    std::println(stream, "");
     std::println(stream, "commands:");
     std::println(stream, "  status [--json]              power source, charge, PPD profile, dGPU");
     std::println(stream, "  policy apply [--source <ac|battery|auto>] [--dry-run]");
@@ -181,16 +188,17 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  session get [--json]         niri session mode");
     std::println(stream, "  session set <eco|normal|auto>");
     std::println(stream,
-                 "  gpu status [--json]          modules, pin and processes holding /dev/nvidia*");
-    std::println(stream, "  gpu on|off [--dry-run]       load or unload the nvidia stack");
+                 "  gpu status [--json]          vendor, power mode, runtime state, pin, busy");
+    std::println(stream, "  gpu on|off [--dry-run]       power the discrete GPU on or off");
     std::println(stream, "  gpu pin <on|off>             keep the dGPU loaded while a job runs");
-    std::println(stream, "  gpu run <command> [args...]  load, run, unload (alias: gpu-run)");
+    std::println(stream,
+                 "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");
     std::println(stream, "  watch status                 report whether the daemon is running");
     std::println(stream, "  watch reload                 ask the running daemon to re-apply");
     std::println(stream, "  config show [--json]         effective configuration with origins");
     std::println(stream, "  config path                  where configuration is read from");
-    std::println(stream, "  config validate              fail on unknown keys");
+    std::println(stream, "  config validate              fail on unknown keys or invalid values");
     std::println(stream, "  completion <bash|zsh>        shell completion script");
     std::println(stream, "  version                      print version");
     std::println(stream, "  help [command]               print help");

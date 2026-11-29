@@ -36,7 +36,7 @@ because any NVML query wakes the discrete GPU and defeats the saving.
 .TP
 .B status [\-\-json]
 Print the power source, battery capacity as a percentage and its state, the active PPD profile,
-whether the NVIDIA DRM module is loaded, the active charge type and the current output mode.
+the discrete GPU state, the active charge type and the current output mode.
 The capacity is coloured by level (red below 15 percent, yellow below 30), the charge type
 warns about rapid charging, and the mode is yellow when it does not match the policy for the
 current power source.
@@ -150,6 +150,9 @@ and
 JSON output is never coloured. The same setting can be given as the
 .B COLOR
 configuration key.
+.TP
+.B \-\-version
+Print the version.
 .TP
 .B \-\-verbose
 Print informational messages to standard error. Accepted before or after the command.

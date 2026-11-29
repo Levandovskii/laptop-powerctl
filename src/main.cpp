@@ -123,6 +123,10 @@ ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
             invocation.globals.verbose = true;
             niri_powerctl::setVerbose(true);
             ++index;
+        } else if (current == "--version") {
+            std::println("niri-powerctl {}", NIRI_POWERCTL_VERSION);
+            result.earlyCode = 0;
+            return result;
         } else if (current == "-h" || current == "--help") {
             niri_powerctl::cli::printUsage(stdout, argv[0]);
             result.earlyCode = 0;

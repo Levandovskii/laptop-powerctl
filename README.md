@@ -65,6 +65,9 @@ niri-powerctl version | help [command]
 
 ## Конфигурация
 
+Пример со всеми ключами и комментариями — `etc/niri-powerctl.conf`; после установки он лежит
+в `/etc/niri-powerctl.conf`.
+
 Слои, побеждает последний: `/etc/niri-powerctl.conf`, `~/.config/niri-powerctl/config`, затем каждый
 `--config <file>`. `niri-powerctl config show` печатает действующие значения и файл-источник.
 
