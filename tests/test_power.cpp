@@ -132,3 +132,17 @@ TEST_CASE("source names") {
     REQUIRE(niri_powerctl::sourceName(niri_powerctl::PowerSource::Battery) == "battery");
     REQUIRE(niri_powerctl::sourceName(niri_powerctl::PowerSource::Unknown) == "unknown");
 }
+
+TEST_CASE("mode for notifications is resolved or auto") {
+    niri_powerctl::Config config;
+    config.acMode = "1920x1080@144.000";
+    config.batteryMode = "1920x1080@60.000";
+    REQUIRE(niri_powerctl::modeForSource(config, niri_powerctl::PowerSource::Ac) ==
+            "1920x1080@144.000");
+    REQUIRE(niri_powerctl::modeForSource(config, niri_powerctl::PowerSource::Battery) ==
+            "1920x1080@60.000");
+
+    niri_powerctl::Config empty;
+    unsetenv("NIRI_SOCKET");
+    REQUIRE(niri_powerctl::modeForSource(empty, niri_powerctl::PowerSource::Ac) == "auto");
+}

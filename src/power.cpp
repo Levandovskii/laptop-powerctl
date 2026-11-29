@@ -43,6 +43,14 @@ std::string_view profileFor(const Config& config, PowerSource source) {
     return source == PowerSource::Battery ? config.batteryProfile : config.acProfile;
 }
 
+std::string modeForSource(const Config& config, PowerSource source) {
+    if (const auto resolved = resolveDisplay(config))
+        return source == PowerSource::Battery ? resolved->batteryMode : resolved->acMode;
+    const std::string& configured =
+        source == PowerSource::Battery ? config.batteryMode : config.acMode;
+    return configured.empty() ? "auto" : configured;
+}
+
 std::expected<void, Error> applyProfile(const Config& config, PowerSource source, bool dryRun) {
     const std::string profile{profileFor(config, source)};
     if (dryRun) {
@@ -94,8 +102,8 @@ bool applyGpuStep(const Config& config,
 
 void notifyApplied(const Config& config, PowerSource source) {
     const std::string summary = source == PowerSource::Battery ? "Power: battery" : "Power: AC";
-    const std::string& mode = source == PowerSource::Battery ? config.batteryMode : config.acMode;
-    const std::string body = std::format("profile={} mode={}", profileFor(config, source), mode);
+    const std::string body = std::format(
+        "profile={} mode={}", profileFor(config, source), modeForSource(config, source));
     if (const auto notified = notifySend(summary, body); !notified)
         logInfo("notification was not shown: {}", describe(notified.error()));
 }
@@ -126,12 +134,11 @@ void applyPpdTrickle(const Config& config, bool dryRun) {
 
 void printAppliedSummary(const Config& config, PowerSource source, bool sessionEco) {
     std::string_view gpuText = sessionEco ? "eco" : "session-normal";
-    const std::string& mode = source == PowerSource::Battery ? config.batteryMode : config.acMode;
     std::println(stderr,
                  "applied: source={} profile={} mode={} gpu={}",
                  sourceName(source),
                  profileFor(config, source),
-                 mode,
+                 modeForSource(config, source),
                  gpuText);
 }
 
