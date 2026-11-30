@@ -123,7 +123,9 @@ to power it now and
 .B gpu pin on
 to keep it powered for a long job that you start yourself.
 .B "gpu run"
-does both around a single command.
+does both around a single command. A manual pin does not expire; remove it with
+.B gpu pin off
+when the job is done.
 .TP
 .BI "gpu run " "command " [ arguments ...]
 Load the modules, write a process pin, run the command with inherited standard streams,

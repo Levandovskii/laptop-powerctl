@@ -63,7 +63,8 @@ const std::vector<CommandHelp>& commandTable() {
                 "Inspect and control the discrete GPU. The power mode is chosen per device: "
                 "runtime PM when the firmware supports D3cold, otherwise unloading the NVIDIA "
                 "modules. gpu on and gpu off act immediately; gpu pin on only prevents a later "
-                "unload, it does not power the GPU on; gpu run loads the device, pins it for one "
+                "unload, it does not power the GPU on, and it does not expire, so remove it with "
+                "gpu pin off when the job is done; gpu run loads the device, pins it for one "
                 "command and releases it afterwards, returning the command exit status "
                 "unchanged. Unloading is refused with exit code 3 while the GPU is pinned or a "
                 "process holds its device nodes.",
