@@ -33,6 +33,7 @@ std::expected<void, Error> helperProfileSet(std::string_view name);
 std::expected<void, Error> helperPpdAction(std::string_view name, bool enable);
 std::expected<void, Error> helperGpuRuntimePm(const GpuPaths& paths, bool automatic);
 
+void sanitizeEnvironment();
 bool callerAllowed();
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths);
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths);

@@ -19,8 +19,13 @@ TEST_CASE("successful command returns zero") {
     REQUIRE(run({"sh", "-c", "exit 0"}, std::chrono::seconds{2}) == 0);
 }
 
-TEST_CASE("failed command returns minus one") {
-    REQUIRE(run({"sh", "-c", "exit 3"}, std::chrono::seconds{2}) == -1);
+TEST_CASE("failed command reports its exit status") {
+    REQUIRE(run({"sh", "-c", "exit 3"}, std::chrono::seconds{2}) == 3);
+    REQUIRE(run({"sh", "-c", "exit 42"}, std::chrono::seconds{2}) == 42);
+}
+
+TEST_CASE("signaled command reports 128 plus the signal") {
+    REQUIRE(run({"sh", "-c", "kill -TERM $$"}, std::chrono::seconds{2}) == 128 + 15);
 }
 
 TEST_CASE("missing binary returns minus one") {
@@ -49,4 +54,14 @@ TEST_CASE("captured failure reports the exit status") {
 TEST_CASE("command exists finds shell") {
     REQUIRE(niri_powerctl::commandExists("sh"));
     REQUIRE_FALSE(niri_powerctl::commandExists("niri-powerctl-definitely-missing"));
+}
+
+TEST_CASE("captured command honours the timeout") {
+    const std::array<std::string, 3> command{"sh", "-c", "sleep 5"};
+    const auto started = std::chrono::steady_clock::now();
+    const auto output = niri_powerctl::runCaptured(command, std::chrono::milliseconds{100});
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    REQUIRE_FALSE(output.has_value());
+    REQUIRE(output.error() == niri_powerctl::Error::Spawn);
+    REQUIRE(elapsed < std::chrono::seconds{4});
 }

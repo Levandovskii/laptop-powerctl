@@ -6,10 +6,13 @@
 #include <charconv>
 #include <csignal>
 #include <cstdlib>
+#include <fcntl.h>
 #include <format>
-#include <fstream>
+#include <optional>
 #include <print>
 #include <string>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -53,7 +56,7 @@ bool holdsGpuFd(const std::filesystem::path& procRoot,
             continue;
         const auto text = target.string();
         for (const auto& prefix : prefixes) {
-            if (text.starts_with(prefix))
+            if (prefix.starts_with(NVIDIA_FD_PREFIX) ? text.starts_with(prefix) : text == prefix)
                 return true;
         }
     }
@@ -103,9 +106,14 @@ callHelper(const GpuPaths& paths, std::span<const std::string> operations, bool 
         std::println("would run: {}", join(args));
         return {};
     }
-    if (runCommandInherit(args, HELPER_TIMEOUT) != 0)
-        return std::unexpected(Error::Spawn);
-    return {};
+    const int status = runCommandInherit(args, HELPER_TIMEOUT);
+    if (status == 0)
+        return {};
+    if (status == 3)
+        return std::unexpected(Error::Busy);
+    if (status == 2)
+        return std::unexpected(Error::Invalid);
+    return std::unexpected(Error::Spawn);
 }
 
 }
@@ -121,8 +129,7 @@ std::vector<std::string> loadOrder() {
 GpuDevice fallbackDevice(const GpuPaths& paths) {
     GpuDevice device;
     if (sysfsExists(paths.sysfsRoot, "module/nvidia") ||
-        sysfsExists(paths.sysfsRoot, "module/nvidia_drm") ||
-        sysfsExists(paths.sysfsRoot, "module")) {
+        sysfsExists(paths.sysfsRoot, "module/nvidia_drm")) {
         device.vendor = GpuVendor::Nvidia;
         device.mode = GpuPowerMode::ModuleUnload;
     }
@@ -238,9 +245,21 @@ std::vector<std::string> gpuDrmNodes(const GpuDevice& device) {
 GpuPaths gpuPathsDefault() {
     GpuPaths paths;
     const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-    const std::filesystem::path base = runtime != nullptr && *runtime != '\0'
-                                           ? std::filesystem::path{runtime}
-                                           : std::filesystem::temp_directory_path();
+    std::filesystem::path base;
+    if (runtime != nullptr && *runtime != '\0') {
+        base = std::filesystem::path{runtime};
+    } else {
+        const char* home = std::getenv("HOME");
+        if (home != nullptr && *home != '\0') {
+            base = std::filesystem::path{home} / ".cache" / "niri-powerctl";
+        } else {
+            std::error_code tempError;
+            auto temp = std::filesystem::temp_directory_path(tempError);
+            if (tempError)
+                temp = std::filesystem::path{"/tmp"};
+            base = temp / ("niri-powerctl-" + std::to_string(getuid()));
+        }
+    }
     paths.pinPath = base / "niri-powerctl-gpu.pin";
     return paths;
 }
@@ -293,58 +312,153 @@ std::vector<pid_t> gpuBusyPids(const GpuPaths& paths) {
     return busy;
 }
 
-bool gpuPinned(const GpuPaths& paths) {
-    std::error_code error;
-    std::ifstream file{paths.pinPath};
-    if (!file)
-        return false;
-    int pid{0};
-    std::string token;
-    if (!(file >> token)) {
-        std::filesystem::remove(paths.pinPath, error);
-        return false;
-    }
-    if (token == "manual")
-        return true;
+namespace {
+
+int openPinFile(const std::filesystem::path& path, int flags) {
+    const int openFlags =
+        static_cast<int>(static_cast<unsigned>(flags) | static_cast<unsigned>(O_NOFOLLOW) |
+                         static_cast<unsigned>(O_CLOEXEC));
+    return ::open(path.c_str(), openFlags, 0600);
+}
+
+std::string readPin(int descriptor) {
+    std::string text;
+    std::array<char, 128> buffer{};
+    const ssize_t length = pread(descriptor, buffer.data(), buffer.size(), 0);
+    if (length <= 0)
+        return text;
+    text.assign(buffer.data(), static_cast<std::size_t>(length));
+    while (!text.empty() && std::string_view{" \t\r\n"}.contains(text.back()))
+        text.pop_back();
+    return text;
+}
+
+std::optional<pid_t> livePinPid(std::string_view text) {
+    if (text.empty())
+        return std::nullopt;
     int value{};
-    const auto [pointer, parseError] =
-        std::from_chars(token.data(), token.data() + token.size(), value);
-    if (parseError != std::errc{} || pointer != token.data() + token.size() || value <= 0) {
-        std::filesystem::remove(paths.pinPath, error);
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || pointer != text.data() + text.size() || value <= 0)
+        return std::nullopt;
+    errno = 0;
+    if (kill(static_cast<pid_t>(value), 0) == 0 || errno == EPERM)
+        return static_cast<pid_t>(value);
+    return std::nullopt;
+}
+
+bool writePin(int descriptor, std::string_view content) {
+    if (ftruncate(descriptor, 0) != 0)
+        return false;
+    std::string data{content};
+    data += '\n';
+    std::size_t offset{0};
+    while (offset < data.size()) {
+        const ssize_t written = pwrite(
+            descriptor, data.data() + offset, data.size() - offset, static_cast<off_t>(offset));
+        if (written < 0) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    return true;
+}
+
+void closePin(int descriptor, const std::filesystem::path& path, std::string_view expected) {
+    if (readPin(descriptor) == expected) {
+        std::error_code error;
+        std::filesystem::remove(path, error);
+    }
+    close(descriptor);
+}
+
+bool ensurePinDirectory(const std::filesystem::path& path) {
+    const auto parent = path.parent_path();
+    if (parent.empty())
+        return true;
+    std::error_code error;
+    if (!std::filesystem::exists(parent, error)) {
+        std::filesystem::create_directories(parent.parent_path(), error);
+        if (error)
+            return false;
+        if (::mkdir(parent.c_str(), 0700) != 0 && errno != EEXIST)
+            return false;
+    }
+    const int descriptor = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (descriptor < 0)
+        return false;
+    struct stat info{};
+    if (::fstat(descriptor, &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != getuid()) {
+        ::close(descriptor);
         return false;
     }
-    pid = value;
-    if (kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM)
+    if ((info.st_mode & static_cast<mode_t>(0777)) != 0700 && ::fchmod(descriptor, 0700) != 0) {
+        ::close(descriptor);
+        return false;
+    }
+    ::close(descriptor);
+    return true;
+}
+
+}
+
+bool gpuPinned(const GpuPaths& paths) {
+    const int descriptor = openPinFile(paths.pinPath, O_RDONLY);
+    if (descriptor < 0)
+        return false;
+    if (flock(descriptor, LOCK_SH | LOCK_NB) != 0) {
+        close(descriptor);
         return true;
+    }
+    const auto content = readPin(descriptor);
+    if (content == "manual" || livePinPid(content)) {
+        close(descriptor);
+        return true;
+    }
+    std::error_code error;
     std::filesystem::remove(paths.pinPath, error);
+    close(descriptor);
     return false;
 }
 
-static std::expected<void, Error> writePinFile(const GpuPaths& paths, std::string_view content) {
-    std::error_code error;
-    std::ofstream file{paths.pinPath, std::ios::trunc};
-    if (!file.is_open())
+std::expected<void, Error> gpuPinWrite(const GpuPaths& paths, bool pinned) {
+    if (!ensurePinDirectory(paths.pinPath))
         return std::unexpected(Error::Io);
-    file << content << '\n';
-    file.flush();
-    if (!file) {
-        std::filesystem::remove(paths.pinPath, error);
+    const int descriptor = openPinFile(paths.pinPath, pinned ? (O_RDWR | O_CREAT) : O_RDWR);
+    if (descriptor < 0) {
+        if (!pinned && errno == ENOENT)
+            return {};
         return std::unexpected(Error::Io);
     }
-    return {};
-}
-
-std::expected<void, Error> gpuPinWrite(const GpuPaths& paths, bool pinned) {
-    std::error_code error;
+    if (flock(descriptor, LOCK_EX | LOCK_NB) != 0) {
+        close(descriptor);
+        return std::unexpected(Error::Busy);
+    }
+    const auto content = readPin(descriptor);
+    if (livePinPid(content)) {
+        close(descriptor);
+        return std::unexpected(Error::Busy);
+    }
     if (!pinned) {
+        std::error_code error;
         std::filesystem::remove(paths.pinPath, error);
+        close(descriptor);
         return {};
     }
-    return writePinFile(paths, "manual");
+    if (content == "manual") {
+        close(descriptor);
+        return {};
+    }
+    const bool written = writePin(descriptor, "manual");
+    close(descriptor);
+    return written ? std::expected<void, Error>{} : std::unexpected(Error::Io);
 }
 
-std::expected<void, Error> gpuUnload(const GpuPaths& paths, bool dryRun) {
-    if (gpuPinned(paths)) {
+namespace {
+
+std::expected<void, Error> gpuUnloadImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
+    if (!ignorePin && gpuPinned(paths)) {
         logWarn("dGPU is pinned by a running gpu-run session");
         return std::unexpected(Error::Busy);
     }
@@ -371,6 +485,12 @@ std::expected<void, Error> gpuUnload(const GpuPaths& paths, bool dryRun) {
     return std::unexpected(Error::Unsupported);
 }
 
+}
+
+std::expected<void, Error> gpuUnload(const GpuPaths& paths, bool dryRun) {
+    return gpuUnloadImpl(paths, dryRun, false);
+}
+
 std::expected<void, Error> gpuLoad(const GpuPaths& paths, bool dryRun) {
     const auto device = gpuDetect(paths);
     if (device.vendor == GpuVendor::None)
@@ -388,23 +508,41 @@ std::expected<void, Error> gpuLoad(const GpuPaths& paths, bool dryRun) {
 std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::string> command) {
     if (command.empty())
         return std::unexpected(Error::Usage);
-    if (gpuPinned(paths)) {
+    const std::string owner = std::to_string(getpid());
+    if (!ensurePinDirectory(paths.pinPath)) {
+        logError("cannot create the gpu pin directory");
+        return std::unexpected(Error::Io);
+    }
+    const int descriptor = openPinFile(paths.pinPath, O_RDWR | O_CREAT);
+    if (descriptor < 0) {
+        logError("cannot open the gpu pin file");
+        return std::unexpected(Error::Io);
+    }
+    if (flock(descriptor, LOCK_EX | LOCK_NB) != 0) {
+        close(descriptor);
         logError("another gpu-run session is already active");
         return std::unexpected(Error::Busy);
     }
-    const std::string owner = std::to_string(getpid());
-    if (const auto pinned = writePinFile(paths, owner); !pinned)
-        return std::unexpected(pinned.error());
+    const auto content = readPin(descriptor);
+    if (content == "manual" || livePinPid(content)) {
+        close(descriptor);
+        logError("another gpu-run session is already active");
+        return std::unexpected(Error::Busy);
+    }
+    if (!writePin(descriptor, owner)) {
+        close(descriptor);
+        return std::unexpected(Error::Io);
+    }
 
     const auto loaded = gpuLoad(paths, false);
     if (!loaded) {
-        [[maybe_unused]] const auto cleared = gpuPinWrite(paths, false);
+        closePin(descriptor, paths.pinPath, owner);
         return std::unexpected(loaded.error());
     }
     const auto status = runCommandStatus(command);
-    [[maybe_unused]] const auto cleared = gpuPinWrite(paths, false);
-    if (const auto unloaded = gpuUnload(paths, false); !unloaded)
+    if (const auto unloaded = gpuUnloadImpl(paths, false, true); !unloaded)
         logWarn("dGPU left loaded: {}", describe(unloaded.error()));
+    closePin(descriptor, paths.pinPath, owner);
     if (!status)
         return std::unexpected(status.error());
     return *status;

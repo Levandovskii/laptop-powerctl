@@ -132,11 +132,7 @@ int main(int argc, char** argv) {
         std::println(stderr, "niri-powerctl-helper: caller is not in group wheel or sudo");
         return 1;
     }
-    unsetenv("LD_PRELOAD");
-    unsetenv("LD_LIBRARY_PATH");
-    unsetenv("LD_AUDIT");
-    unsetenv("MODPROBE_OPTIONS");
-    setenv("PATH", "/usr/sbin:/sbin:/usr/bin:/bin", 1);
+    niri_powerctl::sanitizeEnvironment();
 
     if (argc < 2) {
         printUsage(argv[0]);

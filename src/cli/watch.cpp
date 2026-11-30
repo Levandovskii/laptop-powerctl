@@ -42,7 +42,7 @@ int commandWatch(const Globals& globals,
             return 2;
         }
     }
-    const auto result = niri_powerctl::runWatch(config, globals.sysfsRoot, once);
+    const auto result = niri_powerctl::runWatch(config, globals.layers, globals.sysfsRoot, once);
     if (!result) {
         if (result.error() == niri_powerctl::Error::Busy)
             return reportError(result.error(), "another watch instance is already running");

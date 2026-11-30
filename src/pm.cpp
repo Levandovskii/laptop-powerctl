@@ -6,12 +6,14 @@
 #include <cerrno>
 #include <charconv>
 #include <climits>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <format>
 #include <grp.h>
 #include <print>
 #include <string>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <thread>
 #include <unistd.h>
@@ -165,14 +167,31 @@ std::optional<std::filesystem::path> findUsbCharging(const std::filesystem::path
     std::filesystem::directory_iterator iterator{devices, error};
     if (error)
         return std::nullopt;
+    std::vector<std::filesystem::path> matches;
     for (const auto& entry : iterator) {
         std::error_code existsError;
         if (!std::filesystem::exists(entry.path() / "usb_charging", existsError))
             continue;
-        return std::filesystem::path{"bus/platform/devices"} / entry.path().filename() /
-               "usb_charging";
+        matches.push_back(std::filesystem::path{"bus/platform/devices"} / entry.path().filename() /
+                          "usb_charging");
     }
-    return std::nullopt;
+    if (matches.empty())
+        return std::nullopt;
+    std::ranges::sort(matches);
+    if (matches.size() > 1)
+        logWarn("multiple usb_charging nodes found; using {}", matches.front().string());
+    return matches.front();
+}
+
+void sanitizeEnvironment() {
+    clearenv();
+    setenv("PATH", "/usr/sbin:/sbin:/usr/bin:/bin", 1);
+    setenv("HOME", "/root", 1);
+    setenv("LANG", "C", 1);
+    setenv("LC_ALL", "C", 1);
+    const int changed = chdir("/");
+    (void)changed;
+    umask(022);
 }
 
 bool callerAllowed() {

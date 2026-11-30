@@ -1,10 +1,15 @@
 #pragma once
 
+#include <sys/types.h>
+
+#include <chrono>
 #include <csignal>
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "niri-powerctl/config.hpp"
 #include "niri-powerctl/error.hpp"
@@ -15,14 +20,15 @@ namespace niri_powerctl {
 struct WatchIo {
     std::function<PowerSource()> readSource;
     std::function<std::expected<std::string, Error>()> readProfile;
-    std::function<std::expected<void, Error>(PowerSource)> apply;
+    std::function<std::expected<void, Error>(PowerSource, const Config&)> apply;
+    std::function<std::expected<Config, Error>()> reloadConfig;
     std::function<void(std::chrono::milliseconds)> sleep;
     volatile sig_atomic_t* stopFlag{nullptr};
     volatile sig_atomic_t* reloadRequested{nullptr};
     bool failFast{false};
 };
 
-std::expected<void, Error> watchRun(const Config& config, WatchIo& watchIo, int maxTicks);
+std::expected<void, Error> watchRun(Config config, WatchIo& watchIo, int maxTicks);
 
 class WatchLock {
   public:
@@ -44,7 +50,9 @@ class WatchLock {
 std::filesystem::path watchLockPath();
 std::optional<pid_t> watchRunning(const std::filesystem::path& lockPath);
 std::expected<void, Error> watchReload(const std::filesystem::path& lockPath);
-std::expected<void, Error>
-runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once);
+std::expected<void, Error> runWatch(Config config,
+                                    const std::vector<std::filesystem::path>& layers,
+                                    const std::filesystem::path& sysfsRoot,
+                                    bool once);
 
 }

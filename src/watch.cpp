@@ -4,6 +4,8 @@
 #include <csignal>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 #include <thread>
 #include <unistd.h>
 
@@ -11,10 +13,11 @@
 #include <charconv>
 #include <cstdint>
 #include <cstdlib>
-#include <fstream>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "niri-powerctl/exec.hpp"
 #include "niri-powerctl/log.hpp"
@@ -85,24 +88,90 @@ Action decideAction(
     return tick % DRIFT_RETRY_TICKS == 0 ? Action::Apply : Action::Skip;
 }
 
+bool lockHeld(const std::filesystem::path& lockPath) {
+    const int descriptor = open(lockPath.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+    if (descriptor < 0)
+        return false;
+    bool held{false};
+    if (flock(descriptor, LOCK_EX | LOCK_NB) == 0) {
+        flock(descriptor, LOCK_UN);
+    } else {
+        held = errno == EWOULDBLOCK;
+    }
+    close(descriptor);
+    return held;
 }
 
-std::expected<void, Error> watchRun(const Config& config, WatchIo& watchIo, int maxTicks) {
+std::optional<pid_t> lockedPid(const std::filesystem::path& lockPath) {
+    const int descriptor = open(lockPath.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (descriptor < 0)
+        return std::nullopt;
+    std::array<char, 32> buffer{};
+    const ssize_t count = read(descriptor, buffer.data(), buffer.size() - 1);
+    close(descriptor);
+    if (count <= 0)
+        return std::nullopt;
+    std::string_view text{buffer.data(), static_cast<std::size_t>(count)};
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+        text.remove_suffix(1);
+    int pid{0};
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), pid);
+    if (error != std::errc{} || pointer != text.data() + text.size() || pid <= 0)
+        return std::nullopt;
+    return static_cast<pid_t>(pid);
+}
+
+bool ensurePrivateDirectory(const std::filesystem::path& directory) {
+    std::error_code error;
+    if (!directory.parent_path().empty()) {
+        std::filesystem::create_directories(directory.parent_path(), error);
+        if (error)
+            return false;
+    }
+    if (::mkdir(directory.c_str(), 0700) == 0)
+        return true;
+    if (errno != EEXIST)
+        return false;
+    struct stat info{};
+    if (::lstat(directory.c_str(), &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != getuid())
+        return false;
+    if ((info.st_mode & static_cast<mode_t>(0777)) != static_cast<mode_t>(0700) &&
+        ::chmod(directory.c_str(), 0700) != 0)
+        return false;
+    return true;
+}
+
+}
+
+void reloadIfRequested(Config& config, WatchIo& watchIo, WatchState& state) {
+    if (watchIo.reloadRequested == nullptr || *watchIo.reloadRequested == 0)
+        return;
+    *watchIo.reloadRequested = 0;
+    if (watchIo.reloadConfig) {
+        auto reloaded = watchIo.reloadConfig();
+        if (reloaded)
+            config = std::move(*reloaded);
+        else
+            logWarn("cannot reload the configuration: {}", describe(reloaded.error()));
+    }
+    state.started = false;
+    state.failures = 0;
+    state.overrideValue.clear();
+}
+
+std::expected<void, Error> watchRun(Config config, WatchIo& watchIo, int maxTicks) {
     WatchState state;
     for (int tick = 0; maxTicks < 0 || tick < maxTicks; ++tick) {
         if (watchIo.stopFlag != nullptr && *watchIo.stopFlag != 0)
             return {};
-        if (watchIo.reloadRequested != nullptr && *watchIo.reloadRequested != 0) {
-            *watchIo.reloadRequested = 0;
-            state.started = false;
-        }
+        reloadIfRequested(config, watchIo, state);
         const PowerSource source = watchIo.readSource();
         if (source == PowerSource::Unknown) {
             watchIo.sleep(std::chrono::milliseconds{config.pollIntervalMs});
             continue;
         }
         if (decideAction(config, watchIo, source, tick, state) == Action::Apply) {
-            const auto applied = watchIo.apply(source);
+            const auto applied = watchIo.apply(source, config);
             if (!applied) {
                 if (watchIo.failFast)
                     return std::unexpected(applied.error());
@@ -132,7 +201,7 @@ WatchLock::~WatchLock() {
 }
 
 std::expected<WatchLock, Error> WatchLock::acquire(const std::filesystem::path& path) {
-    const int descriptor = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    const int descriptor = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (descriptor < 0)
         return std::unexpected(Error::Io);
     if (flock(descriptor, LOCK_EX | LOCK_NB) != 0) {
@@ -155,41 +224,41 @@ std::filesystem::path watchLockPath() {
     if (const char* runtime = std::getenv("XDG_RUNTIME_DIR");
         runtime != nullptr && *runtime != '\0')
         return std::filesystem::path{runtime} / "niri-powerctl-watch.lock";
-    return std::filesystem::temp_directory_path() / "niri-powerctl-watch.lock";
+    if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+        const auto cache = std::filesystem::path{home} / ".cache" / "niri-powerctl";
+        if (ensurePrivateDirectory(cache))
+            return cache / "watch.lock";
+    }
+    const auto directory = std::filesystem::path{"/tmp"} /
+                           ("niri-powerctl-" + std::to_string(static_cast<long long>(getuid())));
+    ensurePrivateDirectory(directory);
+    return directory / "watch.lock";
 }
 
 std::optional<pid_t> watchRunning(const std::filesystem::path& lockPath) {
-    std::ifstream file{lockPath};
-    if (!file.is_open())
+    if (!lockHeld(lockPath))
         return std::nullopt;
-    std::string line;
-    std::getline(file, line);
-    int pid{0};
-    const auto [pointer, error] = std::from_chars(line.data(), line.data() + line.size(), pid);
-    if (error != std::errc{} || pointer != line.data() + line.size() || pid <= 0)
-        return std::nullopt;
-    if (kill(static_cast<pid_t>(pid), 0) != 0 && errno != EPERM)
-        return std::nullopt;
-    return static_cast<pid_t>(pid);
+    return lockedPid(lockPath);
 }
 
 std::expected<void, Error> watchReload(const std::filesystem::path& lockPath) {
-    std::ifstream file{lockPath};
-    if (!file.is_open())
+    if (!lockHeld(lockPath))
         return std::unexpected(Error::NotFound);
-    std::string line;
-    std::getline(file, line);
-    int pid{0};
-    const auto [pointer, error] = std::from_chars(line.data(), line.data() + line.size(), pid);
-    if (error != std::errc{} || pointer != line.data() + line.size() || pid <= 0)
+    const auto pid = lockedPid(lockPath);
+    if (!pid)
         return std::unexpected(Error::NotFound);
-    if (kill(pid, SIGUSR1) != 0)
+    if (kill(*pid, SIGUSR1) != 0) {
+        if (errno == ESRCH)
+            return std::unexpected(Error::NotFound);
         return std::unexpected(Error::Io);
+    }
     return {};
 }
 
-std::expected<void, Error>
-runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once) {
+std::expected<void, Error> runWatch(Config config,
+                                    const std::vector<std::filesystem::path>& layers,
+                                    const std::filesystem::path& sysfsRoot,
+                                    bool once) {
     installHandlers();
     std::optional<WatchLock> lock;
     if (!once) {
@@ -213,14 +282,17 @@ runWatch(const Config& config, const std::filesystem::path& sysfsRoot, bool once
                     return std::expected<std::string, Error>{std::unexpected(Error::NotFound)};
                 return std::expected<std::string, Error>{text};
             },
-        .apply = [&config, &sysfsRoot](
-                     PowerSource source) { return applyPolicy(config, sysfsRoot, source, false); },
+        .apply =
+            [&sysfsRoot](PowerSource source, const Config& active) {
+                return applyPolicy(active, sysfsRoot, source, false);
+            },
+        .reloadConfig = [&layers] { return loadConfig(layers); },
         .sleep = [](std::chrono::milliseconds duration) { std::this_thread::sleep_for(duration); },
         .stopFlag = &gStopRequested,
         .reloadRequested = &gReloadRequested,
         .failFast = once,
     };
-    return watchRun(config, watchIo, once ? 1 : -1);
+    return watchRun(std::move(config), watchIo, once ? 1 : -1);
 }
 
 }

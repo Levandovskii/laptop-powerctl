@@ -1,5 +1,6 @@
 #include "niri-powerctl/exec.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <csignal>
@@ -7,6 +8,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
+#include <poll.h>
 #include <spawn.h>
 #include <string>
 #include <sys/wait.h>
@@ -29,6 +31,14 @@ std::vector<char*> toArgv(std::span<const std::string> args) {
     return argv;
 }
 
+int exitStatusOf(int status) {
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    if (WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+    return -1;
+}
+
 int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
     if (timeout.count() <= 0) {
         int status = 0;
@@ -36,18 +46,13 @@ int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
             if (errno != EINTR)
                 return -1;
         }
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-            return 0;
-        return -1;
+        return exitStatusOf(status);
     }
     std::chrono::milliseconds waited{0};
     while (waited < timeout) {
         int status = 0;
-        if (waitpid(pid, &status, WNOHANG) == pid) {
-            if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-                return 0;
-            return -1;
-        }
+        if (waitpid(pid, &status, WNOHANG) == pid)
+            return exitStatusOf(status);
         std::this_thread::sleep_for(POLL_SLICE);
         waited += POLL_SLICE;
     }
@@ -110,7 +115,67 @@ std::expected<int, Error> runCommandStatus(std::span<const std::string> args) {
     return WEXITSTATUS(status);
 }
 
-std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args) {
+void terminateChild(pid_t pid) {
+    kill(pid, SIGTERM);
+    std::chrono::milliseconds grace{0};
+    while (grace < TERM_GRACE) {
+        if (waitpid(pid, nullptr, WNOHANG) == pid)
+            return;
+        std::this_thread::sleep_for(POLL_SLICE);
+        grace += POLL_SLICE;
+    }
+    kill(pid, SIGKILL);
+    waitpid(pid, nullptr, 0);
+}
+
+std::expected<std::string, Error>
+readAll(int fileDescriptor, pid_t pid, std::chrono::milliseconds timeout) {
+    std::string text;
+    std::array<char, 4096> buffer{};
+    const bool endless = timeout.count() <= 0;
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (true) {
+        int slice{-1};
+        if (!endless) {
+            const auto remaining = deadline - std::chrono::steady_clock::now();
+            if (remaining <= std::chrono::milliseconds::zero()) {
+                terminateChild(pid);
+                return std::unexpected(Error::Spawn);
+            }
+            const auto wait = std::min(
+                std::chrono::duration_cast<std::chrono::milliseconds>(remaining), POLL_SLICE);
+            slice = static_cast<int>(wait.count());
+            if (slice <= 0)
+                slice = 1;
+        }
+        pollfd descriptor{};
+        descriptor.fd = fileDescriptor;
+        descriptor.events = POLLIN;
+        const int ready = poll(&descriptor, 1, slice);
+        if (ready < 0) {
+            if (errno == EINTR)
+                continue;
+            terminateChild(pid);
+            return std::unexpected(Error::Spawn);
+        }
+        if (ready == 0)
+            continue;
+        const ssize_t length = read(descriptor.fd, buffer.data(), buffer.size());
+        if (length > 0) {
+            text.append(buffer.data(), static_cast<std::size_t>(length));
+            continue;
+        }
+        if (length == 0)
+            return text;
+        if (errno == EINTR || errno == EAGAIN)
+            continue;
+        terminateChild(pid);
+        return std::unexpected(Error::Spawn);
+    }
+}
+
+std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args,
+                                                std::chrono::milliseconds timeout) {
     if (args.empty())
         return std::unexpected(Error::Usage);
     std::array<int, 2> descriptors{};
@@ -131,21 +196,23 @@ std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> arg
         close(descriptors[0]);
         return std::unexpected(Error::Spawn);
     }
-    std::string text;
-    std::array<char, 4096> buffer{};
-    ssize_t length = 0;
-    while ((length = read(descriptors[0], buffer.data(), buffer.size())) > 0)
-        text.append(buffer.data(), static_cast<std::size_t>(length));
+    auto text = readAll(descriptors[0], pid, timeout);
     close(descriptors[0]);
+    if (!text)
+        return std::unexpected(text.error());
     int status = 0;
     while (waitpid(pid, &status, 0) == -1) {
         if (errno != EINTR)
             return std::unexpected(Error::Spawn);
     }
     CommandOutput output;
-    output.text = std::move(text);
+    output.text = std::move(*text);
     output.status = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     return output;
+}
+
+std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args) {
+    return runCaptured(args, DEFAULT_TIMEOUT);
 }
 
 bool commandExists(std::string_view name) {

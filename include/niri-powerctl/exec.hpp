@@ -21,6 +21,8 @@ struct CommandOutput {
 };
 
 std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args);
+std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args,
+                                                std::chrono::milliseconds timeout);
 bool commandExists(std::string_view name);
 
 }
