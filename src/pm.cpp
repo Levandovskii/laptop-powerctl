@@ -3,12 +3,16 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <climits>
+#include <cstring>
+#include <fcntl.h>
 #include <format>
 #include <grp.h>
 #include <print>
 #include <string>
+#include <sys/syscall.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -216,18 +220,25 @@ std::expected<void, Error> helperPpdAction(std::string_view name, bool enable) {
 
 namespace {
 
-std::expected<void, Error> removeModuleWithRetries(const std::string& name) {
-    for (int attempt = 0; attempt < 10; ++attempt) {
-        const std::vector<std::string> args{std::string{MODPROBE}, "-r", name};
-        if (runCommand(args, std::chrono::milliseconds{3000}) == 0)
-            return {};
-        std::this_thread::sleep_for(std::chrono::milliseconds{200});
+constexpr int UNLOAD_ATTEMPTS{15};
+constexpr auto UNLOAD_PAUSE = std::chrono::milliseconds{200};
+
+std::optional<std::string> removeModule(const std::filesystem::path& sysfsRoot,
+                                        const std::string& name) {
+    if (!sysfsExists(sysfsRoot, "module/" + name))
+        return std::nullopt;
+    int lastError{0};
+    for (int attempt = 0; attempt < UNLOAD_ATTEMPTS; ++attempt) {
+        if (syscall(SYS_delete_module, name.c_str(), O_NONBLOCK) == 0)
+            return std::nullopt;
+        lastError = errno;
+        if (lastError == ENOENT)
+            return std::nullopt;
+        if (lastError != EWOULDBLOCK && lastError != EBUSY)
+            break;
+        std::this_thread::sleep_for(UNLOAD_PAUSE);
     }
-    const auto refcnt = readSysfs(std::filesystem::path{"/sys"}, "module/" + name + "/refcnt");
-    if (refcnt)
-        std::println(stderr, "module {} still has refcnt {}", name, *refcnt);
-    std::println(stderr, "cannot unload {}", name);
-    return std::unexpected(Error::Spawn);
+    return std::format("{}: {}", name, std::strerror(lastError));
 }
 
 }
@@ -246,18 +257,25 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         std::println(stderr, "dGPU busy, pids: {}", pids);
         return std::unexpected(Error::Busy);
     }
+    std::vector<std::string> failures;
     for (const auto& name : unloadOrder()) {
-        const auto result = removeModuleWithRetries(name);
-        if (!result)
-            return result;
+        if (auto failure = removeModule(paths.sysfsRoot, name))
+            failures.push_back(*failure);
     }
-    return {};
+    if (failures.empty())
+        return {};
+    for (const auto& failure : failures)
+        std::println(stderr, "cannot unload {}", failure);
+    std::println(stderr,
+                 "hint: check `niri-powerctl gpu status` for holders; if no process is listed, "
+                 "the driver is stuck and a reboot is required");
+    return std::unexpected(Error::Busy);
 }
 
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
-    if (gpuStateOf(paths) == GpuState::Loaded)
-        return {};
     for (const auto& name : loadOrder()) {
+        if (sysfsExists(paths.sysfsRoot, "module/" + name))
+            continue;
         const auto result = modprobeRun({std::string{MODPROBE}, name});
         if (!result) {
             std::println(stderr, "cannot load {}", name);

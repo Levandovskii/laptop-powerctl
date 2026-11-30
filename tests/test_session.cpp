@@ -28,12 +28,14 @@ struct TempDir {
 TEST_CASE("eco include content") {
     const std::vector<std::string> nodes{"/dev/dri/card1", "/dev/dri/renderD129"};
     REQUIRE(niri_powerctl::sessionContent(true, nodes) ==
+            "// managed by niri-powerctl: eco\n"
             "debug {\n"
             "    ignore-drm-device \"/dev/dri/card1\"\n"
             "    ignore-drm-device \"/dev/dri/renderD129\"\n"
             "}\n");
     REQUIRE(niri_powerctl::sessionContent(false, nodes).empty());
-    REQUIRE(niri_powerctl::sessionContent(true, {}) == "debug {\n}\n");
+    REQUIRE(niri_powerctl::sessionContent(true, {}) ==
+            "// managed by niri-powerctl: eco\ndebug {\n}\n");
 }
 
 TEST_CASE("session write round trip") {
@@ -44,6 +46,13 @@ TEST_CASE("session write round trip") {
     REQUIRE(niri_powerctl::sessionIsEco(include));
     REQUIRE(niri_powerctl::sessionWrite(include, false, nodes).has_value());
     REQUIRE_FALSE(niri_powerctl::sessionIsEco(include));
+}
+
+TEST_CASE("eco session without nodes is still eco") {
+    TempDir directory;
+    const auto include = directory.path / "power-mode.kdl";
+    REQUIRE(niri_powerctl::sessionWrite(include, true, {}).has_value());
+    REQUIRE(niri_powerctl::sessionIsEco(include));
 }
 
 TEST_CASE("session detection on fixtures") {

@@ -45,7 +45,7 @@ TEST_CASE("gpu state from module directory") {
     REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("sys_mod_loaded", "proc_empty")) ==
             niri_powerctl::GpuState::Loaded);
     REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("sys_mod_core", "proc_empty")) ==
-            niri_powerctl::GpuState::Loaded);
+            niri_powerctl::GpuState::Partial);
     REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("sys_mod_empty", "proc_empty")) ==
             niri_powerctl::GpuState::Unloaded);
     REQUIRE(niri_powerctl::gpuStateOf(fixturePaths("not_a_sysfs", "proc_empty")) ==
@@ -273,6 +273,7 @@ TEST_CASE("integrated gpu is ignored") {
 TEST_CASE("eco include uses detected nodes") {
     const std::vector<std::string> nodes{"/dev/dri/card2", "/dev/dri/renderD130"};
     REQUIRE(niri_powerctl::sessionContent(true, nodes) ==
+            "// managed by niri-powerctl: eco\n"
             "debug {\n"
             "    ignore-drm-device \"/dev/dri/card2\"\n"
             "    ignore-drm-device \"/dev/dri/renderD130\"\n"

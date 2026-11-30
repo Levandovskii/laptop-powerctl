@@ -142,10 +142,7 @@ StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
     if (device.vendor == GpuVendor::None) {
         report.gpu = "none";
     } else if (device.vendor == GpuVendor::Nvidia) {
-        report.gpu =
-            sysfsExists(sysfsRoot, "module/nvidia_drm") || sysfsExists(sysfsRoot, "module/nvidia")
-                ? "loaded"
-                : "unloaded";
+        report.gpu = std::string{gpuStateName(gpuStateOf(gpuPaths))};
     } else {
         report.gpu = device.runtimeStatus.empty() ? "unknown" : device.runtimeStatus;
     }
@@ -196,7 +193,8 @@ void printHumanStatus(const StatusReport& report, const Config& config) {
     const std::string profileText = report.profile.value_or("unknown");
     std::println("profile: {}", paintOut(profileText, profileColor(profileText)));
 
-    const bool gpuActive = report.gpu == "loaded" || report.gpu == "active";
+    const bool gpuActive =
+        report.gpu == "loaded" || report.gpu == "partial" || report.gpu == "active";
     std::println("gpu: {}",
                  gpuActive ? paintOut(std::string{markerOn()} + " " + report.gpu, COLOR_YELLOW)
                            : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN));

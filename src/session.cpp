@@ -9,7 +9,7 @@ namespace niri_powerctl {
 std::string sessionContent(bool eco, std::span<const std::string> nodes) {
     if (!eco)
         return {};
-    std::string text{"debug {\n"};
+    std::string text{"// managed by niri-powerctl: eco\ndebug {\n"};
     for (const auto& node : nodes) {
         text += "    ignore-drm-device \"";
         text += node;
@@ -38,7 +38,7 @@ bool sessionIsEco(const std::filesystem::path& include) {
         return false;
     std::string line;
     while (std::getline(file, line)) {
-        if (line.contains("ignore-drm-device"))
+        if (line.contains("managed by niri-powerctl: eco") || line.contains("ignore-drm-device"))
             return true;
     }
     return false;

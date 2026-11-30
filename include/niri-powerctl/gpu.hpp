@@ -13,7 +13,7 @@
 
 namespace niri_powerctl {
 
-enum class GpuState : std::uint8_t { Loaded, Unloaded, Unknown };
+enum class GpuState : std::uint8_t { Loaded, Partial, Unloaded, Unknown };
 enum class GpuVendor : std::uint8_t { None, Nvidia, Amd };
 enum class GpuPowerMode : std::uint8_t { None, ModuleUnload, RuntimePm };
 

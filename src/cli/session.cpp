@@ -8,6 +8,7 @@
 #include "niri-powerctl/session.hpp"
 
 #include <print>
+#include <unistd.h>
 #include <vector>
 
 namespace niri_powerctl::cli {
@@ -31,7 +32,7 @@ int sessionGet(const std::filesystem::path& include, std::span<const std::string
         return 0;
     }
     std::println(
-        "mode: {} {} (affects the dGPU only; the profile follows the power source)",
+        "mode: {} {}",
         eco ? niri_powerctl::markerOn() : niri_powerctl::markerOff(),
         niri_powerctl::paintOut(eco ? "eco" : "normal",
                                 eco ? niri_powerctl::COLOR_GREEN : niri_powerctl::COLOR_DIM));
@@ -47,6 +48,10 @@ int sessionSet(const Globals& globals,
         std::println(stderr, "usage: {} session set <eco|normal|auto>", program);
         return 2;
     }
+    if (geteuid() == 0)
+        return reportError(niri_powerctl::Error::Usage,
+                           "run session set as your desktop user; the setuid helper performs the "
+                           "privileged step");
     const std::string_view mode = arguments[1];
     bool eco{false};
     if (mode == "auto") {
@@ -63,16 +68,25 @@ int sessionSet(const Globals& globals,
         niri_powerctl::GpuPaths paths = niri_powerctl::gpuPathsDefault();
         paths.sysfsRoot = globals.sysfsRoot;
         nodes = niri_powerctl::gpuDrmNodes(niri_powerctl::gpuDetect(paths));
+        if (nodes.empty()) {
+            const auto loaded = niri_powerctl::gpuLoad(paths, false);
+            if (loaded)
+                nodes = niri_powerctl::gpuDrmNodes(niri_powerctl::gpuDetect(paths));
+            else
+                std::println(stderr,
+                             "warning: cannot load the discrete GPU to detect its DRM nodes: {}",
+                             niri_powerctl::describe(loaded.error()));
+        }
         if (nodes.empty())
-            return reportError(niri_powerctl::Error::Unsupported,
-                               "cannot find the discrete GPU DRM nodes; run `niri-powerctl gpu on` "
-                               "once and retry");
+            std::println(stderr,
+                         "warning: the discrete GPU DRM nodes are missing; the eco session is "
+                         "written without ignore-drm-device and will not keep niri away from the "
+                         "GPU until `niri-powerctl gpu on` creates them");
     }
     const auto result = niri_powerctl::sessionWrite(include, eco, nodes);
     if (!result)
         return reportError(result.error(), "cannot write the session include");
-    std::println("session mode: {} (relogin required); the cpu profile is unchanged",
-                 eco ? "eco" : "normal");
+    std::println("session mode: {} (relogin required)", eco ? "eco" : "normal");
     return 0;
 }
 

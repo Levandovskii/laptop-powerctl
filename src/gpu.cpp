@@ -246,9 +246,12 @@ GpuPaths gpuPathsDefault() {
 }
 
 GpuState gpuStateOf(const GpuPaths& paths) {
-    if (sysfsExists(paths.sysfsRoot, "module/nvidia_drm") ||
-        sysfsExists(paths.sysfsRoot, "module/nvidia"))
+    if (sysfsExists(paths.sysfsRoot, "module/nvidia_drm"))
         return GpuState::Loaded;
+    if (sysfsExists(paths.sysfsRoot, "module/nvidia") ||
+        sysfsExists(paths.sysfsRoot, "module/nvidia_modeset") ||
+        sysfsExists(paths.sysfsRoot, "module/nvidia_uvm"))
+        return GpuState::Partial;
     if (sysfsExists(paths.sysfsRoot, "module"))
         return GpuState::Unloaded;
     return GpuState::Unknown;
@@ -258,6 +261,8 @@ std::string_view gpuStateName(GpuState state) {
     switch (state) {
     case GpuState::Loaded:
         return "loaded";
+    case GpuState::Partial:
+        return "partial";
     case GpuState::Unloaded:
         return "unloaded";
     case GpuState::Unknown:
