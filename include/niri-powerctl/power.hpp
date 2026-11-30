@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -13,6 +14,8 @@ namespace niri_powerctl {
 
 enum class PowerSource : std::uint8_t { Ac, Battery, Unknown };
 
+std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path& sysfsRoot,
+                                                     std::string_view type);
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot);
 std::string_view sourceName(PowerSource source);
 std::string_view profileFor(const Config& config, PowerSource source);

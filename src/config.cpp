@@ -41,10 +41,18 @@ std::expected<bool, Error> parseBoolean(std::string_view text) {
 
 enum class KeyResult : std::uint8_t { Applied, Unknown, Invalid };
 
+bool validProfile(std::string_view value) {
+    return value == "performance" || value == "balanced" || value == "power-saver";
+}
+
 KeyResult applyStringKey(Config& config, std::string_view key, std::string_view value) {
     if (key == "AC_PROFILE") {
+        if (!validProfile(value))
+            return KeyResult::Invalid;
         config.acProfile = value;
     } else if (key == "BATTERY_PROFILE") {
+        if (!validProfile(value))
+            return KeyResult::Invalid;
         config.batteryProfile = value;
     } else if (key == "OUTPUT_NAME") {
         config.outputName = value;

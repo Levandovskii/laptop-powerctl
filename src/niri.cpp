@@ -64,14 +64,19 @@ std::string normalizeMode(std::string_view line) {
 
 namespace {
 
-void applyHeader(OutputState& state, std::string_view header) {
+std::string_view headerName(std::string_view header) {
     const auto open = header.rfind('(');
     if (open == std::string_view::npos)
-        return;
+        return {};
     const auto close = header.rfind(')');
     if (close == std::string_view::npos || close <= open)
-        return;
-    state.name = std::string{header.substr(open + 1, close - open - 1)};
+        return {};
+    return header.substr(open + 1, close - open - 1);
+}
+
+void applyHeader(OutputState& state, std::string_view header) {
+    if (const auto name = headerName(header); !name.empty())
+        state.name = std::string{name};
 }
 
 bool collectMode(std::string_view line, std::size_t modesIndent, OutputState& state) {
@@ -123,7 +128,7 @@ OutputState parseOutputs(std::string_view text, std::string_view outputName) {
     for (std::size_t index = 0; index < lines.size(); ++index) {
         if (!lines[index].starts_with("Output "))
             continue;
-        if (outputName.empty() || lines[index].contains(outputName)) {
+        if (outputName.empty() || headerName(lines[index]) == outputName) {
             headerIndex = index;
             break;
         }

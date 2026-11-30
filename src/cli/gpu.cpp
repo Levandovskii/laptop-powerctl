@@ -155,8 +155,14 @@ int commandGpu(const Globals& globals,
         return gpuStatus(paths, options.json);
     if (subcommand == "on" || subcommand == "off")
         return gpuPower(paths, subcommand, options.dryRun);
-    if (subcommand == "pin")
+    if (subcommand == "pin") {
+        if (options.dryRun) {
+            std::println(stderr, "niri-powerctl: error: --dry-run is not supported for gpu pin");
+            std::println(stderr, "usage: {} gpu pin <on|off>", program);
+            return 2;
+        }
         return gpuPin(paths, options.pinAction, program);
+    }
     std::println(stderr, "niri-powerctl: error: unknown gpu subcommand \"{}\"", subcommand);
     return 2;
 }

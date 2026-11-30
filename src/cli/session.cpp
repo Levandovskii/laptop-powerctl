@@ -82,6 +82,17 @@ int sessionSet(const Globals& globals,
                          "warning: the discrete GPU DRM nodes are missing; the eco session is "
                          "written without ignore-drm-device and will not keep niri away from the "
                          "GPU until `niri-powerctl gpu on` creates them");
+    } else {
+        niri_powerctl::GpuPaths paths = niri_powerctl::gpuPathsDefault();
+        paths.sysfsRoot = globals.sysfsRoot;
+        if (niri_powerctl::gpuStateOf(paths) == niri_powerctl::GpuState::Partial) {
+            const auto loaded = niri_powerctl::gpuLoad(paths, false);
+            if (!loaded)
+                std::println(stderr,
+                             "warning: cannot finish loading the discrete GPU for the normal "
+                             "session: {}",
+                             niri_powerctl::describe(loaded.error()));
+        }
     }
     const auto result = niri_powerctl::sessionWrite(include, eco, nodes);
     if (!result)

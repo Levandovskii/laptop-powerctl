@@ -1,0 +1,11 @@
+Output "Vendor Model" (eDP-10)
+  Current mode: 1920x1080 @ 60.000 Hz
+  Variable refresh rate: unsupported
+  Available modes:
+    1920x1080@60.000 (current)
+Output "Vendor Model" (eDP-1)
+  Current mode: 2560x1600 @ 165.019 Hz (preferred)
+  Variable refresh rate: supported, disabled
+  Available modes:
+    2560x1600@165.019 (current, preferred)
+    2560x1600@60.008 (preferred)

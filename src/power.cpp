@@ -20,8 +20,38 @@
 
 namespace niri_powerctl {
 
+std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path& sysfsRoot,
+                                                     std::string_view type) {
+    const std::filesystem::path SUPPLY_DIR{"class/power_supply"};
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{sysfsRoot / SUPPLY_DIR, error};
+    if (!error) {
+        for (const auto& entry : iterator) {
+            const auto name = entry.path().filename();
+            const auto candidate = (SUPPLY_DIR / name / "type").string();
+            const auto value = readSysfs(sysfsRoot, candidate);
+            if (value && *value == type)
+                return SUPPLY_DIR / name;
+        }
+    }
+    std::string_view fallback;
+    if (type == "Mains")
+        fallback = "ADP0";
+    else if (type == "Battery")
+        fallback = "BAT0";
+    else
+        return std::nullopt;
+    auto path = SUPPLY_DIR / fallback;
+    if (!sysfsExists(sysfsRoot, path.string()))
+        return std::nullopt;
+    return path;
+}
+
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
-    const auto value = readSysfs(sysfsRoot, "class/power_supply/ADP0/online");
+    const auto supply = findPowerSupply(sysfsRoot, "Mains");
+    if (!supply)
+        return PowerSource::Unknown;
+    const auto value = readSysfs(sysfsRoot, (*supply / "online").string());
     if (!value)
         return PowerSource::Unknown;
     return *value == "1" ? PowerSource::Ac : PowerSource::Battery;
@@ -86,10 +116,19 @@ bool applyGpuStep(const Config& config,
                   const std::filesystem::path& sysfsRoot,
                   bool dryRun,
                   bool sessionEco) {
-    if (!powerShouldUnloadGpu(config, sessionEco))
-        return false;
     GpuPaths paths = gpuPathsDefault();
     paths.sysfsRoot = sysfsRoot;
+    if (!sessionEco) {
+        if (gpuStateOf(paths) != GpuState::Partial)
+            return false;
+        const auto loaded = gpuLoad(paths, dryRun);
+        if (loaded)
+            return false;
+        logWarn("cannot finish loading the dGPU: {}", describe(loaded.error()));
+        return !dryRun;
+    }
+    if (!powerShouldUnloadGpu(config, sessionEco))
+        return false;
     const auto unloaded = gpuUnload(paths, dryRun);
     if (unloaded)
         return false;
@@ -160,7 +199,7 @@ std::expected<void, Error> applyPolicy(const Config& config,
     const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun, sessionEco);
     applyPpdTrickle(config, dryRun);
 
-    if (config.notify && !dryRun && !profileFailed)
+    if (config.notify && !dryRun && !profileFailed && !gpuFailed)
         notifyApplied(config, source);
     if (!dryRun && !profileFailed && !gpuFailed)
         printAppliedSummary(config, source, sessionEco);

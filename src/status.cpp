@@ -15,6 +15,7 @@
 #include "niri-powerctl/gpu.hpp"
 #include "niri-powerctl/json.hpp"
 #include "niri-powerctl/niri.hpp"
+#include "niri-powerctl/power.hpp"
 #include "niri-powerctl/sysfs.hpp"
 
 namespace niri_powerctl {
@@ -126,10 +127,13 @@ std::optional<std::string> trimLine(std::string text) {
 
 StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
     StatusReport report;
-    report.online = readOr(sysfsRoot, "class/power_supply/ADP0/online");
-    report.capacity = readOr(sysfsRoot, "class/power_supply/BAT0/capacity");
-    report.state = readOr(sysfsRoot, "class/power_supply/BAT0/status");
-    report.chargeTypes = readOr(sysfsRoot, "class/power_supply/BAT0/charge_types");
+    if (const auto mains = findPowerSupply(sysfsRoot, "Mains"))
+        report.online = readOr(sysfsRoot, (*mains / "online").string());
+    if (const auto battery = findPowerSupply(sysfsRoot, "Battery")) {
+        report.capacity = readOr(sysfsRoot, (*battery / "capacity").string());
+        report.state = readOr(sysfsRoot, (*battery / "status").string());
+        report.chargeTypes = readOr(sysfsRoot, (*battery / "charge_types").string());
+    }
     const std::array<std::string, 2> command{"powerprofilesctl", "get"};
     const auto captured = runCaptured(command);
     if (captured && captured->status == 0)

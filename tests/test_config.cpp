@@ -52,6 +52,16 @@ TEST_CASE("invalid values are reported and keep the default") {
     REQUIRE(config->invalidKeys.size() == 2);
 }
 
+TEST_CASE("invalid profile values are reported") {
+    const auto config = niri_powerctl::loadConfig({FIXTURES / "profile_invalid.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.size() == 2);
+    REQUIRE(config->invalidKeys.at(0) == "AC_PROFILE");
+    REQUIRE(config->invalidKeys.at(1) == "BATTERY_PROFILE");
+    REQUIRE(config->acProfile == "balanced");
+    REQUIRE(config->batteryProfile == "power-saver");
+}
+
 TEST_CASE("booleans accept words") {
     const auto config = niri_powerctl::loadConfig({FIXTURES / "booleans.conf"});
     REQUIRE(config.has_value());

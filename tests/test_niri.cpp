@@ -37,6 +37,17 @@ TEST_CASE("output is selected by name") {
     REQUIRE(niri_powerctl::parseOutputs(fixtureText(), "HDMI-A-1").name.empty());
 }
 
+TEST_CASE("output names match exactly, not as substrings") {
+    std::ifstream file{"tests/fixtures/niri_outputs_prefix.txt"};
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    const std::string text = buffer.str();
+    const auto edp1 = niri_powerctl::parseOutputs(text, "eDP-1");
+    REQUIRE(edp1.name == "eDP-1");
+    REQUIRE(edp1.mode == "2560x1600@165.019");
+    REQUIRE(niri_powerctl::parseOutputs(text, "eDP-10").name == "eDP-10");
+}
+
 TEST_CASE("empty text yields empty state") {
     const auto state = niri_powerctl::parseOutputs("");
     REQUIRE(state.name.empty());
