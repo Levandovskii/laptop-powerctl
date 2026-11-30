@@ -141,6 +141,11 @@ if(BUILD_TESTING)
                 NIRI_POWERCTL_MAN_PAGE="${CMAKE_BINARY_DIR}/man/niri-powerctl.1"
             )
         endif()
+        if(test_name STREQUAL "test_helper")
+            target_compile_definitions(${test_name} PRIVATE
+                NIRI_POWERCTL_HELPER_BINARY="${CMAKE_BINARY_DIR}/niri-powerctl-helper"
+            )
+        endif()
         catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     endforeach()
 endif()

@@ -6,7 +6,9 @@
 #include <string>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <vector>
 
+#include "niri-powerctl/exec.hpp"
 #include "niri-powerctl/pm.hpp"
 
 namespace {
@@ -55,4 +57,22 @@ TEST_CASE("helper sanitizes the environment before dispatch") {
     REQUIRE(WEXITSTATUS(status) == 0);
     REQUIRE(std::getenv("PYTHONPATH") != nullptr);
     unsetenv("PYTHONPATH");
+}
+
+TEST_CASE("helper rejects a wrong argument count") {
+    const std::vector<std::string> command{NIRI_POWERCTL_HELPER_BINARY};
+    const auto status = niri_powerctl::runCommandStatus(command);
+    REQUIRE(status.has_value());
+    if (*status == 1)
+        SKIP("the test user is not in the wheel or sudo group");
+    REQUIRE(*status == 2);
+}
+
+TEST_CASE("helper rejects extra arguments") {
+    const std::vector<std::string> command{NIRI_POWERCTL_HELPER_BINARY, "gpu-on", "extra"};
+    const auto status = niri_powerctl::runCommandStatus(command);
+    REQUIRE(status.has_value());
+    if (*status == 1)
+        SKIP("the test user is not in the wheel or sudo group");
+    REQUIRE(*status == 2);
 }
