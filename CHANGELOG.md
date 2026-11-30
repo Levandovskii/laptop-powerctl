@@ -13,6 +13,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Documentation and examples use generic output modes.
+- `install.sh` reports only the user steps that are still missing.
 
 ### Removed
 

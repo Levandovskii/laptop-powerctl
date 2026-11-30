@@ -34,7 +34,7 @@ The build must be done as your user first:
   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
   cmake --build build
 
-The script does not edit ~/.config; it prints the user steps at the end.
+The script does not edit ~/.config; it prints only the user steps that are still missing.
 EOF
 }
 
@@ -207,11 +207,17 @@ else
     run "$CMAKE" --install "$BUILD_DIR" --prefix "$PREFIX"
 fi
 
+TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}
+if [ "$TARGET_USER" = "root" ]; then
+    TARGET_USER=
+fi
+TARGET_HOME=
+if [ -n "$TARGET_USER" ]; then
+    TARGET_HOME=$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6)
+fi
+
 HELPER="$DESTDIR$PREFIX/bin/niri-powerctl-helper"
-if [ -n "$DESTDIR" ]; then
-    echo "staged $HELPER; the package manager must set root:<wheel|sudo> and mode 4750"
-else
-    TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}
+if [ -z "$DESTDIR" ]; then
     HELPER_GROUP=
     if [ -n "$TARGET_USER" ]; then
         for group in wheel sudo; do
@@ -260,15 +266,63 @@ if [ "$DRY_RUN" -eq 1 ]; then
     exit 0
 fi
 
-cat <<EOF
+if [ -n "$DESTDIR" ]; then
+    echo "Staged under $DESTDIR. Set root:<wheel|sudo> and mode 4750 on $PREFIX/bin/niri-powerctl-helper; no user configuration was touched."
+    exit 0
+fi
 
-Installed niri-powerctl in $PREFIX.
+echo
+echo "Installed niri-powerctl in $PREFIX."
 
-Next steps, as your user (not root):
-  1. niri-powerctl session set auto
-  2. make sure ~/.config/niri/config.kdl contains:
-       include "power-mode.kdl"
-       spawn-at-startup "niri-powerctl" "watch"
-  3. relogin so niri picks up the include and starts the daemon
-  4. after a later binary upgrade, restart the daemon; 'watch reload' only re-reads the config
+if [ -z "$TARGET_HOME" ]; then
+    cat <<EOF
+
+As your desktop user:
+  niri-powerctl session set auto
+  add to ~/.config/niri/config.kdl if missing:
+    include "power-mode.kdl"
+    spawn-at-startup "niri-powerctl" "watch"
+  relogin so niri reads the configuration
 EOF
+    exit 0
+fi
+
+CONFIG="$TARGET_HOME/.config/niri/config.kdl"
+SESSION="$TARGET_HOME/.config/niri/power-mode.kdl"
+NEED_SESSION=0
+NEED_INCLUDE=0
+NEED_SPAWN=0
+
+[ -f "$SESSION" ] || NEED_SESSION=1
+if [ -f "$CONFIG" ]; then
+    grep -Eq '^[[:space:]]*include[[:space:]]+"power-mode\.kdl"' "$CONFIG" || NEED_INCLUDE=1
+    grep -Eq '^[[:space:]]*spawn-at-startup[[:space:]]+"niri-powerctl"[[:space:]]+"watch"' "$CONFIG" || NEED_SPAWN=1
+else
+    NEED_INCLUDE=1
+    NEED_SPAWN=1
+fi
+
+if [ "$NEED_SESSION" -eq 0 ] && [ "$NEED_INCLUDE" -eq 0 ] && [ "$NEED_SPAWN" -eq 0 ]; then
+    echo "No user configuration changes are needed."
+    exit 0
+fi
+
+echo
+echo "As your desktop user:"
+if [ "$NEED_SESSION" -ne 0 ]; then
+    echo "  niri-powerctl session set auto"
+fi
+if [ "$NEED_INCLUDE" -ne 0 ] || [ "$NEED_SPAWN" -ne 0 ]; then
+    if [ -f "$CONFIG" ]; then
+        echo "  add to $CONFIG:"
+    else
+        echo "  create $CONFIG with:"
+    fi
+    if [ "$NEED_INCLUDE" -ne 0 ]; then
+        echo '    include "power-mode.kdl"'
+    fi
+    if [ "$NEED_SPAWN" -ne 0 ]; then
+        echo '    spawn-at-startup "niri-powerctl" "watch"'
+    fi
+fi
+echo "  relogin so niri reads the configuration"

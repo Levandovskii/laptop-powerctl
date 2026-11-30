@@ -46,18 +46,18 @@ doas ./install.sh
 
 `install.sh` accepts `--prefix`, `--destdir`, `--build-dir`, `--uninstall`,
 `--purge`, `--dry-run` and `--help`. It installs the binaries, the setuid
-helper, the man page, completions and `/etc/niri-powerctl.conf`, and prints the
-user steps without editing `~/.config`.
+helper, the man page, completions and `/etc/niri-powerctl.conf`. It does not
+edit `~/.config`; it reports only the user steps that are still missing.
 
-Add the generated include to `~/.config/niri/config.kdl` and start the daemon
-from niri:
+If `~/.config/niri/config.kdl` does not already contain them, add:
 
 ```kdl
 include "power-mode.kdl"
 spawn-at-startup "niri-powerctl" "watch"
 ```
 
-Relogin after changing the session mode.
+Create the session file with `niri-powerctl session set auto` if it is missing,
+then relogin so niri reads the configuration.
 
 ## Quick start
 
