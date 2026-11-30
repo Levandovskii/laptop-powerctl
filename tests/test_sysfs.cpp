@@ -30,21 +30,20 @@ struct TempDir {
 }
 
 TEST_CASE("read trims newline") {
-    const auto value = niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/ADP0/online");
+    const auto value = niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/AC/online");
     REQUIRE(value.has_value());
     REQUIRE(*value == "1");
 }
 
 TEST_CASE("missing file is NotFound") {
-    const auto value =
-        niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT0/missing");
+    const auto value = niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT/missing");
     REQUIRE_FALSE(value.has_value());
     REQUIRE(value.error() == niri_powerctl::Error::NotFound);
 }
 
 TEST_CASE("long values are returned whole") {
     const auto value =
-        niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT0/charge_types");
+        niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT/charge_types");
     REQUIRE(value.has_value());
     REQUIRE(*value == "Fast [Standard] Long_Life");
 }
@@ -58,7 +57,7 @@ TEST_CASE("write round trip") {
 }
 
 TEST_CASE("exists checks files and directories") {
-    REQUIRE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT0/capacity"));
-    REQUIRE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT0"));
-    REQUIRE_FALSE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT0/missing"));
+    REQUIRE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT/capacity"));
+    REQUIRE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT"));
+    REQUIRE_FALSE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT/missing"));
 }

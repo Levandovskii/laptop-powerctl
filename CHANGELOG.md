@@ -12,8 +12,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The README and examples use generic output modes and do not name a specific laptop model.
-- Hardware-specific wording and examples were removed from the documentation and messages.
+- Documentation and examples use generic output modes.
 
 ### Removed
 
