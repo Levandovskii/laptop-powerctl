@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(niri-powerctl VERSION 0.3.0 LANGUAGES CXX)
+project(niri-powerctl VERSION 0.3.1 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -162,7 +162,7 @@ install(FILES "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.bash"
 install(FILES "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.fish"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d
         RENAME niri-powerctl.fish)
-install(FILES README.md CHANGELOG.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(FILES LICENSE README.md CHANGELOG.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 install(CODE "
     file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/npctl\")

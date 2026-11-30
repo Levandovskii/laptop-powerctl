@@ -1,11 +1,11 @@
-Output "California Institute of Technology 0x1606 Unknown" (eDP-1)
-  Current mode: 2560x1600 @ 165.019 Hz (preferred)
+Output "Generic Display" (eDP-1)
+  Current mode: 1920x1080 @ 144.000 Hz (preferred)
   Variable refresh rate: supported, disabled
-  Physical size: 340x220 mm
+  Physical size: 300x190 mm
   Logical position: 0, 0
-  Logical size: 1706x1066
-  Scale: 1.5
+  Logical size: 1920x1080
+  Scale: 1.0
   Transform: normal
   Available modes:
-    2560x1600@165.019 (current, preferred)
-    2560x1600@60.008 (preferred)
+    1920x1080@144.000 (current, preferred)
+    1920x1080@60.000 (preferred)

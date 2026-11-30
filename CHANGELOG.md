@@ -4,6 +4,21 @@ All notable changes to niri-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-11-30
+
+### Added
+
+- MIT license.
+
+### Changed
+
+- The README and examples use generic output modes and do not name a specific laptop model.
+- Hardware-specific wording and examples were removed from the documentation and messages.
+
+### Removed
+
+- The legacy power-supply name fallback; the AC and battery devices must expose `type`.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
@@ -50,8 +65,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - GPU pin creation is atomic and does not follow symlinks.
 - `session set` writes `power-mode.kdl` atomically.
 - The success notification is suppressed when the GPU step failed.
-- niri output matching is exact; `eDP-1` no longer selects `eDP-10`.
-- AC and battery devices are detected by `type`, with `ADP0`/`BAT0` as fallback.
+- niri output matching is exact; a shorter output name no longer matches a longer one.
+- AC and battery devices are detected by `type`.
 - `jsonEscape` escapes all control characters below 0x20.
 
 ### Security

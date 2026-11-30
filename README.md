@@ -1,7 +1,8 @@
 # niri-powerctl
 
-Профили питания, режим экрана и управление дискретной GPU для Lenovo Legion 5 Pro
-16ITH6H на Gentoo/OpenRC + niri. Текущая версия — 0.3.0, история изменений — `CHANGELOG.md`.
+Профили питания, режим экрана и управление дискретной GPU для ноутбуков с niri.
+Проект не привязан к конкретной модели: источник питания и дискретная GPU определяются
+по sysfs, а выход и режимы — из niri. Текущая версия — 0.3.1, история изменений — `CHANGELOG.md`.
 
 ## Что делает
 
@@ -37,8 +38,7 @@ doas ./install.sh
 `/etc/niri-powerctl.conf`, man-страницу и completion-файлы под `$PREFIX/share`.
 Пользовательский `~/.config` он **не трогает**: в конце печатает, что добавить в
 `~/.config/niri/config.kdl` (`include "power-mode.kdl"` и
-`spawn-at-startup "niri-powerctl" "watch"`). Старый `npowerctl` из `$PREFIX/bin`
-удаляется.
+`spawn-at-startup "niri-powerctl" "watch"`).
 
 ## Автодополнение
 
@@ -65,7 +65,7 @@ niri-powerctl status [--json]          # capacity %, charge_type, mode, поро
 niri-powerctl policy apply [--source ac|battery|auto] [--dry-run]
 niri-powerctl policy show [--json]
 niri-powerctl display get [--json]
-niri-powerctl display set [--refresh 60|165] [--vrr on|off] [--dry-run]
+niri-powerctl display set [--refresh 60|144] [--vrr on|off] [--dry-run]
 niri-powerctl session get [--json]
 niri-powerctl session set eco|normal|auto
 niri-powerctl gpu status [--json]
@@ -121,11 +121,14 @@ niri-powerctl version | help [command]
   питания (D3cold). Если их нет, выгружаются модули NVIDIA, и композитор должен игнорировать
   устройство — поэтому eco-сессия требует перелогина.
 - AMD использует runtime PM; поддержка помечена experimental и не проверялась на железе.
-- `power-profiles-daemon` должен быть единственным менеджером cpufreq. `laptop-mode-tools`
-  (udev-правило `99-laptop-mode.rules`) и TLP на AC выставляют `scaling_governor=performance`,
-  а ядро `intel_pstate` в этом состоянии отказывается менять EPP (`EBUSY`); профиль PPD не
-  переключается. Отключите управление частотой у второго менеджера, например
-  `CONTROL_CPU_FREQUENCY="0"` в `/etc/laptop-mode/conf.d/cpufreq.conf`.
+- `power-profiles-daemon` должен быть единственным менеджером частоты CPU. Если другой
+  инструмент выставляет `scaling_governor=performance`, `intel_pstate` отказывается менять
+  EPP (`EBUSY`), и профиль PPD не переключается. Отключите управление частотой у второго
+  менеджера.
 - Смена профиля идёт через helper; без него `power-profiles-daemon` требует polkit
   (`allow_active`).
 
+
+## Лицензия
+
+MIT. См. `LICENSE`.

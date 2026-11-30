@@ -240,11 +240,6 @@ else
     fi
 fi
 
-OLD="$DESTDIR$PREFIX/bin/npowerctl"
-if [ -e "$OLD" ] || [ -L "$OLD" ]; then
-    run rm -f "$OLD"
-fi
-
 if [ -z "$DESTDIR" ] && [ "$PREFIX" != "/usr" ]; then
     for old in \
         /usr/share/man/man1/niri-powerctl.1 \
@@ -274,8 +269,6 @@ Next steps, as your user (not root):
   2. make sure ~/.config/niri/config.kdl contains:
        include "power-mode.kdl"
        spawn-at-startup "niri-powerctl" "watch"
-     and remove any old line:
-       spawn-at-startup "npowerctl" "watch"
   3. relogin so niri picks up the include and starts the daemon
   4. after a later binary upgrade, restart the daemon; 'watch reload' only re-reads the config
 EOF

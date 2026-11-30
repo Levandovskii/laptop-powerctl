@@ -54,17 +54,17 @@ TEST_CASE("active charge type is read from the bracket") {
 
 TEST_CASE("mode is formatted for humans") {
     niri_powerctl::OutputState state;
-    state.mode = "2560x1600@165.019";
-    state.refreshHz = 165.019;
-    REQUIRE(niri_powerctl::formatMode(state) == "2560x1600 @ 165 Hz");
+    state.mode = "1920x1080@144.000";
+    state.refreshHz = 144.000;
+    REQUIRE(niri_powerctl::formatMode(state) == "1920x1080 @ 144 Hz");
 
-    state.mode = "2560x1600@60.008";
-    state.refreshHz = 60.008;
-    REQUIRE(niri_powerctl::formatMode(state) == "2560x1600 @ 60 Hz");
+    state.mode = "1920x1080@60.000";
+    state.refreshHz = 60.000;
+    REQUIRE(niri_powerctl::formatMode(state) == "1920x1080 @ 60 Hz");
 
     niri_powerctl::OutputState empty;
-    empty.modeLine = "2560x1600 @ 60.008 Hz";
-    REQUIRE(niri_powerctl::formatMode(empty) == "2560x1600 @ 60.008 Hz");
+    empty.modeLine = "1920x1080 @ 60.000 Hz";
+    REQUIRE(niri_powerctl::formatMode(empty) == "1920x1080 @ 60.000 Hz");
 }
 
 TEST_CASE("status finds AC and battery supplies by type") {

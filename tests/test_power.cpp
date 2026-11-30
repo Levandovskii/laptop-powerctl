@@ -68,11 +68,10 @@ TEST_CASE("power supplies are found by type") {
     REQUIRE(*capacity == "77");
 }
 
-TEST_CASE("power supply lookup falls back to ADP0 and BAT0") {
-    REQUIRE(niri_powerctl::findPowerSupply(FIXTURES / "sys", "Mains") ==
-            std::optional<std::filesystem::path>{"class/power_supply/ADP0"});
-    REQUIRE(niri_powerctl::findPowerSupply(FIXTURES / "sys", "Battery") ==
-            std::optional<std::filesystem::path>{"class/power_supply/BAT0"});
+TEST_CASE("power supplies without a type are not guessed") {
+    REQUIRE_FALSE(niri_powerctl::findPowerSupply(FIXTURES / "sys_notype", "Mains").has_value());
+    REQUIRE(niri_powerctl::powerSourceOf(FIXTURES / "sys_notype") ==
+            niri_powerctl::PowerSource::Unknown);
 }
 
 TEST_CASE("profile per source") {

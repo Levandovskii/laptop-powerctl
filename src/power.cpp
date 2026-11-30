@@ -34,17 +34,7 @@ std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path
                 return SUPPLY_DIR / name;
         }
     }
-    std::string_view fallback;
-    if (type == "Mains")
-        fallback = "ADP0";
-    else if (type == "Battery")
-        fallback = "BAT0";
-    else
-        return std::nullopt;
-    auto path = SUPPLY_DIR / fallback;
-    if (!sysfsExists(sysfsRoot, path.string()))
-        return std::nullopt;
-    return path;
+    return std::nullopt;
 }
 
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
@@ -102,8 +92,8 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
         return {};
     }
     logWarn("failed to set power profile {}; check that niri-powerctl-helper has the setuid bit "
-            "and that polkit authorizes profile changes, and make sure no other tool "
-            "(laptop-mode-tools, TLP) changes the CPU governor",
+            "and that polkit authorizes profile changes, and make sure no other tool changes "
+            "the CPU governor",
             profile);
     return std::unexpected(Error::Spawn);
 }

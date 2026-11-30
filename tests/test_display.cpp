@@ -9,17 +9,17 @@
 namespace {
 
 niri_powerctl::ResolvedDisplay defaults() {
-    return {"eDP-1", "2560x1600@165.019", "2560x1600@60.008"};
+    return {"eDP-1", "1920x1080@144.000", "1920x1080@60.000"};
 }
 
 }
 
 TEST_CASE("mode args per source") {
     REQUIRE(niri_powerctl::modeArgs(defaults(), niri_powerctl::PowerSource::Battery) ==
-            std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode", "2560x1600@60.008"});
+            std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode", "1920x1080@60.000"});
     REQUIRE(
         niri_powerctl::modeArgs(defaults(), niri_powerctl::PowerSource::Ac) ==
-        std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode", "2560x1600@165.019"});
+        std::vector<std::string>{"niri", "msg", "output", "eDP-1", "mode", "1920x1080@144.000"});
 }
 
 TEST_CASE("vrr args per source") {

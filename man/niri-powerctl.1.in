@@ -47,8 +47,6 @@ Apply the policy for the given source. The default
 detects the current source.
 .BR power-profiles-daemon (1)
 must be the only manager of the CPU frequency. When another tool, such as
-.BR laptop-mode-tools
-or TLP, sets
 .I scaling_governor
 to
 .BR performance ,
@@ -368,7 +366,7 @@ Preview what happens when the charger is removed:
 niri-powerctl policy apply --source battery \-\-dry-run
 .RE
 .PP
-Keep 60 Hz on battery and restore 165 Hz on AC, then follow the source:
+Apply a slower mode on battery and restore the faster one on AC, then follow the source:
 .PP
 .RS 4
 niri-powerctl watch
@@ -410,7 +408,7 @@ the markers fall back to
 and
 .BR o .
 .PP
-The panel offers 165 Hz and 60 Hz. VRR is supported and is enabled on AC only by default.
+Variable refresh rate is enabled on AC and disabled on battery by default.
 .PP
 The firmware exposes the charge types
 .IR Standard ,

@@ -20,16 +20,16 @@ std::string fixtureText() {
 TEST_CASE("output state is parsed") {
     const auto state = niri_powerctl::parseOutputs(fixtureText());
     REQUIRE(state.name == "eDP-1");
-    REQUIRE(state.modeLine == "2560x1600 @ 165.019 Hz (preferred)");
-    REQUIRE(state.mode == "2560x1600@165.019");
+    REQUIRE(state.modeLine == "1920x1080 @ 144.000 Hz (preferred)");
+    REQUIRE(state.mode == "1920x1080@144.000");
     REQUIRE(state.refreshHz.has_value());
-    REQUIRE(*state.refreshHz > 165.0);
-    REQUIRE(*state.refreshHz < 165.1);
+    REQUIRE(*state.refreshHz >= 144.0);
+    REQUIRE(*state.refreshHz < 144.1);
     REQUIRE(state.vrrSupported);
     REQUIRE_FALSE(state.vrrEnabled);
     REQUIRE(state.modes.size() == 2);
-    REQUIRE(state.modes.at(0) == "2560x1600@165.019");
-    REQUIRE(state.modes.at(1) == "2560x1600@60.008");
+    REQUIRE(state.modes.at(0) == "1920x1080@144.000");
+    REQUIRE(state.modes.at(1) == "1920x1080@60.000");
 }
 
 TEST_CASE("output is selected by name") {
@@ -44,7 +44,7 @@ TEST_CASE("output names match exactly, not as substrings") {
     const std::string text = buffer.str();
     const auto edp1 = niri_powerctl::parseOutputs(text, "eDP-1");
     REQUIRE(edp1.name == "eDP-1");
-    REQUIRE(edp1.mode == "2560x1600@165.019");
+    REQUIRE(edp1.mode == "1920x1080@144.000");
     REQUIRE(niri_powerctl::parseOutputs(text, "eDP-10").name == "eDP-10");
 }
 
@@ -60,8 +60,8 @@ TEST_CASE("display defaults pick the fastest and the 60 Hz mode") {
     const auto defaults = niri_powerctl::displayDefaults(state);
     REQUIRE(defaults.has_value());
     REQUIRE(defaults->output == "eDP-1");
-    REQUIRE(defaults->acMode == "2560x1600@165.019");
-    REQUIRE(defaults->batteryMode == "2560x1600@60.008");
+    REQUIRE(defaults->acMode == "1920x1080@144.000");
+    REQUIRE(defaults->batteryMode == "1920x1080@60.000");
 }
 
 TEST_CASE("display defaults need modes") {
