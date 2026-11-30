@@ -110,6 +110,11 @@ niri-powerctl version | help [command]
   питания (D3cold). Если их нет, выгружаются модули NVIDIA, и композитор должен игнорировать
   устройство — поэтому eco-сессия требует перелогина.
 - AMD использует runtime PM; поддержка помечена experimental и не проверялась на железе.
+- `power-profiles-daemon` должен быть единственным менеджером cpufreq. `laptop-mode-tools`
+  (udev-правило `99-laptop-mode.rules`) и TLP на AC выставляют `scaling_governor=performance`,
+  а ядро `intel_pstate` в этом состоянии отказывается менять EPP (`EBUSY`); профиль PPD не
+  переключается. Отключите управление частотой у второго менеджера, например
+  `CONTROL_CPU_FREQUENCY="0"` в `/etc/laptop-mode/conf.d/cpufreq.conf`.
 - Смена профиля идёт через helper; без него `power-profiles-daemon` требует polkit
   (`allow_active`).
 

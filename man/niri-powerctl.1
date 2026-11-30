@@ -45,6 +45,17 @@ current power source.
 Apply the policy for the given source. The default
 .B auto
 detects the current source.
+.BR power-profiles-daemon (1)
+must be the only manager of the CPU frequency. When another tool, such as
+.BR laptop-mode-tools
+or TLP, sets
+.I scaling_governor
+to
+.BR performance ,
+.B intel_pstate
+refuses to change the energy performance preference with
+.B EBUSY
+and the profile cannot be applied; disable CPU frequency control in that tool.
 
 .TP
 .B policy show [\-\-json]

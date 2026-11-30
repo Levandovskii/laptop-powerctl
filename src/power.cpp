@@ -71,8 +71,9 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
         logInfo("power profile set to {}", profile);
         return {};
     }
-    logWarn("failed to set power profile {}; check that niri-powerctl-helper is installed with the "
-            "setuid bit and that polkit authorizes profile changes",
+    logWarn("failed to set power profile {}; check that niri-powerctl-helper has the setuid bit "
+            "and that polkit authorizes profile changes, and make sure no other tool "
+            "(laptop-mode-tools, TLP) changes the CPU governor",
             profile);
     return std::unexpected(Error::Spawn);
 }
