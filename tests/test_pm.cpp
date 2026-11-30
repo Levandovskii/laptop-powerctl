@@ -1,8 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
 
 #include "niri-powerctl/paths.hpp"
 #include "niri-powerctl/pm.hpp"
@@ -13,6 +20,82 @@ namespace {
 const niri_powerctl::Config& defaults() {
     static const auto config = niri_powerctl::loadConfig({}).value();
     return config;
+}
+
+struct TempDir {
+    std::filesystem::path path;
+
+    TempDir() {
+        const std::string pattern{
+            (std::filesystem::temp_directory_path() / "niri-powerctl-pm-XXXXXX").string()};
+        std::vector<char> buffer{pattern.begin(), pattern.end()};
+        buffer.push_back('\0');
+        if (::mkdtemp(buffer.data()) == nullptr)
+            throw std::runtime_error{"mkdtemp failed"};
+        path = std::filesystem::path{buffer.data()};
+    }
+
+    ~TempDir() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
+
+struct PathGuard {
+    bool hadValue{false};
+    std::string saved;
+
+    explicit PathGuard(const std::filesystem::path& value) {
+        if (const char* current = std::getenv("PATH"); current != nullptr) {
+            hadValue = true;
+            saved = current;
+        }
+        setenv("PATH", value.c_str(), 1);
+    }
+
+    ~PathGuard() {
+        if (hadValue)
+            setenv("PATH", saved.c_str(), 1);
+        else
+            unsetenv("PATH");
+    }
+};
+
+struct EnvGuard {
+    std::string name;
+    bool hadValue{false};
+    std::string saved;
+
+    EnvGuard(std::string variable, std::string value) : name{std::move(variable)} {
+        if (const char* current = std::getenv(name.c_str()); current != nullptr) {
+            hadValue = true;
+            saved = current;
+        }
+        setenv(name.c_str(), value.c_str(), 1);
+    }
+
+    ~EnvGuard() {
+        if (hadValue)
+            setenv(name.c_str(), saved.c_str(), 1);
+        else
+            unsetenv(name.c_str());
+    }
+};
+
+void writeScript(const std::filesystem::path& path, const std::string& body) {
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream file{path};
+    file << "#!/bin/sh\n" << body;
+    file.close();
+    ::chmod(path.c_str(), 0755);
+}
+
+std::string readFile(const std::filesystem::path& path) {
+    std::ifstream file{path};
+    return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
 }
 
 }
@@ -97,4 +180,75 @@ TEST_CASE("helper pm set writes an existing knob") {
                                                 "module/snd_hda_intel/parameters/power_save");
     REQUIRE(value.has_value());
     REQUIRE(*value == "1");
+}
+
+TEST_CASE("helper profile set calls powerprofilesctl") {
+    const TempDir dir;
+    const auto log = dir.path / "ppd.log";
+    writeScript(dir.path / "bin" / "powerprofilesctl",
+                "printf '%s\\n' \"$*\" >> \"$PPD_LOG\"\nexit 0\n");
+    const PathGuard path{dir.path / "bin"};
+    const EnvGuard logGuard{"PPD_LOG", log.string()};
+
+    REQUIRE(niri_powerctl::helperProfileSet("balanced").has_value());
+    REQUIRE(readFile(log) == "set balanced\n");
+    REQUIRE_FALSE(niri_powerctl::helperProfileSet("turbo").has_value());
+    REQUIRE(readFile(log) == "set balanced\n");
+}
+
+TEST_CASE("helper ppd action calls powerprofilesctl") {
+    const TempDir dir;
+    const auto log = dir.path / "ppd.log";
+    writeScript(dir.path / "bin" / "powerprofilesctl",
+                "printf '%s\\n' \"$*\" >> \"$PPD_LOG\"\nexit 0\n");
+    const PathGuard path{dir.path / "bin"};
+    const EnvGuard logGuard{"PPD_LOG", log.string()};
+
+    REQUIRE(niri_powerctl::helperPpdAction("trickle_charge", true).has_value());
+    REQUIRE(readFile(log) == "configure-action --enable trickle_charge\n");
+    REQUIRE_FALSE(niri_powerctl::helperPpdAction("bad name", true).has_value());
+    REQUIRE(readFile(log) == "configure-action --enable trickle_charge\n");
+}
+
+TEST_CASE("helper runtime pm writes the pci control file") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto device = root / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device / "power");
+    {
+        std::ofstream{device / "vendor"} << "0x10de\n";
+        std::ofstream{device / "class"} << "0x030000\n";
+        std::ofstream{device / "boot_vga"} << "0\n";
+        std::ofstream{device / "power/control"} << "on\n";
+    }
+    niri_powerctl::GpuPaths paths;
+    paths.sysfsRoot = root;
+
+    REQUIRE(niri_powerctl::helperGpuRuntimePm(paths, true).has_value());
+    auto value = niri_powerctl::readSysfs(root, "bus/pci/devices/0000:01:00.0/power/control");
+    REQUIRE(value.has_value());
+    REQUIRE(*value == "auto");
+    REQUIRE(niri_powerctl::helperGpuRuntimePm(paths, false).has_value());
+    value = niri_powerctl::readSysfs(root, "bus/pci/devices/0000:01:00.0/power/control");
+    REQUIRE(value.has_value());
+    REQUIRE(*value == "on");
+}
+
+TEST_CASE("helper usb autosuspend writes every usb control file") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto control = root / "bus/usb/devices/1-1/power/control";
+    std::filesystem::create_directories(control.parent_path());
+    {
+        std::ofstream{control} << "on\n";
+    }
+
+    REQUIRE(niri_powerctl::helperUsbAutosuspend(root, true).has_value());
+    auto value = niri_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
+    REQUIRE(value.has_value());
+    REQUIRE(*value == "auto");
+    REQUIRE(niri_powerctl::helperUsbAutosuspend(root, false).has_value());
+    value = niri_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
+    REQUIRE(value.has_value());
+    REQUIRE(*value == "on");
 }

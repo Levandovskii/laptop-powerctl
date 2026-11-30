@@ -126,6 +126,8 @@ if(BUILD_TESTING)
         test_pm
         test_helper
         test_cli
+        test_cli_integration
+        test_notify
         test_color
         test_status
     )
@@ -148,6 +150,9 @@ if(BUILD_TESTING)
         endif()
         catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     endforeach()
+
+    add_test(NAME install_staging
+        COMMAND sh "${CMAKE_SOURCE_DIR}/tests/test_install.sh" "${CMAKE_BINARY_DIR}")
 endif()
 
 install(TARGETS niri-powerctl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
