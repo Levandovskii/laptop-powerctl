@@ -46,6 +46,11 @@ fi
 if [ -d /usr/share/bash-completion/completions ]; then
     "$PREFIX/bin/niri-powerctl" completion bash > /usr/share/bash-completion/completions/niri-powerctl
     ln -sf niri-powerctl /usr/share/bash-completion/completions/npctl
+    if [ ! -r /usr/share/bash-completion/bash_completion ]; then
+        echo "note: app-shells/bash-completion is not installed, so the installed file is not" >&2
+        echo "      loaded automatically. Add this line to ~/.bashrc or install the package:" >&2
+        echo "      . /usr/share/bash-completion/completions/niri-powerctl" >&2
+    fi
 fi
 
 if [ ! -f /etc/niri-powerctl.conf ]; then

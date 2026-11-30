@@ -142,5 +142,7 @@ TEST_CASE("completion lists every command") {
     const auto bash = niri_powerctl::completion("bash");
     REQUIRE(bash.has_value());
     REQUIRE(bash->find("niri-powerctl") != std::string::npos);
+    REQUIRE(bash->find("npctl") != std::string::npos);
+    REQUIRE(bash->find("complete -F _niri_powerctl niri-powerctl npctl") != std::string::npos);
     REQUIRE_FALSE(niri_powerctl::completion("fish").has_value());
 }

@@ -49,12 +49,10 @@ const std::vector<CommandHelp>& commandTable() {
                         "session set eco|normal|auto",
             .description =
                 "Choose the niri session mode by rewriting the power-mode.kdl include. eco makes "
-                "the "
-                "compositor ignore the discrete GPU, which allows niri-powerctl to unload it; "
-                "normal "
-                "restores "
-                "PRIME offload; auto picks eco on battery. The change needs a relogin and does not "
-                "change the CPU profile.",
+                "the compositor ignore the discrete GPU, which allows niri-powerctl to unload it; "
+                "normal restores PRIME offload; auto picks eco on battery. The DRM nodes are "
+                "detected by PCI vendor and the GPU is loaded first when they are missing. The "
+                "change needs a relogin and does not change the CPU profile.",
             .examples = {"niri-powerctl session get", "niri-powerctl session set eco"},
         },
         {
@@ -64,10 +62,17 @@ const std::vector<CommandHelp>& commandTable() {
             .description =
                 "Inspect and control the discrete GPU. The power mode is chosen per device: "
                 "runtime PM when the firmware supports D3cold, otherwise unloading the NVIDIA "
-                "modules. gpu run loads the device for one command and releases it afterwards, "
-                "returning the command exit status unchanged. Unloading is refused with exit "
-                "code 3 while the GPU is pinned or a process holds its DRM nodes.",
-            .examples = {"niri-powerctl gpu status", "niri-powerctl gpu run ./train --epochs 3"},
+                "modules. gpu on and gpu off act immediately; gpu pin on only prevents a later "
+                "unload, it does not power the GPU on; gpu run loads the device, pins it for one "
+                "command and releases it afterwards, returning the command exit status "
+                "unchanged. Unloading is refused with exit code 3 while the GPU is pinned or a "
+                "process holds its device nodes.",
+            .examples =
+                {
+                    "niri-powerctl gpu status",
+                    "niri-powerctl gpu pin on",
+                    "niri-powerctl gpu run ./train --epochs 3",
+                },
         },
         {
             .name = "watch",
@@ -94,8 +99,18 @@ const std::vector<CommandHelp>& commandTable() {
         {
             .name = "completion",
             .synopsis = "completion bash|zsh",
-            .description = "Print a shell completion script.",
-            .examples = {"niri-powerctl completion zsh > ~/.zsh/completions/_niri-powerctl"},
+            .description =
+                "Print a completion script for niri-powerctl and its npctl symlink. Bash: source "
+                "it for this shell with `source <(niri-powerctl completion bash)`, or install it "
+                "as /usr/share/bash-completion/completions/niri-powerctl and enable "
+                "bash-completion "
+                "in the shell. Zsh: save it as a file named _niri-powerctl in a directory listed "
+                "in fpath. install.sh performs the system-wide installation.",
+            .examples =
+                {
+                    "source <(niri-powerctl completion bash)",
+                    "niri-powerctl completion zsh > ~/.zsh/completions/_niri-powerctl",
+                },
         },
         {
             .name = "version",
@@ -190,7 +205,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream,
                  "  gpu status [--json]          vendor, power mode, runtime state, pin, busy");
     std::println(stream, "  gpu on|off [--dry-run]       power the discrete GPU on or off");
-    std::println(stream, "  gpu pin <on|off>             keep the dGPU loaded while a job runs");
+    std::println(stream, "  gpu pin <on|off>             prevent the dGPU from being powered off");
     std::println(stream,
                  "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");
@@ -199,7 +214,8 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  config show [--json]         effective configuration with origins");
     std::println(stream, "  config path                  where configuration is read from");
     std::println(stream, "  config validate              fail on unknown keys or invalid values");
-    std::println(stream, "  completion <bash|zsh>        shell completion script");
+    std::println(stream,
+                 "  completion <bash|zsh>        completion script for niri-powerctl/npctl");
     std::println(stream, "  version                      print version");
     std::println(stream, "  help [command]               print help");
     std::println(stream, "");
@@ -208,6 +224,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  --config <file>   extra config layer, applied last");
     std::println(stream, "  --color <mode>    auto, always or never (default: auto)");
     std::println(stream, "  --verbose         log info messages to stderr");
+    std::println(stream, "  --version         print the version");
     std::println(stream, "  -h, --help        print this help");
     std::println(stream, "");
     std::println(stream, "Run '{} help <command>' for the details of one command.", program);

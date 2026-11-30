@@ -72,8 +72,10 @@ restores PRIME offload;
 .B auto
 selects eco when the machine is on battery and
 .B GPU_ECO
-is enabled. The change takes effect at the next login only and never changes the CPU profile,
-which always follows the power source.
+is enabled. The DRM nodes come from the device whose PCI vendor identifies it as the discrete
+GPU; when the nodes are missing, the GPU is loaded once to read them, and a warning is printed
+if they still cannot be found. The change takes effect at the next login only and never changes
+the CPU profile, which always follows the power source.
 .TP
 .B gpu status [\-\-json]
 Print the vendor, the chosen power mode
@@ -81,17 +83,36 @@ Print the vendor, the chosen power mode
 or
 .BR runtime-pm ),
 the runtime power status, whether a pin is held and which processes keep the device nodes
-open.
+open. For an NVIDIA device the state is
+.B loaded
+(the DRM module is present),
+.B partial
+(some NVIDIA modules are still loaded, for example only
+.BR nvidia )
+or
+.BR unloaded .
 .TP
 .B gpu on | gpu off [\-\-dry-run]
 Power the discrete GPU on or off through
 .BR niri-powerctl-helper .
 The method depends on the platform: with D3cold support the helper switches PCI runtime power
-management, otherwise it unloads the NVIDIA modules. Unloading is refused with exit code 3
-while the GPU is pinned or in use, and the holding processes are printed.
+management, otherwise it loads the missing NVIDIA modules or unloads them. Loading a partial
+stack finishes it, so a module left behind by an interrupted unload does not block the DRM
+device. Unloading is refused with exit code 3 while the GPU is pinned or in use, and the
+holding processes are printed. A module that the driver itself refuses to release is reported
+with the kernel error; if no process holds the device, reboot to clear the driver state.
 .TP
 .B gpu pin on | off
-Create or remove a manual pin. While a pin exists the GPU is never unloaded automatically.
+Create or remove a manual pin. A pin is a latch, not a power action: it does not load the
+GPU, it only prevents
+.B "gpu off"
+and the automatic policy from unloading it. Use
+.B gpu on
+to power it now and
+.B gpu pin on
+to keep it powered for a long job that you start yourself.
+.B "gpu run"
+does both around a single command.
 .TP
 .BI "gpu run " "command " [ arguments ...]
 Load the modules, write a process pin, run the command with inherited standard streams,
@@ -128,7 +149,28 @@ not parse.
 Print the version.
 .TP
 .BI "completion " "bash|zsh"
-Print a completion script for the shell.
+Print a completion script for the shell. The script completes both
+.B niri-powerctl
+and the
+.B npctl
+symlink.
+.RS
+.PP
+For bash, either source it for the current shell:
+.RS 4
+.B source <(niri-powerctl completion bash)
+.RE
+or install it as
+.I /usr/share/bash-completion/completions/niri-powerctl
+and make sure bash-completion is loaded.
+.PP
+For zsh, save it as
+.I _niri-powerctl
+in a directory listed in
+.BR fpath .
+.B install.sh
+installs both files.
+.RE
 .TP
 .BI "help " [command]
 Print usage, or the usage of a single command.

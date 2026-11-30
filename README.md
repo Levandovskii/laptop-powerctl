@@ -33,6 +33,18 @@ niri-powerctl status
 `~/.config/niri/config.kdl` строки `include "power-mode.kdl"` и
 `spawn-at-startup "niri-powerctl" "watch"`.
 
+## Автодополнение
+
+```sh
+source <(niri-powerctl completion bash)      # только текущий bash
+niri-powerctl completion bash > ~/.local/share/bash-completion/completions/niri-powerctl
+```
+
+Bash-файл работает, если в шелле подключён `bash-completion` (`app-shells/bash-completion`);
+`install.sh` кладёт его в `/usr/share/bash-completion/completions/`. Для zsh — файл
+`_niri-powerctl` в каталоге из `fpath`, как делает `install.sh`. Скрипт дополняет и
+`niri-powerctl`, и симлинк `npctl`.
+
 После обновления бинаря демон перезапускается командой `niri-powerctl watch reload` — `killall`
 больше не нужен.
 
@@ -77,10 +89,16 @@ niri-powerctl version | help [command]
 Выход и режимы можно не задавать: они определяются из `niri msg outputs`
 (самый быстрый режим для AC, ближайший к 60 Гц для батареи). Полное описание — `man niri-powerctl`.
 
-## Eco-сессия
+## Eco-сессия и GPU
+
+`gpu on`/`gpu off` — немедленное действие. `gpu pin on` только запрещает выгрузку (сам GPU
+не включает) — удобно для долгой задачи, которую вы запускаете вручную. `gpu run <cmd>`
+загружает GPU, держит пин на время команды, затем снимает пин и выгружает обратно.
+`gpu status` показывает `loaded`, `partial` (загружена только часть модулей) или `unloaded`.
 
 `niri-powerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
-`debug { ignore-drm-device ... }`. После перелогина niri не держит `/dev/nvidia*`, и
+`debug { ignore-drm-device ... }`. Узлы определяются по PCI vendor; если их нет, GPU один раз
+загружается, чтобы прочитать имена. После перелогина niri не держит `/dev/nvidia*`, и
 `niri-powerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
 игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu run` работают.
 Режим сессии не меняет CPU-профиль: он всегда следует источнику питания (`ac` → `balanced`,
