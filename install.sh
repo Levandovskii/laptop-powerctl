@@ -1,93 +1,281 @@
 #!/bin/sh
 set -eu
 
-PREFIX=/usr/local
+umask 022
+LC_ALL=C
+export LC_ALL
+
 SRC_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PREFIX=${PREFIX:-/usr/local}
+DESTDIR=${DESTDIR:-}
+BUILD_DIR=${BUILD_DIR:-$SRC_DIR/build}
+CMAKE=${CMAKE:-cmake}
 
-if [ "$(id -u)" -ne 0 ]; then
-    echo "run as root (sudo or doas): sh $0" >&2
+DRY_RUN=0
+UNINSTALL=0
+PURGE=0
+
+usage() {
+    cat <<EOF
+usage: $0 [options]
+
+Install niri-powerctl from an existing build directory.
+
+options:
+  --prefix DIR      install prefix (default: /usr/local)
+  --destdir DIR     staging root for packages (default: empty)
+  --build-dir DIR   build directory (default: <source>/build)
+  --uninstall       remove files recorded in install_manifest.txt
+  --purge           with --uninstall, also remove /etc/niri-powerctl.conf
+  --dry-run         print the actions without changing files
+  -h, --help        print this help
+
+The build must be done as your user first:
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+  cmake --build build
+
+The script does not edit ~/.config; it prints the user steps at the end.
+EOF
+}
+
+die() {
+    echo "install.sh: error: $*" >&2
     exit 1
+}
+
+run() {
+    if [ "$DRY_RUN" -eq 1 ]; then
+        printf 'would run:'
+        printf ' %s' "$@"
+        printf '\n'
+        return 0
+    fi
+    "$@"
+}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --prefix)
+            [ $# -ge 2 ] || die "--prefix needs a directory"
+            PREFIX=$2
+            shift 2
+            ;;
+        --prefix=*)
+            PREFIX=${1#*=}
+            shift
+            ;;
+        --destdir)
+            [ $# -ge 2 ] || die "--destdir needs a directory"
+            DESTDIR=$2
+            shift 2
+            ;;
+        --destdir=*)
+            DESTDIR=${1#*=}
+            shift
+            ;;
+        --build-dir)
+            [ $# -ge 2 ] || die "--build-dir needs a directory"
+            BUILD_DIR=$2
+            shift 2
+            ;;
+        --build-dir=*)
+            BUILD_DIR=${1#*=}
+            shift
+            ;;
+        --uninstall)
+            UNINSTALL=1
+            shift
+            ;;
+        --purge)
+            PURGE=1
+            shift
+            ;;
+        --dry-run)
+            DRY_RUN=1
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            die "unknown option \"$1\"; run $0 --help"
+            ;;
+    esac
+done
+
+PREFIX=${PREFIX%/}
+DESTDIR=${DESTDIR%/}
+[ -n "$PREFIX" ] || die "the install prefix is empty"
+if [ "$PURGE" -eq 1 ] && [ "$UNINSTALL" -eq 0 ]; then
+    die "--purge requires --uninstall"
 fi
 
-if [ ! -x "$SRC_DIR/build/niri-powerctl" ] || [ ! -x "$SRC_DIR/build/niri-powerctl-helper" ]; then
-    cmake -S "$SRC_DIR" -B "$SRC_DIR/build" -G Ninja
-    cmake --build "$SRC_DIR/build"
+if [ "$UNINSTALL" -eq 1 ]; then
+    MANIFEST="$BUILD_DIR/install_manifest.txt"
+    [ -f "$MANIFEST" ] || die "no install manifest at $MANIFEST; run the installer first"
+    if [ "$DRY_RUN" -eq 0 ] && [ -z "$DESTDIR" ] && [ "$(id -u)" -ne 0 ]; then
+        die "run --uninstall as root (sudo/doas) or with --destdir"
+    fi
+    while IFS= read -r file; do
+        [ -n "$file" ] || continue
+        target=$file
+        if [ -n "$DESTDIR" ]; then
+            case "$file" in
+                "$DESTDIR"/*) ;;
+                /*) target="$DESTDIR$file" ;;
+            esac
+        fi
+        case "$target" in
+            */etc/niri-powerctl.conf)
+                if [ "$PURGE" -eq 0 ]; then
+                    echo "keeping $target (use --purge to remove it)"
+                    continue
+                fi
+                ;;
+        esac
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "would remove $target"
+        else
+            rm -f "$target"
+        fi
+    done < "$MANIFEST"
+    for file in \
+        "$DESTDIR$PREFIX/bin/npctl" \
+        "$DESTDIR$PREFIX/share/bash-completion/completions/npctl" \
+        "$DESTDIR$PREFIX/share/zsh/site-functions/_npctl" \
+        /usr/share/man/man1/niri-powerctl.1 \
+        /usr/share/zsh/site-functions/_niri-powerctl \
+        /usr/share/zsh/site-functions/_npctl \
+        /usr/share/bash-completion/completions/niri-powerctl \
+        /usr/share/bash-completion/completions/npctl \
+        /usr/share/fish/vendor_completions.d/niri-powerctl.fish; do
+        if [ -n "$DESTDIR" ]; then
+            case "$file" in
+                /usr/share/*) continue ;;
+            esac
+        fi
+        if [ -e "$file" ] || [ -L "$file" ]; then
+            if [ "$DRY_RUN" -eq 1 ]; then
+                echo "would remove $file"
+            else
+                rm -f "$file"
+            fi
+        fi
+    done
+    if [ "$PURGE" -eq 1 ]; then
+        CONFIG="$DESTDIR/etc/niri-powerctl.conf"
+        if [ -e "$CONFIG" ]; then
+            if [ "$DRY_RUN" -eq 1 ]; then
+                echo "would remove $CONFIG"
+            else
+                rm -f "$CONFIG"
+            fi
+        fi
+    fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "dry run: would uninstall niri-powerctl from $DESTDIR$PREFIX"
+    else
+        echo "uninstalled niri-powerctl from $DESTDIR$PREFIX"
+    fi
+    exit 0
 fi
 
-if [ ! -x "$SRC_DIR/build/niri-powerctl-helper" ]; then
-    echo "error: niri-powerctl-helper is not built; run cmake --build build first" >&2
-    exit 1
+if [ "$DRY_RUN" -eq 0 ] && [ -z "$DESTDIR" ] && [ "$(id -u)" -ne 0 ]; then
+    die "run as root (sudo/doas) or use --destdir for a staged install"
 fi
 
-install -Dm755 "$SRC_DIR/build/niri-powerctl" "$PREFIX/bin/niri-powerctl"
-ln -sf niri-powerctl "$PREFIX/bin/npctl"
-install -Dm755 "$SRC_DIR/build/niri-powerctl-helper" "$PREFIX/bin/niri-powerctl-helper"
+command -v "$CMAKE" >/dev/null 2>&1 || die "cmake not found"
 
-if getent group wheel >/dev/null 2>&1; then
-    HELPER_GROUP=wheel
-elif getent group sudo >/dev/null 2>&1; then
-    HELPER_GROUP=sudo
+for binary in niri-powerctl niri-powerctl-helper; do
+    [ -x "$BUILD_DIR/$binary" ] || die "missing $BUILD_DIR/$binary; build first with:
+  cmake -S \"$SRC_DIR\" -B \"$BUILD_DIR\" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+  cmake --build \"$BUILD_DIR\""
+done
+for completion in _niri-powerctl niri-powerctl.bash niri-powerctl.fish; do
+    [ -f "$BUILD_DIR/completions/$completion" ] || die "missing $BUILD_DIR/completions/$completion; rebuild the project"
+done
+[ -f "$BUILD_DIR/man/niri-powerctl.1" ] || die "missing $BUILD_DIR/man/niri-powerctl.1; rebuild the project"
+
+if [ -n "$DESTDIR" ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "would run: DESTDIR=$DESTDIR $CMAKE --install $BUILD_DIR --prefix $PREFIX"
+    else
+        DESTDIR=$DESTDIR "$CMAKE" --install "$BUILD_DIR" --prefix "$PREFIX"
+    fi
 else
-    HELPER_GROUP=root
-fi
-chown "root:$HELPER_GROUP" "$PREFIX/bin/niri-powerctl-helper"
-chmod 4750 "$PREFIX/bin/niri-powerctl-helper"
-
-if [ "$(stat -c %a "$PREFIX/bin/niri-powerctl-helper")" != "4750" ]; then
-    echo "warning: setuid bit did not stick on $PREFIX/bin/niri-powerctl-helper (nosuid mount?)" >&2
+    run "$CMAKE" --install "$BUILD_DIR" --prefix "$PREFIX"
 fi
 
-install -Dm644 "$SRC_DIR/man/niri-powerctl.1" /usr/share/man/man1/niri-powerctl.1
-
-if [ -d /usr/share/zsh/site-functions ]; then
-    "$PREFIX/bin/niri-powerctl" completion zsh > /usr/share/zsh/site-functions/_niri-powerctl
-    ln -sf _niri-powerctl /usr/share/zsh/site-functions/_npctl
-fi
-if [ -d /usr/share/bash-completion/completions ]; then
-    "$PREFIX/bin/niri-powerctl" completion bash > /usr/share/bash-completion/completions/niri-powerctl
-    ln -sf niri-powerctl /usr/share/bash-completion/completions/npctl
-    if [ ! -r /usr/share/bash-completion/bash_completion ]; then
-        echo "note: app-shells/bash-completion is not installed, so the installed file is not" >&2
-        echo "      loaded automatically. Add this line to ~/.bashrc or install the package:" >&2
-        echo "      . /usr/share/bash-completion/completions/niri-powerctl" >&2
-    fi
-fi
-if [ -d /usr/share/fish/vendor_completions.d ]; then
-    "$PREFIX/bin/niri-powerctl" completion fish > /usr/share/fish/vendor_completions.d/niri-powerctl.fish
-fi
-
-if [ ! -f /etc/niri-powerctl.conf ]; then
-    install -Dm644 "$SRC_DIR/etc/niri-powerctl.conf" /etc/niri-powerctl.conf
-fi
-
-TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}
-if [ -n "$TARGET_USER" ]; then
-    HOME_DIR=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+HELPER="$DESTDIR$PREFIX/bin/niri-powerctl-helper"
+if [ -n "$DESTDIR" ]; then
+    echo "staged $HELPER; the package manager must set root:<wheel|sudo> and mode 4750"
 else
-    HOME_DIR=${HOME:-}
-fi
-
-if [ -n "$HOME_DIR" ] && [ -f "$HOME_DIR/.config/niri/config.kdl" ]; then
-    CONFIG="$HOME_DIR/.config/niri/config.kdl"
-    cp "$CONFIG" "$CONFIG.bak.$(date +%Y%m%d%H%M%S)"
-    if ! grep -q 'include "power-mode.kdl"' "$CONFIG"; then
-        printf '\ninclude "power-mode.kdl"\n' >> "$CONFIG"
-    fi
-    if ! grep -q 'spawn-at-startup "niri-powerctl" "watch"' "$CONFIG"; then
-        printf 'spawn-at-startup "niri-powerctl" "watch"\n' >> "$CONFIG"
-    fi
-    if [ ! -f "$HOME_DIR/.config/niri/power-mode.kdl" ]; then
-        : > "$HOME_DIR/.config/niri/power-mode.kdl"
-    fi
+    TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}
+    HELPER_GROUP=
     if [ -n "$TARGET_USER" ]; then
-        chown "$TARGET_USER" "$CONFIG" "$HOME_DIR/.config/niri/power-mode.kdl"
+        for group in wheel sudo; do
+            if getent group "$group" >/dev/null 2>&1 &&
+               id -nG "$TARGET_USER" 2>/dev/null | tr ' ' '\n' | grep -qx "$group"; then
+                HELPER_GROUP=$group
+                break
+            fi
+        done
+        [ -n "$HELPER_GROUP" ] || die "user $TARGET_USER is not in wheel or sudo; add the user to one of these groups"
+    elif getent group wheel >/dev/null 2>&1; then
+        HELPER_GROUP=wheel
+    else
+        HELPER_GROUP=root
+        echo "warning: no wheel group; the helper is root:root and only root can use it" >&2
+    fi
+
+    if command -v findmnt >/dev/null 2>&1 &&
+       findmnt -no OPTIONS --target "$PREFIX/bin" 2>/dev/null | grep -q nosuid; then
+        die "$PREFIX/bin is on a nosuid mount; the setuid helper cannot work"
+    fi
+    run chown "root:$HELPER_GROUP" "$HELPER"
+    run chmod 4750 "$HELPER"
+    if [ "$DRY_RUN" -eq 0 ] && [ "$(stat -c %a "$HELPER")" != "4750" ]; then
+        die "the setuid bit did not stick on $HELPER"
     fi
 fi
 
-echo "installed:"
-ls -l "$PREFIX/bin/niri-powerctl" "$PREFIX/bin/niri-powerctl-helper"
-echo
-echo "next steps:"
-echo "  1. as user: niri-powerctl session set auto && niri-powerctl status"
-echo "  2. relogin so niri picks up the include and starts the daemon"
-echo "  3. after later updates: niri-powerctl watch reload"
+OLD="$DESTDIR$PREFIX/bin/npowerctl"
+if [ -e "$OLD" ] || [ -L "$OLD" ]; then
+    run rm -f "$OLD"
+fi
+
+if [ -z "$DESTDIR" ] && [ "$PREFIX" != "/usr" ]; then
+    for old in \
+        /usr/share/man/man1/niri-powerctl.1 \
+        /usr/share/zsh/site-functions/_niri-powerctl \
+        /usr/share/zsh/site-functions/_npctl \
+        /usr/share/bash-completion/completions/niri-powerctl \
+        /usr/share/bash-completion/completions/npctl \
+        /usr/share/fish/vendor_completions.d/niri-powerctl.fish; do
+        if [ -e "$old" ] || [ -L "$old" ]; then
+            run rm -f "$old"
+        fi
+    done
+fi
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo
+    echo "Dry run: nothing was installed."
+    exit 0
+fi
+
+cat <<EOF
+
+Installed niri-powerctl in $PREFIX.
+
+Next steps, as your user (not root):
+  1. niri-powerctl session set auto
+  2. make sure ~/.config/niri/config.kdl contains:
+       include "power-mode.kdl"
+       spawn-at-startup "niri-powerctl" "watch"
+     and remove any old line:
+       spawn-at-startup "npowerctl" "watch"
+  3. relogin so niri picks up the include and starts the daemon
+  4. after a later binary upgrade, restart the daemon; 'watch reload' only re-reads the config
+EOF

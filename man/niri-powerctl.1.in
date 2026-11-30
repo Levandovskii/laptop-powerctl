@@ -1,4 +1,4 @@
-.TH NIRI-POWERCTL 1 "2026-11-28" "niri-powerctl 0.2.0" "User Commands"
+.TH NIRI-POWERCTL 1 "@NIRI_POWERCTL_MAN_DATE@" "niri-powerctl @PROJECT_VERSION@" "User Commands"
 .SH NAME
 niri-powerctl \- power policy, display mode and dGPU control for niri laptops
 .SH SYNOPSIS
@@ -142,7 +142,8 @@ Report whether the daemon is running and its PID.
 .B watch reload
 Send
 .B SIGUSR1
-to the running daemon so it re-applies the policy without a restart.
+so the daemon re-reads the configuration and applies the policy without a restart. It does not
+replace the running binary: restart the daemon after installing a new build.
 .TP
 .B config show [\-\-json]
 Print every configuration key with the file it came from, or
@@ -171,20 +172,22 @@ For bash, either source it for the current shell:
 .RS 4
 .B source <(niri-powerctl completion bash)
 .RE
-or install it as
-.I /usr/share/bash-completion/completions/niri-powerctl
+or install it under the bash-completion directory of the install prefix, for example
+.I /usr/local/share/bash-completion/completions/niri-powerctl ,
 and make sure bash-completion is loaded.
 .PP
 For zsh, save it as
 .I _niri-powerctl
 in a directory listed in
-.BR fpath .
+.BR fpath ,
+for example
+.I /usr/local/share/zsh/site-functions .
 For fish, save it as
 .I ~/.config/fish/completions/niri-powerctl.fish
-or install it under the vendor completion directory; fish reads that directory
+or install it under the fish vendor completion directory; fish reads that directory
 automatically.
 .B install.sh
-installs all three files.
+installs all three files under the install prefix.
 .RE
 .TP
 .BI "help " [command]
@@ -314,16 +317,25 @@ Session include written by
 also included from the niri config.
 .TP
 .I $XDG_RUNTIME_DIR/niri-powerctl-watch.lock
-Holds the PID of the running daemon and its exclusive lock.
+Holds the PID of the running daemon and its exclusive lock. When
+.B XDG_RUNTIME_DIR
+is unset, the file lives under
+.IR $HOME/.cache/niri-powerctl/ .
 .TP
 .I $XDG_RUNTIME_DIR/niri-powerctl-gpu.pin
 Pin file: the literal
 .B manual
 or the PID of a running
 .BR "gpu run" .
+When
+.B XDG_RUNTIME_DIR
+is unset, the file lives under
+.IR $HOME/.cache/niri-powerctl/ .
 .TP
-.I /usr/local/bin/niri-powerctl-helper
-Setuid root helper, usable by the wheel or sudo group. Accepts
+.I niri-powerctl-helper
+Setuid root helper, installed next to the
+.B niri-powerctl
+binary, usable by the wheel or sudo group. Accepts
 .BR gpu-on ,
 .BR gpu-off ,
 .BI "pm-set " "key value" ,

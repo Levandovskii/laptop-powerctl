@@ -11,6 +11,10 @@
 #include "niri-powerctl/exec.hpp"
 #include "niri-powerctl/version.hpp"
 
+#ifndef NIRI_POWERCTL_MAN_PAGE
+#define NIRI_POWERCTL_MAN_PAGE "man/niri-powerctl.1"
+#endif
+
 namespace {
 
 int runCli(std::vector<std::string> arguments) {
@@ -75,7 +79,7 @@ TEST_CASE("version exits 0") {
 }
 
 TEST_CASE("version matches the man page") {
-    std::ifstream man{"man/niri-powerctl.1"};
+    std::ifstream man{NIRI_POWERCTL_MAN_PAGE};
     std::string firstLine;
     REQUIRE(std::getline(man, firstLine));
     REQUIRE(firstLine.find(NIRI_POWERCTL_VERSION) != std::string::npos);

@@ -10,7 +10,11 @@ inline std::filesystem::path helperExecutable() {
     if (const char* override = std::getenv("NIRI_POWERCTL_HELPER");
         override != nullptr && *override != '\0')
         return override;
-    return "/usr/local/bin/niri-powerctl-helper";
+    std::error_code error;
+    const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (!error)
+        return self.parent_path() / "niri-powerctl-helper";
+    return "niri-powerctl-helper";
 }
 
 }

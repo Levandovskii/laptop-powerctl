@@ -73,7 +73,9 @@ TEST_CASE("helper executable honours the override") {
     setenv("NIRI_POWERCTL_HELPER", "/tmp/custom-helper", 1);
     REQUIRE(niri_powerctl::helperExecutable() == "/tmp/custom-helper");
     unsetenv("NIRI_POWERCTL_HELPER");
-    REQUIRE(niri_powerctl::helperExecutable() == "/usr/local/bin/niri-powerctl-helper");
+    const auto helper = niri_powerctl::helperExecutable();
+    REQUIRE(helper.filename() == "niri-powerctl-helper");
+    REQUIRE_FALSE(helper.parent_path().empty());
 }
 
 TEST_CASE("helper profile set validates the name") {

@@ -1,7 +1,7 @@
 # niri-powerctl
 
 Профили питания, режим экрана и управление дискретной GPU для Lenovo Legion 5 Pro
-16ITH6H на Gentoo/OpenRC + niri.
+16ITH6H на Gentoo/OpenRC + niri. Текущая версия — 0.3.0, история изменений — `CHANGELOG.md`.
 
 ## Что делает
 
@@ -13,25 +13,32 @@
 ## Сборка и тесты
 
 ```sh
-cmake -S . -B build -G Ninja
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNIRI_POWERCTL_WERROR=ON
 cmake --build build
 ctest --test-dir build
 ```
 
-Нужен `g++` с `-std=c++23` и `dev-cpp/catch` (Catch2 v3) для тестов.
+Нужен `g++` с `-std=c++23` и `dev-cpp/catch` (Catch2 v3) для тестов. Без тестов
+конфигурируйте с `-DBUILD_TESTING=OFF`, тогда Catch2 не нужен.
 
 ## Установка
 
+Сборка — от пользователя, установка — от root:
+
 ```sh
-doas sh install.sh
-niri-powerctl session set auto
-niri-powerctl status
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build build
+doas ./install.sh
 ```
 
-`install.sh` ставит бинари в `/usr/local/bin`, делает `niri-powerctl-helper` setuid root:wheel или root:sudo (4750),
-ставит `/etc/niri-powerctl.conf`, man-страницу, zsh/bash completion, добавляет в
-`~/.config/niri/config.kdl` строки `include "power-mode.kdl"` и
-`spawn-at-startup "niri-powerctl" "watch"`.
+`install.sh` принимает `--prefix`, `--destdir`, `--build-dir`, `--uninstall`, `--purge`,
+`--dry-run` и `--help`. Он ставит бинари в `$PREFIX/bin`, делает
+`niri-powerctl-helper` setuid `root:wheel` или `root:sudo` (4750), ставит
+`/etc/niri-powerctl.conf`, man-страницу и completion-файлы под `$PREFIX/share`.
+Пользовательский `~/.config` он **не трогает**: в конце печатает, что добавить в
+`~/.config/niri/config.kdl` (`include "power-mode.kdl"` и
+`spawn-at-startup "niri-powerctl" "watch"`). Старый `npowerctl` из `$PREFIX/bin`
+удаляется.
 
 ## Автодополнение
 
@@ -41,15 +48,15 @@ niri-powerctl completion bash > ~/.local/share/bash-completion/completions/niri-
 ```
 
 Bash-файл работает, если в шелле подключён `bash-completion` (`app-shells/bash-completion`);
-`install.sh` кладёт его в `/usr/share/bash-completion/completions/`. Для zsh — файл
-`_niri-powerctl` в каталоге из `fpath`, как делает `install.sh`. Для fish — файл
-`~/.config/fish/completions/niri-powerctl.fish` или `/usr/share/fish/vendor_completions.d/`,
-который fish читает сам. Скрипт дополняет и `niri-powerctl`, и симлинк `npctl`, и знает
-подкоманды, опции и значения (`eco|normal|auto`, `ac|battery|auto`, `bash|zsh|fish`,
-`gpu run` — команды из `PATH`).
+CMake ставит его в `$PREFIX/share/bash-completion/completions/`. Для zsh — файл
+`_niri-powerctl` в `$PREFIX/share/zsh/site-functions` (этот каталог уже в `fpath`).
+Для fish — файл в `$PREFIX/share/fish/vendor_completions.d/`, который fish читает сам.
+Скрипт дополняет и `niri-powerctl`, и симлинк `npctl`, и знает подкоманды, опции и
+значения (`eco|normal|auto`, `ac|battery|auto`, `bash|zsh|fish`, `gpu run` — команды из `PATH`).
 
-После обновления бинаря демон перезапускается командой `niri-powerctl watch reload` — `killall`
-больше не нужен.
+`watch reload` перечитывает конфигурацию, но не заменяет запущенный бинарь. После
+обновления бинаря демон нужно перезапустить (выйти и войти в niri или завершить процесс
+и снова выполнить `niri msg action spawn -- niri-powerctl watch`).
 
 ## Команды
 
