@@ -52,6 +52,9 @@ if [ -d /usr/share/bash-completion/completions ]; then
         echo "      . /usr/share/bash-completion/completions/niri-powerctl" >&2
     fi
 fi
+if [ -d /usr/share/fish/vendor_completions.d ]; then
+    "$PREFIX/bin/niri-powerctl" completion fish > /usr/share/fish/vendor_completions.d/niri-powerctl.fish
+fi
 
 if [ ! -f /etc/niri-powerctl.conf ]; then
     install -Dm644 "$SRC_DIR/etc/niri-powerctl.conf" /etc/niri-powerctl.conf

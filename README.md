@@ -42,8 +42,11 @@ niri-powerctl completion bash > ~/.local/share/bash-completion/completions/niri-
 
 Bash-файл работает, если в шелле подключён `bash-completion` (`app-shells/bash-completion`);
 `install.sh` кладёт его в `/usr/share/bash-completion/completions/`. Для zsh — файл
-`_niri-powerctl` в каталоге из `fpath`, как делает `install.sh`. Скрипт дополняет и
-`niri-powerctl`, и симлинк `npctl`.
+`_niri-powerctl` в каталоге из `fpath`, как делает `install.sh`. Для fish — файл
+`~/.config/fish/completions/niri-powerctl.fish` или `/usr/share/fish/vendor_completions.d/`,
+который fish читает сам. Скрипт дополняет и `niri-powerctl`, и симлинк `npctl`, и знает
+подкоманды, опции и значения (`eco|normal|auto`, `ac|battery|auto`, `bash|zsh|fish`,
+`gpu run` — команды из `PATH`).
 
 После обновления бинаря демон перезапускается командой `niri-powerctl watch reload` — `killall`
 больше не нужен.
@@ -64,7 +67,7 @@ niri-powerctl gpu pin on|off
 niri-powerctl gpu run <command> [args...]      # алиас: gpu-run
 niri-powerctl watch [--once] | watch status | watch reload
 niri-powerctl config show|path|validate [--json]
-niri-powerctl completion bash|zsh
+niri-powerctl completion bash|zsh|fish
 niri-powerctl version | help [command]
 ```
 

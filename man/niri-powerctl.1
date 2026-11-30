@@ -159,7 +159,7 @@ not parse.
 .B version
 Print the version.
 .TP
-.BI "completion " "bash|zsh"
+.BI "completion " "bash|zsh|fish"
 Print a completion script for the shell. The script completes both
 .B niri-powerctl
 and the
@@ -179,8 +179,12 @@ For zsh, save it as
 .I _niri-powerctl
 in a directory listed in
 .BR fpath .
+For fish, save it as
+.I ~/.config/fish/completions/niri-powerctl.fish
+or install it under the vendor completion directory; fish reads that directory
+automatically.
 .B install.sh
-installs both files.
+installs all three files.
 .RE
 .TP
 .BI "help " [command]

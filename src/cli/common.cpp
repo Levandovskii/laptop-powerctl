@@ -29,7 +29,7 @@ int reportError(niri_powerctl::Error error, std::string_view message) {
 
 int commandCompletion(std::span<const std::string_view> arguments, std::string_view program) {
     if (arguments.size() != 1) {
-        std::println(stderr, "usage: {} completion <bash|zsh>", program);
+        std::println(stderr, "usage: {} completion <bash|zsh|fish>", program);
         return 2;
     }
     const auto script = niri_powerctl::completion(arguments.front());

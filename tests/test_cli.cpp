@@ -120,7 +120,8 @@ TEST_CASE("config validate rejects invalid values") {
 }
 
 TEST_CASE("completion for an unsupported shell exits 2") {
-    REQUIRE(runCli({"completion", "fish"}) == 2);
+    REQUIRE(runCli({"completion", "fish"}) == 0);
+    REQUIRE(runCli({"completion", "tcsh"}) == 2);
 }
 
 TEST_CASE("completion lists every command") {
@@ -139,10 +140,19 @@ TEST_CASE("completion lists every command") {
         REQUIRE(zsh->find(name) != std::string::npos);
     REQUIRE(zsh->find("validate") != std::string::npos);
     REQUIRE(zsh->find("eco") != std::string::npos);
+    REQUIRE(zsh->find("_arguments") != std::string::npos);
+    REQUIRE(zsh->find("apply") != std::string::npos);
+    REQUIRE(zsh->find("fish") != std::string::npos);
     const auto bash = niri_powerctl::completion("bash");
     REQUIRE(bash.has_value());
     REQUIRE(bash->find("niri-powerctl") != std::string::npos);
     REQUIRE(bash->find("npctl") != std::string::npos);
     REQUIRE(bash->find("complete -F _niri_powerctl niri-powerctl npctl") != std::string::npos);
-    REQUIRE_FALSE(niri_powerctl::completion("fish").has_value());
+    const auto fish = niri_powerctl::completion("fish");
+    REQUIRE(fish.has_value());
+    REQUIRE(fish->find("complete -c $cmd") != std::string::npos);
+    REQUIRE(fish->find("for cmd in niri-powerctl npctl") != std::string::npos);
+    REQUIRE(fish->find("-l source") != std::string::npos);
+    REQUIRE(fish->find("__fish_complete_command") != std::string::npos);
+    REQUIRE_FALSE(niri_powerctl::completion("tcsh").has_value());
 }

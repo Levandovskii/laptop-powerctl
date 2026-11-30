@@ -98,18 +98,21 @@ const std::vector<CommandHelp>& commandTable() {
         },
         {
             .name = "completion",
-            .synopsis = "completion bash|zsh",
+            .synopsis = "completion bash|zsh|fish",
             .description =
                 "Print a completion script for niri-powerctl and its npctl symlink. Bash: source "
                 "it for this shell with `source <(niri-powerctl completion bash)`, or install it "
                 "as /usr/share/bash-completion/completions/niri-powerctl and enable "
-                "bash-completion "
-                "in the shell. Zsh: save it as a file named _niri-powerctl in a directory listed "
-                "in fpath. install.sh performs the system-wide installation.",
+                "bash-completion in the shell. Zsh: save it as a file named _niri-powerctl in a "
+                "directory listed in fpath. Fish: save it as "
+                "~/.config/fish/completions/niri-powerctl.fish or let install.sh put it in "
+                "/usr/share/fish/vendor_completions.d. install.sh performs the system-wide "
+                "installation.",
             .examples =
                 {
                     "source <(niri-powerctl completion bash)",
                     "niri-powerctl completion zsh > ~/.zsh/completions/_niri-powerctl",
+                    "niri-powerctl completion fish > ~/.config/fish/completions/niri-powerctl.fish",
                 },
         },
         {
@@ -215,7 +218,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  config path                  where configuration is read from");
     std::println(stream, "  config validate              fail on unknown keys or invalid values");
     std::println(stream,
-                 "  completion <bash|zsh>        completion script for niri-powerctl/npctl");
+                 "  completion <bash|zsh|fish>   completion script for niri-powerctl/npctl");
     std::println(stream, "  version                      print version");
     std::println(stream, "  help [command]               print help");
     std::println(stream, "");
