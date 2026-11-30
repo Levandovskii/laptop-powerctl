@@ -1,17 +1,32 @@
 # niri-powerctl
 
-Профили питания, режим экрана и управление дискретной GPU для ноутбуков с niri.
-Проект не привязан к конкретной модели: источник питания и дискретная GPU определяются
-по sysfs, а выход и режимы — из niri. Текущая версия — 0.3.1, история изменений — `CHANGELOG.md`.
+Power policy, display mode and discrete GPU control for niri laptops.
 
-## Что делает
+`niri-powerctl` follows the power source and applies the policy for it: the
+power-profiles-daemon profile, the niri output mode and VRR, kernel power knobs,
+and the discrete GPU state. A small daemon watches AC and battery; a setuid
+helper performs the privileged steps.
 
-- Применяет политику при смене источника питания: профиль `power-profiles-daemon`, режим
-  экрана и VRR, sysfs-ручки питания, выгрузка dGPU в eco-сессии.
-- Уважает ручной выбор профиля (GUI, `powerprofilesctl`) до следующей смены источника.
-- Никогда не вызывает `nvidia-smi`: любой NVML-запрос будит карту.
+## Features
 
-## Сборка и тесты
+- AC/battery policy with a manual profile override until the source changes.
+- Output mode and variable refresh rate through niri.
+- Runtime power management for D3cold-capable GPUs, NVIDIA module unloading
+  otherwise; AMD support is experimental.
+- `gpu on`, `gpu off`, `gpu pin` and `gpu run` for the discrete GPU.
+- Eco sessions that keep the compositor away from the discrete GPU.
+- Configuration layers, `config show`/`validate`, a man page and shell
+  completions for bash, zsh and fish.
+
+## Requirements
+
+- Linux laptop running niri.
+- `power-profiles-daemon` and `powerprofilesctl`.
+- C++23 compiler, CMake 3.25+ and Ninja.
+- Catch2 3 only when building the tests.
+- Optional: `notify-send` for desktop notifications.
+
+## Build and test
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNIRI_POWERCTL_WERROR=ON
@@ -19,12 +34,9 @@ cmake --build build
 ctest --test-dir build
 ```
 
-Нужен `g++` с `-std=c++23` и `dev-cpp/catch` (Catch2 v3) для тестов. Без тестов
-конфигурируйте с `-DBUILD_TESTING=OFF`, тогда Catch2 не нужен.
+## Install
 
-## Установка
-
-Сборка — от пользователя, установка — от root:
+Build as your user, install as root:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
@@ -32,103 +44,85 @@ cmake --build build
 doas ./install.sh
 ```
 
-`install.sh` принимает `--prefix`, `--destdir`, `--build-dir`, `--uninstall`, `--purge`,
-`--dry-run` и `--help`. Он ставит бинари в `$PREFIX/bin`, делает
-`niri-powerctl-helper` setuid `root:wheel` или `root:sudo` (4750), ставит
-`/etc/niri-powerctl.conf`, man-страницу и completion-файлы под `$PREFIX/share`.
-Пользовательский `~/.config` он **не трогает**: в конце печатает, что добавить в
-`~/.config/niri/config.kdl` (`include "power-mode.kdl"` и
-`spawn-at-startup "niri-powerctl" "watch"`).
+`install.sh` accepts `--prefix`, `--destdir`, `--build-dir`, `--uninstall`,
+`--purge`, `--dry-run` and `--help`. It installs the binaries, the setuid
+helper, the man page, completions and `/etc/niri-powerctl.conf`, and prints the
+user steps without editing `~/.config`.
 
-## Автодополнение
+Add the generated include to `~/.config/niri/config.kdl` and start the daemon
+from niri:
 
-```sh
-source <(niri-powerctl completion bash)      # только текущий bash
-niri-powerctl completion bash > ~/.local/share/bash-completion/completions/niri-powerctl
+```kdl
+include "power-mode.kdl"
+spawn-at-startup "niri-powerctl" "watch"
 ```
 
-Bash-файл работает, если в шелле подключён `bash-completion` (`app-shells/bash-completion`);
-CMake ставит его в `$PREFIX/share/bash-completion/completions/`. Для zsh — файл
-`_niri-powerctl` в `$PREFIX/share/zsh/site-functions` (этот каталог уже в `fpath`).
-Для fish — файл в `$PREFIX/share/fish/vendor_completions.d/`, который fish читает сам.
-Скрипт дополняет и `niri-powerctl`, и симлинк `npctl`, и знает подкоманды, опции и
-значения (`eco|normal|auto`, `ac|battery|auto`, `bash|zsh|fish`, `gpu run` — команды из `PATH`).
+Relogin after changing the session mode.
 
-`watch reload` перечитывает конфигурацию, но не заменяет запущенный бинарь. После
-обновления бинаря демон нужно перезапустить (выйти и войти в niri или завершить процесс
-и снова выполнить `niri msg action spawn -- niri-powerctl watch`).
-
-## Команды
+## Quick start
 
 ```sh
-niri-powerctl status [--json]          # capacity %, charge_type, mode, пороги цвета
-niri-powerctl policy apply [--source ac|battery|auto] [--dry-run]
-niri-powerctl policy show [--json]
-niri-powerctl display get [--json]
-niri-powerctl display set [--refresh 60|144] [--vrr on|off] [--dry-run]
-niri-powerctl session get [--json]
-niri-powerctl session set eco|normal|auto
-niri-powerctl gpu status [--json]
-niri-powerctl gpu on|off [--dry-run]
-niri-powerctl gpu pin on|off
-niri-powerctl gpu run <command> [args...]      # алиас: gpu-run
-niri-powerctl watch [--once] | watch status | watch reload
-niri-powerctl config show|path|validate [--json]
-niri-powerctl completion bash|zsh|fish
-niri-powerctl version | help [command]
+niri-powerctl status
+niri-powerctl policy apply --source battery --dry-run
+niri-powerctl policy show
+niri-powerctl session set auto
 ```
 
-Цвет: по умолчанию `auto` — только на терминале, с учётом `NO_COLOR` и `TERM=dumb`;
-`--color auto|always|never` или ключ `COLOR` в конфиге. `--json` не окрашивается никогда.
-Загруженные состояния помечаются `●`, выгруженные — `○` (в `TERM=dumb` — `*` и `o`).
+## Commands
 
-Коды возврата: `0` успех, `1` ошибка выполнения, `2` ошибка использования или конфигурации,
-`3` отказ по предусловию (GPU занята/запинена, второй `watch`, нет живого демона).
+| Command | Purpose |
+| --- | --- |
+| `status [--json]` | source, charge, PPD profile, GPU state, display mode |
+| `policy apply [--source ac\|battery\|auto] [--dry-run]` | apply the policy |
+| `policy show [--json]` | resolved policy for the current source |
+| `display get [--json]` | output, mode, refresh rate and VRR |
+| `display set [--refresh hz] [--vrr on\|off] [--dry-run]` | change the output |
+| `session get [--json]` | eco or normal session |
+| `session set eco\|normal\|auto` | rewrite `power-mode.kdl` |
+| `gpu status [--json]` | vendor, power mode, runtime state, pin, busy |
+| `gpu on\|off [--dry-run]` | power the discrete GPU now |
+| `gpu pin on\|off` | prevent or allow unloading; does not power on |
+| `gpu run <command> [args...]` | load, run, unload (alias: `gpu-run`) |
+| `watch [--once]`, `watch status`, `watch reload` | follow AC/battery |
+| `config show\|path\|validate` | inspect the configuration |
+| `completion bash\|zsh\|fish` | print a completion script |
 
-## Конфигурация
+`watch reload` re-reads the configuration. It does not replace the running
+binary; restart the daemon after an upgrade.
 
-Пример со всеми ключами и комментариями — `etc/niri-powerctl.conf`; после установки он лежит
-в `/etc/niri-powerctl.conf`.
+## Configuration
 
-Слои, побеждает последний: `/etc/niri-powerctl.conf`, `~/.config/niri-powerctl/config`, затем каждый
-`--config <file>`. `niri-powerctl config show` печатает действующие значения и файл-источник.
+Configuration is read in layers, later layers win:
 
-Основные ключи: `AC_PROFILE`, `BATTERY_PROFILE`, `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`,
-`AC_VRR`, `BATTERY_VRR`, `GPU_ECO`, `AUDIO_POWER_SAVE`, `WIFI_POWER_SAVE`,
-`USB_AUTOSUSPEND`, `NOTIFY`, `COLOR`, `TRICKLE_CHARGE`, `POLL_INTERVAL_MS`.
-Выход и режимы можно не задавать: они определяются из `niri msg outputs`
-(самый быстрый режим для AC, ближайший к 60 Гц для батареи). Полное описание — `man niri-powerctl`.
+1. `/etc/niri-powerctl.conf`
+2. `~/.config/niri-powerctl/config`
+3. every `--config <file>` passed on the command line
 
-## Eco-сессия и GPU
+The sample in `etc/niri-powerctl.conf` documents every key. Output and modes
+are detected from niri when left unset. Use:
 
-`gpu on`/`gpu off` — немедленное действие. `gpu pin on` только запрещает выгрузку (сам GPU
-не включает) — удобно для долгой задачи, которую вы запускаете вручную. Пин не истекает:
-снимайте его через `gpu pin off`. `gpu run <cmd>`
-загружает GPU, держит пин на время команды, затем снимает пин и выгружает обратно.
-`gpu status` показывает `loaded`, `partial` (загружена только часть модулей) или `unloaded`.
+```sh
+niri-powerctl config show
+niri-powerctl config validate
+```
 
-`niri-powerctl session set eco` пишет `~/.config/niri/power-mode.kdl` с
-`debug { ignore-drm-device ... }`. Узлы определяются по PCI vendor; если их нет, GPU один раз
-загружается, чтобы прочитать имена. После перелогина niri не держит `/dev/nvidia*`, и
-`niri-powerctl gpu off` (или авто-выгрузка при применении политики) снимает модули. Стоимость: PRIME offload и
-игры на dGPU в этой сессии недоступны; CUDA и compute через `gpu run` работают.
-Режим сессии не меняет CPU-профиль: он всегда следует источнику питания (`ac` → `balanced`,
-`battery` → `power-saver`).
+## GPU and eco session
 
-## Особенности платформ
+`gpu status` reports `loaded`, `partial` or `unloaded`. A normal session
+completes a partial NVIDIA stack so PRIME works; an eco session tells niri to
+ignore the discrete GPU, which allows the modules to be unloaded after relogin.
+`gpu pin on` is a latch for a job you start yourself; `gpu run` does both around
+one command. See `man niri-powerctl` for details.
 
-- Возможность выключить дискретную GPU на ходу зависит от прошивки: нужны ACPI-ресурсы
-  питания (D3cold). Если их нет, выгружаются модули NVIDIA, и композитор должен игнорировать
-  устройство — поэтому eco-сессия требует перелогина.
-- AMD использует runtime PM; поддержка помечена experimental и не проверялась на железе.
-- `power-profiles-daemon` должен быть единственным менеджером частоты CPU. Если другой
-  инструмент выставляет `scaling_governor=performance`, `intel_pstate` отказывается менять
-  EPP (`EBUSY`), и профиль PPD не переключается. Отключите управление частотой у второго
-  менеджера.
-- Смена профиля идёт через helper; без него `power-profiles-daemon` требует polkit
-  (`allow_active`).
+## Shell completion
 
+```sh
+source <(niri-powerctl completion bash)
+```
 
-## Лицензия
+`install.sh` installs the zsh and fish files under the install prefix. The same
+scripts complete both `niri-powerctl` and the `npctl` symlink.
 
-MIT. См. `LICENSE`.
+## License
+
+MIT. See [LICENSE](LICENSE).
