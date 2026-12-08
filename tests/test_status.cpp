@@ -9,8 +9,6 @@
 #include <string>
 #include <unistd.h>
 
-#include "niri-powerctl/config.hpp"
-#include "niri-powerctl/niri.hpp"
 #include "niri-powerctl/status.hpp"
 
 namespace {
@@ -25,9 +23,8 @@ std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
         ::dup2(descriptor, STDOUT_FILENO);
         ::close(descriptor);
     }
-    const auto config = niri_powerctl::loadConfig({}).value();
     unsetenv("NIRI_SOCKET");
-    const auto result = niri_powerctl::printStatus(config, sysfsRoot, true);
+    const auto result = niri_powerctl::printStatus(sysfsRoot, true);
     std::fflush(stdout);
     if (saved >= 0) {
         ::dup2(saved, STDOUT_FILENO);
@@ -50,21 +47,6 @@ TEST_CASE("active charge type is read from the bracket") {
     REQUIRE(niri_powerctl::activeChargeType("Standard") == "Standard");
     REQUIRE_FALSE(niri_powerctl::activeChargeType(""));
     REQUIRE_FALSE(niri_powerctl::activeChargeType("Fast [broken"));
-}
-
-TEST_CASE("mode is formatted for humans") {
-    niri_powerctl::OutputState state;
-    state.mode = "1920x1080@144.000";
-    state.refreshHz = 144.000;
-    REQUIRE(niri_powerctl::formatMode(state) == "1920x1080 @ 144 Hz");
-
-    state.mode = "1920x1080@60.000";
-    state.refreshHz = 60.000;
-    REQUIRE(niri_powerctl::formatMode(state) == "1920x1080 @ 60 Hz");
-
-    niri_powerctl::OutputState empty;
-    empty.modeLine = "1920x1080 @ 60.000 Hz";
-    REQUIRE(niri_powerctl::formatMode(empty) == "1920x1080 @ 60.000 Hz");
 }
 
 TEST_CASE("status finds AC and battery supplies by type") {

@@ -117,7 +117,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     if [ "$DRY_RUN" -eq 0 ] && [ -z "$DESTDIR" ] && [ "$(id -u)" -ne 0 ]; then
         die "run --uninstall as root (sudo/doas) or with --destdir"
     fi
-    while IFS= read -r file; do
+    while IFS= read -r file || [ -n "$file" ]; do
         [ -n "$file" ] || continue
         target=$file
         if [ -n "$DESTDIR" ]; then

@@ -117,6 +117,21 @@ TEST_CASE("session is not a command anymore") {
     }
 }
 
+TEST_CASE("display is not a command anymore") {
+    REQUIRE(runCli({"display"}) == 2);
+    const std::array<std::string, 2> help{NIRI_POWERCTL_BINARY, "help"};
+    const auto helpOutput = niri_powerctl::runCaptured(help);
+    REQUIRE(helpOutput.has_value());
+    REQUIRE(helpOutput->status == 0);
+    REQUIRE(helpOutput->text.find("display") == std::string::npos);
+    for (const auto* shell : {"bash", "zsh", "fish"}) {
+        const auto script = niri_powerctl::completion(shell);
+        REQUIRE(script.has_value());
+        REQUIRE(script->find("display") == std::string::npos);
+        REQUIRE(script->find("HOOK_") == std::string::npos);
+    }
+}
+
 TEST_CASE("config path exits 0") {
     REQUIRE(runCli({"config", "path"}) == 0);
 }
@@ -146,8 +161,9 @@ TEST_CASE("completion lists every command") {
     const auto zsh = niri_powerctl::completion("zsh");
     REQUIRE(zsh.has_value());
     for (const auto* name :
-         {"status", "policy", "display", "gpu", "watch", "config", "version", "completion", "help"})
+         {"status", "policy", "gpu", "watch", "config", "version", "completion", "help"})
         REQUIRE(zsh->find(name) != std::string::npos);
+    REQUIRE(zsh->find("display") == std::string::npos);
     REQUIRE(zsh->find("validate") != std::string::npos);
     REQUIRE(zsh->find("_arguments") != std::string::npos);
     REQUIRE(zsh->find("apply") != std::string::npos);

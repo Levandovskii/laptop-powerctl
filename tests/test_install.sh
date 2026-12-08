@@ -23,6 +23,8 @@ test -f "$STAGE/usr/local/share/fish/vendor_completions.d/niri-powerctl.fish"
 test -f "$STAGE/usr/local/share/doc/niri-powerctl/LICENSE"
 test -f "$STAGE/usr/local/share/doc/niri-powerctl/CHANGELOG.md"
 test -f "$STAGE/usr/local/share/doc/niri-powerctl/README.md"
+test -x "$STAGE/usr/local/share/niri-powerctl/examples/display-niri.sh"
+sh -n "$STAGE/usr/local/share/niri-powerctl/examples/display-niri.sh"
 test -f "$STAGE/etc/niri-powerctl.conf"
 
 printf 'SENTINEL\n' >> "$STAGE/etc/niri-powerctl.conf"
@@ -33,6 +35,7 @@ sh "$SRC_DIR/install.sh" --uninstall --destdir "$STAGE" --build-dir "$BUILD_DIR"
 test ! -e "$STAGE/usr/local/bin/niri-powerctl"
 test ! -e "$STAGE/usr/local/bin/niri-powerctl-helper"
 test ! -e "$STAGE/usr/local/bin/npctl"
+test ! -e "$STAGE/usr/local/share/niri-powerctl/examples/display-niri.sh"
 test -f "$STAGE/etc/niri-powerctl.conf"
 
 sh "$SRC_DIR/install.sh" --uninstall --purge --destdir "$STAGE" --build-dir "$BUILD_DIR" >/dev/null

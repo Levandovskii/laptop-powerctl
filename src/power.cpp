@@ -3,15 +3,15 @@
 #include <format>
 #include <print>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include "niri-powerctl/color.hpp"
-#include "niri-powerctl/display.hpp"
 #include "niri-powerctl/exec.hpp"
 #include "niri-powerctl/gpu.hpp"
+#include "niri-powerctl/hook.hpp"
 #include "niri-powerctl/json.hpp"
 #include "niri-powerctl/log.hpp"
-#include "niri-powerctl/niri.hpp"
 #include "niri-powerctl/notify.hpp"
 #include "niri-powerctl/paths.hpp"
 #include "niri-powerctl/pm.hpp"
@@ -60,14 +60,6 @@ std::string_view sourceName(PowerSource source) {
 
 std::string_view profileFor(const Config& config, PowerSource source) {
     return source == PowerSource::Battery ? config.batteryProfile : config.acProfile;
-}
-
-std::string modeForSource(const Config& config, PowerSource source) {
-    if (const auto resolved = resolveDisplay(config))
-        return source == PowerSource::Battery ? resolved->batteryMode : resolved->acMode;
-    const std::string& configured =
-        source == PowerSource::Battery ? config.batteryMode : config.acMode;
-    return configured.empty() ? "auto" : configured;
 }
 
 std::expected<void, Error> applyProfile(const Config& config, PowerSource source, bool dryRun) {
@@ -129,8 +121,7 @@ bool applyGpuStep(const Config& config,
 
 void notifyApplied(const Config& config, PowerSource source) {
     const std::string summary = source == PowerSource::Battery ? "Power: battery" : "Power: AC";
-    const std::string body = std::format(
-        "profile={} mode={}", profileFor(config, source), modeForSource(config, source));
+    const std::string body = std::format("profile={}", profileFor(config, source));
     if (const auto notified = notifySend(summary, body); !notified)
         logInfo("notification was not shown: {}", describe(notified.error()));
 }
@@ -159,25 +150,63 @@ void applyPpdTrickle(const Config& config, bool dryRun) {
         logWarn("failed to {} the trickle_charge action", enable ? "enable" : "disable");
 }
 
-void printAppliedSummary(const Config& config, PowerSource source) {
-    std::string_view gpuText = powerShouldUnloadGpu(config, source) ? "unload" : "keep";
-    std::println(stderr,
-                 "applied: source={} profile={} mode={} gpu={}",
-                 sourceName(source),
-                 profileFor(config, source),
-                 modeForSource(config, source),
-                 gpuText);
+namespace {
+
+std::string_view hookCommandFor(const Config& config, PowerSource source) {
+    switch (source) {
+    case PowerSource::Ac:
+        return config.hookOnAc;
+    case PowerSource::Battery:
+        return config.hookOnBattery;
+    case PowerSource::Unknown:
+        return {};
+    }
+    return {};
 }
 
-std::expected<void, Error> applyPolicy(const Config& config,
-                                       const std::filesystem::path& sysfsRoot,
-                                       PowerSource source,
-                                       bool dryRun) {
-    const bool profileFailed = !applyProfile(config, source, dryRun);
+std::expected<void, Error>
+applyHook(const Config& config, PowerSource source, bool dryRun, uid_t effectiveUid) {
+    const std::string_view command = hookCommandFor(config, source);
+    if (command.empty() || !hookRunsAsUser(effectiveUid))
+        return {};
+    if (dryRun) {
+        std::println("would run hook: {}", command);
+        return {};
+    }
+    const HookResult result = runHook(command, std::chrono::seconds{config.hookTimeout});
+    if (result.timedOut) {
+        logWarn("hook timed out after {} s: {}", config.hookTimeout, command);
+        return std::unexpected(Error::Spawn);
+    }
+    if (result.status != 0) {
+        logWarn("hook exited with status {}: {}", result.status, command);
+        return std::unexpected(Error::Spawn);
+    }
+    printHookOutput(result.output);
+    return {};
+}
 
-    if (const auto display = applyDisplay(config, source, dryRun);
-        !display && display.error() != Error::Unsupported)
-        logWarn("display step failed: {}", describe(display.error()));
+void printAppliedSummary(const Config& config, PowerSource source, uid_t effectiveUid) {
+    std::string_view gpuText = powerShouldUnloadGpu(config, source) ? "unload" : "keep";
+    std::string_view hookText{"none"};
+    if (!hookCommandFor(config, source).empty())
+        hookText = hookRunsAsUser(effectiveUid) ? "ran" : "skipped (root)";
+    std::println(stderr,
+                 "applied: source={} profile={} gpu={} hook={}",
+                 sourceName(source),
+                 profileFor(config, source),
+                 gpuText,
+                 hookText);
+}
+
+}
+
+std::expected<void, Error> applyPolicyWithUid(const Config& config,
+                                              const std::filesystem::path& sysfsRoot,
+                                              PowerSource source,
+                                              bool dryRun,
+                                              uid_t effectiveUid) {
+    const bool profileFailed = !applyProfile(config, source, dryRun);
 
     if (const auto pmResult = pmApply(config, sysfsRoot, source, dryRun); !pmResult)
         logWarn("pm step failed: {}", describe(pmResult.error()));
@@ -185,31 +214,36 @@ std::expected<void, Error> applyPolicy(const Config& config,
     const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun, source);
     applyPpdTrickle(config, dryRun);
 
-    if (config.notify && !dryRun && !profileFailed && !gpuFailed)
-        notifyApplied(config, source);
-    if (!dryRun && !profileFailed && !gpuFailed)
-        printAppliedSummary(config, source);
+    const bool hookFailed = !applyHook(config, source, dryRun, effectiveUid);
 
-    if (profileFailed || gpuFailed)
+    if (config.notify && !dryRun && !profileFailed && !gpuFailed && !hookFailed)
+        notifyApplied(config, source);
+    if (!dryRun && !profileFailed && !gpuFailed && !hookFailed)
+        printAppliedSummary(config, source, effectiveUid);
+
+    if (profileFailed || gpuFailed || hookFailed)
         return std::unexpected(Error::Spawn);
     return {};
 }
 
+std::expected<void, Error> applyPolicy(const Config& config,
+                                       const std::filesystem::path& sysfsRoot,
+                                       PowerSource source,
+                                       bool dryRun) {
+    return applyPolicyWithUid(config, sysfsRoot, source, dryRun, geteuid());
+}
+
 void printPolicy(const Config& config, PowerSource source, bool json) {
     const std::string profile{profileFor(config, source)};
-    const bool battery = source == PowerSource::Battery;
-    const auto resolved = resolveDisplay(config);
-    std::string mode;
-    if (resolved)
-        mode = battery ? resolved->batteryMode : resolved->acMode;
-    const bool vrr = battery ? config.batteryVrr : config.acVrr;
     if (json) {
-        std::println(R"({{"source":"{}","profile":"{}","mode":"{}","vrr":{},"gpu_eco":{}}})",
+        std::println(R"({{"source":"{}","profile":"{}","gpu_eco":{},"hook_on_ac":"{}",)"
+                     R"("hook_on_battery":"{}","hook_timeout":{}}})",
                      sourceName(source),
                      jsonEscape(profile),
-                     jsonEscape(mode),
-                     vrr,
-                     config.gpuEco);
+                     config.gpuEco,
+                     jsonEscape(config.hookOnAc),
+                     jsonEscape(config.hookOnBattery),
+                     config.hookTimeout);
         return;
     }
     const bool onAc = source == PowerSource::Ac;
@@ -221,10 +255,12 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
         profileColor = COLOR_GREEN;
     }
     std::println("profile: {}", paintOut(profile, profileColor));
-    std::println("mode: {}", mode);
-    std::println("vrr: {}", paintOut(vrr ? "on" : "off", vrr ? COLOR_GREEN : COLOR_DIM));
     std::println("gpu_eco: {}",
                  paintOut(config.gpuEco ? "on" : "off", config.gpuEco ? COLOR_GREEN : COLOR_DIM));
+    std::println("hook_on_ac: {}", config.hookOnAc.empty() ? "none" : config.hookOnAc);
+    std::println("hook_on_battery: {}",
+                 config.hookOnBattery.empty() ? "none" : config.hookOnBattery);
+    std::println("hook_timeout: {}", config.hookTimeout);
 }
 
 }

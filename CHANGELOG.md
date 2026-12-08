@@ -6,16 +6,37 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `HOOK_ON_AC` and `HOOK_ON_BATTERY` run a shell command after the built-in
+  settings for the resolved power source; `HOOK_TIMEOUT` caps it at 10 seconds
+  by default. Hooks are skipped as root, and a failing hook marks the policy
+  application as failed while the built-in settings stay applied.
+- `contrib/display-niri.sh`, installed as
+  `share/niri-powerctl/examples/display-niri.sh`, sets the refresh rate and VRR
+  of the niri output from a hook.
+
 ### Changed
 
 - GPU unloading is driven by `GPU_ECO` and the power source: with `GPU_ECO=1`
   the policy powers the discrete GPU off on battery, and on AC it completes a
   partial NVIDIA stack.
 
+### Fixed
+
+- `install.sh --uninstall` also removes the last file listed in the install
+  manifest; that entry was skipped when it had no trailing newline.
+
 ### Removed
 
 - The `session` command and the generated `~/.config/niri/power-mode.kdl`
   include with its `ignore-drm-device` entries.
+- The `display` command and the niri output handling behind it; user hooks
+  replace it.
+- The `OUTPUT_NAME`, `AC_MODE`, `BATTERY_MODE`, `AC_VRR` and `BATTERY_VRR`
+  configuration keys, and the output name, mode and refresh rate fields of
+  `status`, `status --json` and `policy show`. An existing configuration that
+  sets them now reports unknown keys in `config validate`.
 
 ## [0.3.1] - 2026-11-30
 

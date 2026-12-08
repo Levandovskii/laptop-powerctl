@@ -1,6 +1,6 @@
 .TH NIRI-POWERCTL 1 "@NIRI_POWERCTL_MAN_DATE@" "niri-powerctl @PROJECT_VERSION@" "User Commands"
 .SH NAME
-niri-powerctl \- power policy, display mode and dGPU control for niri laptops
+niri-powerctl \- power policy and dGPU control for niri laptops
 .SH SYNOPSIS
 .B niri-powerctl
 .RB [ \-\-root
@@ -20,10 +20,9 @@ niri-powerctl \- power policy, display mode and dGPU control for niri laptops
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
-profile, the niri output mode and variable refresh rate, several sysfs power knobs, and it
-powers the discrete GPU off on battery when
+profile, several sysfs power knobs, it powers the discrete GPU off on battery when
 .B GPU_ECO
-is enabled.
+is enabled, and it runs the hook for the source.
 .PP
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
@@ -38,10 +37,9 @@ because any NVML query wakes the discrete GPU and defeats the saving.
 .TP
 .B status [\-\-json]
 Print the power source, battery capacity as a percentage and its state, the active PPD profile,
-the discrete GPU state, the active charge type and the current output mode.
-The capacity is coloured by level (red below 15 percent, yellow below 30), the charge type
-warns about rapid charging, and the mode is yellow when it does not match the policy for the
-current power source.
+the discrete GPU state and the active charge type.
+The capacity is coloured by level (red below 15 percent, yellow below 30) and the charge type
+warns about rapid charging.
 .TP
 .BI "policy apply [\-\-source " "auto|ac|battery" "] [\-\-dry-run]"
 Apply the policy for the given source. The default
@@ -59,15 +57,8 @@ and the profile cannot be applied; disable CPU frequency control in that tool.
 
 .TP
 .B policy show [\-\-json]
-Print the resolved policy: source, profile, output mode, VRR and whether the GPU may be
-unloaded.
-.TP
-.B display get [\-\-json]
-Print the output name, current mode, refresh rate, VRR state and the list of available modes.
-.TP
-.BI "display set [\-\-refresh " hz "] [\-\-vrr " "on|off" "] [\-\-dry-run]"
-Change the refresh rate and/or the variable refresh rate. At least one of the two options is
-required. The refresh rate is matched against the modes the output advertises.
+Print the resolved policy: source, profile, whether the GPU may be unloaded, and the hooks for
+both sources.
 .TP
 .B gpu status [\-\-json]
 Print the vendor, the chosen power mode
@@ -210,13 +201,10 @@ every read command prints exactly one object on standard output and nothing else
 standard error. Field names are stable:
 .TP
 .B status
-.IR source ", " capacity ", " state ", " profile ", " gpu ", " charge_types ", " mode ", " refresh_hz
+.IR source ", " capacity ", " state ", " profile ", " gpu ", " charge_types ", " charge_type
 .TP
 .B policy show
-.IR source ", " profile ", " mode ", " vrr ", " gpu_eco
-.TP
-.B display get
-.IR output ", " mode ", " refresh_hz ", " vrr ", " vrr_supported ", " modes
+.IR source ", " profile ", " gpu_eco ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
 .TP
 .B gpu status
 .IR state ", " vendor ", " mode ", " runtime ", " pinned ", " busy
@@ -241,12 +229,17 @@ Keys and defaults:
 .B AC_PROFILE\fR (balanced), .B BATTERY_PROFILE\fR (power-saver)
 PPD profile per source.
 .TP
-.B OUTPUT_NAME\fR (auto), .B AC_MODE\fR (auto), .B BATTERY_MODE\fR (auto)
-Output and modes per source. When unset, the current niri output is used, the fastest mode for AC
-and the mode closest to 60 Hz for battery.
+.B HOOK_ON_AC\fR (empty), .B HOOK_ON_BATTERY\fR (empty)
+Shell command run after the other settings when the source is resolved. An empty value runs
+nothing. The command is started with
+.BR /bin/sh " \-c"
+and its standard output and standard error are printed to standard error, one
+.B hook:
+prefix per line, capped at 4 KiB. A non-zero exit status or a timeout marks the policy
+application as failed; the built-in settings stay applied. Hooks do not run as root.
 .TP
-.B AC_VRR\fR (1), .B BATTERY_VRR\fR (0)
-Variable refresh rate per source.
+.B HOOK_TIMEOUT\fR (10)
+Timeout for one hook in seconds, clamped to 1..600.
 .TP
 .B GPU_ECO\fR (1)
 Allow unloading the discrete GPU on battery.
@@ -340,7 +333,15 @@ Preview what happens when the charger is removed:
 niri-powerctl policy apply --source battery \-\-dry-run
 .RE
 .PP
-Apply a slower mode on battery and restore the faster one on AC, then follow the source:
+Apply the slower profile on battery, switch the output with the installed example hook and
+follow the source:
+.RS 4
+.nf
+# ~/.config/niri-powerctl/config
+HOOK_ON_AC = /usr/local/share/niri-powerctl/examples/display-niri.sh 165 on
+HOOK_ON_BATTERY = /usr/local/share/niri-powerctl/examples/display-niri.sh 60 off
+.fi
+.RE
 .PP
 .RS 4
 niri-powerctl watch
@@ -379,7 +380,11 @@ the markers fall back to
 and
 .BR o .
 .PP
-Variable refresh rate is enabled on AC and disabled on battery by default.
+Variable refresh rate and the output mode are not part of the policy: a display change belongs to
+the session, so use a hook such as
+.I /usr/local/share/niri-powerctl/examples/display-niri.sh
+instead. Hooks run as the desktop user and are skipped when the process runs as root, because a
+root context has no compositor session to talk to.
 .PP
 The firmware exposes the charge types
 .IR Standard ,

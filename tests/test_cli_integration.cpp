@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -86,7 +87,7 @@ struct CliEnv {
     std::filesystem::path sysType;
     std::filesystem::path sysGpu;
     std::filesystem::path helper;
-    std::filesystem::path niriLog;
+    std::filesystem::path hookLog;
     std::filesystem::path helperLog;
     std::filesystem::path ppdLog;
     std::filesystem::path notifyLog;
@@ -97,7 +98,7 @@ struct CliEnv {
         sysType = fixtures / "sys_type";
         sysGpu = fixtures / "sys_gpu_unloaded";
         config = dir.path / "test.conf";
-        niriLog = dir.path / "niri.log";
+        hookLog = dir.path / "hook.log";
         helperLog = dir.path / "helper.log";
         ppdLog = dir.path / "ppd.log";
         notifyLog = dir.path / "notify.log";
@@ -107,18 +108,6 @@ struct CliEnv {
                   "#!/bin/sh\n"
                   "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
                   "exit 0\n",
-                  0755);
-        writeFile(bin / "niri",
-                  "#!/bin/sh\n"
-                  "if [ \"$1\" = msg ] && [ \"$2\" = outputs ]; then\n"
-                  "    cat \"$FAKE_NIRI_OUTPUTS\"\n"
-                  "    exit 0\n"
-                  "fi\n"
-                  "if [ \"$1\" = msg ] && [ \"$2\" = output ]; then\n"
-                  "    printf '%s\\n' \"$*\" >> \"$FAKE_NIRI_LOG\"\n"
-                  "    exit 0\n"
-                  "fi\n"
-                  "exit 1\n",
                   0755);
         writeFile(bin / "powerprofilesctl",
                   "#!/bin/sh\n"
@@ -134,26 +123,26 @@ struct CliEnv {
 
         std::filesystem::create_directories(dir.path / "run");
         std::filesystem::create_directories(dir.path / "config");
+        const std::string hookOnAc = std::format("printf 'ac\\n' >> \"{}\"", hookLog.string());
+        const std::string hookOnBattery =
+            std::format("printf 'battery\\n' >> \"{}\"", hookLog.string());
         writeFile(config,
-                  "AC_PROFILE = performance\n"
-                  "BATTERY_PROFILE = power-saver\n"
-                  "OUTPUT_NAME = eDP-1\n"
-                  "AC_MODE = 1920x1080@144.000\n"
-                  "BATTERY_MODE = 1920x1080@60.000\n"
-                  "AC_VRR = 1\n"
-                  "BATTERY_VRR = 0\n"
-                  "TRICKLE_CHARGE = on\n"
-                  "NOTIFY = 1\n"
-                  "POLL_INTERVAL_MS = 2000\n");
+                  std::format("AC_PROFILE = performance\n"
+                              "BATTERY_PROFILE = power-saver\n"
+                              "HOOK_ON_AC = {}\n"
+                              "HOOK_ON_BATTERY = {}\n"
+                              "HOOK_TIMEOUT = 5\n"
+                              "TRICKLE_CHARGE = on\n"
+                              "NOTIFY = 1\n"
+                              "POLL_INTERVAL_MS = 2000\n",
+                              hookOnAc,
+                              hookOnBattery));
 
         set("PATH", bin.string() + ":/usr/bin:/bin");
-        set("NIRI_SOCKET", "test-socket");
         set("XDG_RUNTIME_DIR", (dir.path / "run").string());
         set("XDG_CONFIG_HOME", (dir.path / "config").string());
         set("NIRI_POWERCTL_SYSTEM_CONFIG", "/nonexistent/niri-powerctl.conf");
         set("NIRI_POWERCTL_HELPER", helper.string());
-        set("FAKE_NIRI_OUTPUTS", (fixtures / "niri_outputs.txt").string());
-        set("FAKE_NIRI_LOG", niriLog.string());
         set("FAKE_HELPER_LOG", helperLog.string());
         set("FAKE_PPD_LOG", ppdLog.string());
         set("FAKE_NOTIFY_LOG", notifyLog.string());
@@ -177,7 +166,7 @@ struct CliEnv {
 
 }
 
-TEST_CASE("policy dry run reports the resolved profile and display") {
+TEST_CASE("policy dry run reports the resolved profile") {
     const CliEnv env;
     const auto output = env.run({"--config",
                                  env.config.string(),
@@ -191,12 +180,10 @@ TEST_CASE("policy dry run reports the resolved profile and display") {
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("would set profile=power-saver") != std::string::npos);
-    REQUIRE(output->text.find("mode 1920x1080@60.000") != std::string::npos);
-    REQUIRE(output->text.find("vrr off") != std::string::npos);
     REQUIRE(output->text.find("ppd-action trickle_charge on") != std::string::npos);
 }
 
-TEST_CASE("policy apply drives the helper, niri and notification") {
+TEST_CASE("policy apply drives the helper, the hook and the notification") {
     const CliEnv env;
     const auto output =
         env.run({"--config", env.config.string(), "policy", "apply", "--source", "battery"});
@@ -205,9 +192,7 @@ TEST_CASE("policy apply drives the helper, niri and notification") {
     const auto helper = env.log(env.helperLog);
     REQUIRE(helper.find("profile-set power-saver") != std::string::npos);
     REQUIRE(helper.find("ppd-action trickle_charge on") != std::string::npos);
-    const auto niri = env.log(env.niriLog);
-    REQUIRE(niri.find("msg output eDP-1 mode 1920x1080@60.000") != std::string::npos);
-    REQUIRE(niri.find("vrr off") != std::string::npos);
+    REQUIRE(env.log(env.hookLog).find("battery") != std::string::npos);
     REQUIRE(env.log(env.notifyLog).find("Power: battery") != std::string::npos);
 }
 
@@ -219,34 +204,17 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(policy->status == 0);
     REQUIRE(policy->text.find("\"source\":\"battery\"") != std::string::npos);
     REQUIRE(policy->text.find("\"profile\":\"power-saver\"") != std::string::npos);
-    REQUIRE(policy->text.find("\"mode\":\"1920x1080@60.000\"") != std::string::npos);
+    REQUIRE(policy->text.find("\"hook_timeout\":5") != std::string::npos);
+    REQUIRE(policy->text.find("\"hook_on_ac\":\"") != std::string::npos);
+    REQUIRE(policy->text.find("\"hook_on_battery\":\"printf") != std::string::npos);
 
     const auto config = env.run({"--config", env.config.string(), "config", "show", "--json"});
     REQUIRE(config.has_value());
     REQUIRE(config->status == 0);
     REQUIRE(config->text.find("\"AC_PROFILE\"") != std::string::npos);
     REQUIRE(config->text.find("\"BATTERY_PROFILE\"") != std::string::npos);
-}
-
-TEST_CASE("display get and set use niri") {
-    const CliEnv env;
-    const auto get = env.run({"--config", env.config.string(), "display", "get", "--json"});
-    REQUIRE(get.has_value());
-    REQUIRE(get->status == 0);
-    REQUIRE(get->text.find("\"output\":\"eDP-1\"") != std::string::npos);
-    REQUIRE(get->text.find("\"mode\":\"1920x1080@144.000\"") != std::string::npos);
-
-    const auto dry = env.run(
-        {"--config", env.config.string(), "display", "set", "--refresh", "60", "--dry-run"});
-    REQUIRE(dry.has_value());
-    REQUIRE(dry->status == 0);
-    REQUIRE(dry->text.find("mode 1920x1080@60.000") != std::string::npos);
-
-    const auto vrr =
-        env.run({"--config", env.config.string(), "display", "set", "--vrr", "on", "--dry-run"});
-    REQUIRE(vrr.has_value());
-    REQUIRE(vrr->status == 0);
-    REQUIRE(vrr->text.find("vrr on") != std::string::npos);
+    REQUIRE(config->text.find("\"HOOK_ON_AC\"") != std::string::npos);
+    REQUIRE(config->text.find("\"HOOK_TIMEOUT\"") != std::string::npos);
 }
 
 TEST_CASE("gpu status and dry run use the detected device") {
@@ -290,7 +258,7 @@ TEST_CASE("watch once applies the policy and status has no daemon") {
     REQUIRE(once.has_value());
     REQUIRE(once->status == 0);
     REQUIRE(env.log(env.helperLog).find("profile-set performance") != std::string::npos);
-    REQUIRE(env.log(env.niriLog).find("mode 1920x1080@144.000") != std::string::npos);
+    REQUIRE(env.log(env.hookLog).find("ac") != std::string::npos);
 
     const auto status = env.run({"watch", "status"});
     REQUIRE(status.has_value());

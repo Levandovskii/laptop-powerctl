@@ -40,10 +40,6 @@ int commandPolicy(const Globals& globals,
                   const Config& config,
                   std::span<const std::string_view> arguments,
                   std::string_view program);
-int commandDisplay(const Globals& globals,
-                   const Config& config,
-                   std::span<const std::string_view> arguments,
-                   std::string_view program);
 int commandGpu(const Globals& globals,
                std::span<const std::string_view> arguments,
                std::string_view program);

@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <sys/types.h>
 
 #include "niri-powerctl/config.hpp"
 #include "niri-powerctl/error.hpp"
@@ -19,13 +20,17 @@ std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot);
 std::string_view sourceName(PowerSource source);
 std::string_view profileFor(const Config& config, PowerSource source);
-std::string modeForSource(const Config& config, PowerSource source);
 std::expected<void, Error> applyProfile(const Config& config, PowerSource source, bool dryRun);
 bool powerShouldUnloadGpu(const Config& config, PowerSource source);
 std::expected<void, Error> applyPolicy(const Config& config,
                                        const std::filesystem::path& sysfsRoot,
                                        PowerSource source,
                                        bool dryRun);
+std::expected<void, Error> applyPolicyWithUid(const Config& config,
+                                              const std::filesystem::path& sysfsRoot,
+                                              PowerSource source,
+                                              bool dryRun,
+                                              uid_t effectiveUid);
 void printPolicy(const Config& config, PowerSource source, bool json);
 
 }

@@ -11,9 +11,8 @@ const std::vector<CommandHelp>& commandTable() {
         {
             .name = "status",
             .synopsis = "status [--json]",
-            .description = "Print the power source, battery charge, active PPD profile, "
-                           "discrete GPU state and "
-                           "the niri output mode.",
+            .description = "Print the power source, battery charge, active PPD profile and "
+                           "discrete GPU state.",
             .examples = {"niri-powerctl status", "niri-powerctl status --json | jq .profile"},
         },
         {
@@ -21,26 +20,15 @@ const std::vector<CommandHelp>& commandTable() {
             .synopsis = "policy apply [--source auto|ac|battery] [--dry-run]\n"
                         "policy show [--json]",
             .description = "A policy is the whole set of settings for one power source: the PPD "
-                           "profile, output "
-                           "mode and VRR, sysfs power knobs, and the state of the discrete GPU. "
-                           "policy show prints the resolved set, policy apply applies it now. A "
-                           "profile changed "
-                           "by "
-                           "hand is kept until the power source changes.",
+                           "profile, sysfs power knobs, the state of the discrete GPU and the "
+                           "user hook. policy show prints the resolved set, policy apply applies "
+                           "it now. A profile changed by hand is kept until the power source "
+                           "changes.",
             .examples =
                 {
                     "niri-powerctl policy show",
                     "niri-powerctl policy apply --source battery --dry-run",
                 },
-        },
-        {
-            .name = "display",
-            .synopsis = "display get [--json]\n"
-                        "display set [--refresh hz] [--vrr on|off] [--dry-run]",
-            .description = "Read or change the output mode and variable refresh rate directly. "
-                           "This bypasses the "
-                           "policy: the next power source change puts the mode back.",
-            .examples = {"niri-powerctl display get", "niri-powerctl display set --refresh 60"},
         },
         {
             .name = "gpu",
@@ -189,8 +177,6 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  status [--json]              power source, charge, PPD profile, dGPU");
     std::println(stream, "  policy apply [--source <ac|battery|auto>] [--dry-run]");
     std::println(stream, "  policy show [--json]         resolved policy for the current source");
-    std::println(stream, "  display get [--json]         current output mode and VRR");
-    std::println(stream, "  display set [--refresh <hz>] [--vrr <on|off>] [--dry-run]");
     std::println(stream,
                  "  gpu status [--json]          vendor, power mode, runtime state, pin, busy");
     std::println(stream, "  gpu on|off [--dry-run]       power the discrete GPU on or off");

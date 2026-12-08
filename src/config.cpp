@@ -54,12 +54,10 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
         if (!validProfile(value))
             return KeyResult::Invalid;
         config.batteryProfile = value;
-    } else if (key == "OUTPUT_NAME") {
-        config.outputName = value;
-    } else if (key == "AC_MODE") {
-        config.acMode = value;
-    } else if (key == "BATTERY_MODE") {
-        config.batteryMode = value;
+    } else if (key == "HOOK_ON_AC") {
+        config.hookOnAc = value;
+    } else if (key == "HOOK_ON_BATTERY") {
+        config.hookOnBattery = value;
     } else if (key == "COLOR") {
         if (!parseColorMode(value))
             return KeyResult::Invalid;
@@ -76,11 +74,7 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
 
 KeyResult applyFlagKey(Config& config, std::string_view key, std::string_view value) {
     bool* target = nullptr;
-    if (key == "AC_VRR")
-        target = &config.acVrr;
-    else if (key == "BATTERY_VRR")
-        target = &config.batteryVrr;
-    else if (key == "GPU_ECO")
+    if (key == "GPU_ECO")
         target = &config.gpuEco;
     else if (key == "AUDIO_POWER_SAVE")
         target = &config.audioPowerSave;
@@ -103,6 +97,8 @@ KeyResult applyIntKey(Config& config, std::string_view key, std::string_view val
     int* target = nullptr;
     if (key == "POLL_INTERVAL_MS")
         target = &config.pollIntervalMs;
+    else if (key == "HOOK_TIMEOUT")
+        target = &config.hookTimeout;
     else
         return KeyResult::Unknown;
     const auto parsed = parseInteger(value);
@@ -126,11 +122,9 @@ std::vector<std::pair<std::string_view, std::string>> configValues(const Config&
     return {
         {"AC_PROFILE", config.acProfile},
         {"BATTERY_PROFILE", config.batteryProfile},
-        {"OUTPUT_NAME", config.outputName},
-        {"AC_MODE", config.acMode},
-        {"BATTERY_MODE", config.batteryMode},
-        {"AC_VRR", config.acVrr ? "1" : "0"},
-        {"BATTERY_VRR", config.batteryVrr ? "1" : "0"},
+        {"HOOK_ON_AC", config.hookOnAc},
+        {"HOOK_ON_BATTERY", config.hookOnBattery},
+        {"HOOK_TIMEOUT", std::to_string(config.hookTimeout)},
         {"GPU_ECO", config.gpuEco ? "1" : "0"},
         {"AUDIO_POWER_SAVE", config.audioPowerSave ? "1" : "0"},
         {"WIFI_POWER_SAVE", config.wifiPowerSave ? "1" : "0"},
@@ -200,6 +194,13 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
     if (config.pollIntervalMs < Config::MIN_POLL_INTERVAL_MS) {
         config.pollIntervalMs = Config::MIN_POLL_INTERVAL_MS;
         config.origins["POLL_INTERVAL_MS"] = "clamped";
+    }
+    if (config.hookTimeout < Config::MIN_HOOK_TIMEOUT_S) {
+        config.hookTimeout = Config::MIN_HOOK_TIMEOUT_S;
+        config.origins["HOOK_TIMEOUT"] = "clamped";
+    } else if (config.hookTimeout > Config::MAX_HOOK_TIMEOUT_S) {
+        config.hookTimeout = Config::MAX_HOOK_TIMEOUT_S;
+        config.origins["HOOK_TIMEOUT"] = "clamped";
     }
     return config;
 }

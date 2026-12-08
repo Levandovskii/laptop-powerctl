@@ -2,7 +2,6 @@
 
 #include <array>
 #include <charconv>
-#include <cmath>
 #include <format>
 #include <optional>
 #include <print>
@@ -10,11 +9,9 @@
 #include <string_view>
 
 #include "niri-powerctl/color.hpp"
-#include "niri-powerctl/display.hpp"
 #include "niri-powerctl/exec.hpp"
 #include "niri-powerctl/gpu.hpp"
 #include "niri-powerctl/json.hpp"
-#include "niri-powerctl/niri.hpp"
 #include "niri-powerctl/power.hpp"
 #include "niri-powerctl/sysfs.hpp"
 
@@ -80,10 +77,6 @@ std::string optionalString(const std::optional<std::string>& value) {
     return value ? std::format("\"{}\"", jsonEscape(*value)) : "null";
 }
 
-std::string optionalText(std::string_view value) {
-    return value.empty() ? "null" : std::format("\"{}\"", jsonEscape(value));
-}
-
 }
 
 std::optional<std::string> activeChargeType(std::string_view rawTypes) {
@@ -96,26 +89,16 @@ std::optional<std::string> activeChargeType(std::string_view rawTypes) {
     return std::string{rawTypes.substr(open + 1, close - open - 1)};
 }
 
-std::string formatMode(const OutputState& output) {
-    if (output.mode.empty())
-        return output.modeLine.empty() ? "unknown" : output.modeLine;
-    const auto separator = output.mode.find('@');
-    const auto geometry = output.mode.substr(0, separator);
-    if (!output.refreshHz || separator == std::string::npos)
-        return output.mode;
-    const auto refresh = std::lround(*output.refreshHz);
-    return std::format("{} @ {} Hz", geometry, refresh);
-}
-
 struct StatusReport {
     std::optional<std::string> online;
     std::optional<std::string> capacity;
     std::optional<std::string> state;
     std::optional<std::string> profile;
     std::optional<std::string> chargeTypes;
-    std::optional<OutputState> output;
     std::string gpu;
 };
+
+namespace {
 
 std::optional<std::string> trimLine(std::string text) {
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
@@ -138,8 +121,6 @@ StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
     const auto captured = runCaptured(command);
     if (captured && captured->status == 0)
         report.profile = trimLine(captured->text);
-    if (auto output = currentOutput(); output)
-        report.output = *output;
     GpuPaths gpuPaths;
     gpuPaths.sysfsRoot = sysfsRoot;
     const GpuDevice device = gpuDetect(gpuPaths);
@@ -154,11 +135,8 @@ StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
 }
 
 void printJsonStatus(const StatusReport& report) {
-    std::string refresh{"null"};
-    if (report.output && report.output->refreshHz)
-        refresh = std::format("{}", *report.output->refreshHz);
     std::println("{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},\"gpu\":\"{}\","
-                 "\"charge_types\":{},\"charge_type\":{},\"mode\":{},\"refresh_hz\":{}}}",
+                 "\"charge_types\":{},\"charge_type\":{}}}",
                  report.online ? sourceName(*report.online == "1") : "unknown",
                  report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
                  optionalString(report.state),
@@ -166,9 +144,7 @@ void printJsonStatus(const StatusReport& report) {
                  report.gpu,
                  optionalString(report.chargeTypes),
                  report.chargeTypes ? optionalString(activeChargeType(*report.chargeTypes))
-                                    : "null",
-                 report.output ? optionalText(report.output->mode) : "null",
-                 refresh);
+                                    : "null");
 }
 
 std::string_view profileColor(std::string_view profile) {
@@ -179,7 +155,7 @@ std::string_view profileColor(std::string_view profile) {
     return COLOR_DIM;
 }
 
-void printHumanStatus(const StatusReport& report, const Config& config) {
+void printHumanStatus(const StatusReport& report) {
     const bool onAc = report.online && *report.online == "1";
     std::println("source: {}",
                  report.online ? paintOut(sourceName(onAc), onAc ? COLOR_GREEN : COLOR_YELLOW)
@@ -210,25 +186,17 @@ void printHumanStatus(const StatusReport& report, const Config& config) {
     } else {
         std::println("charge_type: {}", *report.chargeTypes);
     }
-
-    const auto resolved = resolveDisplay(config);
-    std::string expectedMode;
-    if (resolved)
-        expectedMode = onAc ? resolved->acMode : resolved->batteryMode;
-    const bool modeMatches = report.output && report.output->mode == expectedMode;
-    std::println("mode: {}",
-                 report.output ? paintOut(formatMode(*report.output),
-                                          modeMatches ? COLOR_GREEN : COLOR_YELLOW)
-                               : paintOut("unknown", COLOR_DIM));
 }
 
-std::expected<void, Error>
-printStatus(const Config& config, const std::filesystem::path& sysfsRoot, bool json) {
+}
+
+std::expected<void, Error> printStatus(const std::filesystem::path& sysfsRoot, bool json) {
     const StatusReport report = collectStatus(sysfsRoot);
     if (json)
         printJsonStatus(report);
     else
-        printHumanStatus(report, config);
+        printHumanStatus(report);
     return {};
 }
+
 }

@@ -15,7 +15,9 @@ TEST_CASE("config defaults") {
     REQUIRE(config.has_value());
     REQUIRE(config->acProfile == "balanced");
     REQUIRE(config->batteryProfile == "power-saver");
-    REQUIRE(config->batteryMode.empty());
+    REQUIRE(config->hookOnAc.empty());
+    REQUIRE(config->hookOnBattery.empty());
+    REQUIRE(config->hookTimeout == 10);
     REQUIRE(config->pollIntervalMs == 2000);
     REQUIRE(config->gpuEco);
 }
@@ -38,16 +40,47 @@ TEST_CASE("poll interval is clamped") {
     REQUIRE(config->origins.at("POLL_INTERVAL_MS") == "clamped");
 }
 
-TEST_CASE("unknown keys are ignored") {
+TEST_CASE("partial configuration keeps the other defaults") {
     const auto config = niri_powerctl::loadConfig({FIXTURES / "powerctl_partial.conf"});
     REQUIRE(config.has_value());
-    REQUIRE(config->outputName.empty());
+    REQUIRE(config->batteryProfile == "power-saver");
+    REQUIRE(config->acProfile == "balanced");
+    REQUIRE(config->unknownKeys.empty());
+}
+
+TEST_CASE("hooks are parsed") {
+    const auto config = niri_powerctl::loadConfig({FIXTURES / "hooks.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->hookOnAc == "notify-send \"On AC\"");
+    REQUIRE(config->hookOnBattery == "/usr/local/bin/niri-display 60 off");
+    REQUIRE(config->hookTimeout == 5);
+    REQUIRE(config->origins.at("HOOK_ON_AC") == (FIXTURES / "hooks.conf").string());
+}
+
+TEST_CASE("hook timeout is clamped") {
+    const auto low = niri_powerctl::loadConfig({FIXTURES / "hooks_zero.conf"});
+    REQUIRE(low.has_value());
+    REQUIRE(low->hookTimeout == 1);
+    REQUIRE(low->origins.at("HOOK_TIMEOUT") == "clamped");
+
+    const auto high = niri_powerctl::loadConfig({FIXTURES / "hooks_high.conf"});
+    REQUIRE(high.has_value());
+    REQUIRE(high->hookTimeout == 600);
+    REQUIRE(high->origins.at("HOOK_TIMEOUT") == "clamped");
+}
+
+TEST_CASE("removed display keys are unknown") {
+    const auto config = niri_powerctl::loadConfig({FIXTURES / "bad.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->unknownKeys.size() == 2);
+    REQUIRE(config->unknownKeys.at(0) == "AC_VRR");
+    REQUIRE(config->unknownKeys.at(1) == "OUTPUT_NAME");
 }
 
 TEST_CASE("invalid values are reported and keep the default") {
     const auto config = niri_powerctl::loadConfig({FIXTURES / "bad_value.conf"});
     REQUIRE(config.has_value());
-    REQUIRE(config->acVrr);
+    REQUIRE(config->hookTimeout == 10);
     REQUIRE(config->pollIntervalMs == 2000);
     REQUIRE(config->invalidKeys.size() == 2);
 }
@@ -65,9 +98,9 @@ TEST_CASE("invalid profile values are reported") {
 TEST_CASE("booleans accept words") {
     const auto config = niri_powerctl::loadConfig({FIXTURES / "booleans.conf"});
     REQUIRE(config.has_value());
-    REQUIRE_FALSE(config->acVrr);
-    REQUIRE(config->batteryVrr);
+    REQUIRE_FALSE(config->gpuEco);
     REQUIRE(config->wifiPowerSave);
+    REQUIRE(config->usbAutosuspend);
 }
 
 TEST_CASE("sample configuration is valid") {
@@ -77,4 +110,7 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->invalidKeys.empty());
     REQUIRE(config->batteryProfile == "power-saver");
     REQUIRE(config->trickleCharge == "auto");
+    REQUIRE(config->hookOnAc.empty());
+    REQUIRE(config->hookOnBattery.empty());
+    REQUIRE(config->hookTimeout == 10);
 }

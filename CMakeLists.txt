@@ -40,8 +40,7 @@ add_library(niri-powerctl_core STATIC
     src/exec.cpp
     src/log.cpp
     src/json.cpp
-    src/niri.cpp
-    src/display.cpp
+    src/hook.cpp
     src/notify.cpp
     src/gpu.cpp
     src/pm.cpp
@@ -59,7 +58,6 @@ add_executable(niri-powerctl
     src/cli/help.cpp
     src/cli/common.cpp
     src/cli/policy.cpp
-    src/cli/display.cpp
     src/cli/gpu.cpp
     src/cli/config.cpp
     src/cli/watch.cpp
@@ -117,8 +115,7 @@ if(BUILD_TESTING)
         test_exec
         test_power
         test_watch
-        test_niri
-        test_display
+        test_hook
         test_gpu
         test_pm
         test_helper
@@ -165,6 +162,12 @@ install(FILES "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.fish"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d
         RENAME niri-powerctl.fish)
 install(FILES LICENSE README.md CHANGELOG.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(FILES contrib/display-niri.sh
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/niri-powerctl/examples
+        PERMISSIONS
+            OWNER_READ OWNER_WRITE OWNER_EXECUTE
+            GROUP_READ GROUP_EXECUTE
+            WORLD_READ WORLD_EXECUTE)
 
 install(CODE "
     file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/npctl\")

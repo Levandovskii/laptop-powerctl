@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -289,16 +292,146 @@ TEST_CASE("source names") {
     REQUIRE(niri_powerctl::sourceName(niri_powerctl::PowerSource::Unknown) == "unknown");
 }
 
-TEST_CASE("mode for notifications is resolved or auto") {
-    niri_powerctl::Config config;
-    config.acMode = "1920x1080@144.000";
-    config.batteryMode = "1920x1080@60.000";
-    REQUIRE(niri_powerctl::modeForSource(config, niri_powerctl::PowerSource::Ac) ==
-            "1920x1080@144.000");
-    REQUIRE(niri_powerctl::modeForSource(config, niri_powerctl::PowerSource::Battery) ==
-            "1920x1080@60.000");
+namespace {
 
-    niri_powerctl::Config empty;
-    unsetenv("NIRI_SOCKET");
-    REQUIRE(niri_powerctl::modeForSource(empty, niri_powerctl::PowerSource::Ac) == "auto");
+struct StreamCapture {
+    std::filesystem::path path;
+    int descriptor{-1};
+    int saved{-1};
+
+    explicit StreamCapture(int target) : descriptor{target} {
+        static int counter = 0;
+        path = std::filesystem::temp_directory_path() /
+               ("niri-powerctl-capture-" + std::to_string(::getpid()) + "-" +
+                std::to_string(++counter) + ".log");
+        std::fflush(nullptr);
+        saved = ::dup(descriptor);
+        const int file = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (file >= 0) {
+            ::dup2(file, descriptor);
+            ::close(file);
+        }
+    }
+
+    ~StreamCapture() {
+        std::fflush(nullptr);
+        if (saved >= 0) {
+            ::dup2(saved, descriptor);
+            ::close(saved);
+        }
+        std::error_code error;
+        std::filesystem::remove(path, error);
+    }
+
+    StreamCapture(const StreamCapture&) = delete;
+    StreamCapture& operator=(const StreamCapture&) = delete;
+
+    std::string text() const {
+        std::fflush(nullptr);
+        std::ifstream file{path};
+        return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    }
+};
+
+struct HookTree {
+    std::filesystem::path root;
+    std::filesystem::path helper;
+    std::filesystem::path calls;
+
+    HookTree() {
+        root = uniqueTempDir("niri-powerctl-hook");
+        if (root.empty())
+            root = std::filesystem::temp_directory_path() /
+                   ("niri-powerctl-hook-" + std::to_string(::getpid()));
+        std::filesystem::create_directories(root);
+        helper = root / "helper";
+        calls = root / "calls.log";
+        {
+            std::ofstream file{helper};
+            file << "#!/bin/sh\n"
+                    "echo \"$@\" >> \"$LOGFILE\"\n"
+                    "exit 0\n";
+        }
+        std::filesystem::permissions(helper, std::filesystem::perms::owner_all);
+        setenv("NIRI_POWERCTL_HELPER", helper.c_str(), 1);
+        setenv("LOGFILE", calls.c_str(), 1);
+        setenv("XDG_CONFIG_HOME", root.c_str(), 1);
+        unsetenv("NIRI_SOCKET");
+    }
+
+    ~HookTree() {
+        unsetenv("NIRI_POWERCTL_HELPER");
+        unsetenv("LOGFILE");
+        unsetenv("XDG_CONFIG_HOME");
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+    }
+
+    HookTree(const HookTree&) = delete;
+    HookTree& operator=(const HookTree&) = delete;
+};
+
+}
+
+TEST_CASE("the hook runs after the knobs") {
+    const HookTree tree;
+    auto config = niri_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.hookOnAc = "echo hook-ran >> \"$LOGFILE\"";
+    const auto result = niri_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, false, ::getuid());
+    const auto calls = readText(tree.calls);
+
+    REQUIRE(result.has_value());
+    const auto profile = calls.find("profile-set balanced");
+    const auto knob = calls.find("pm-set audio_power_save");
+    const auto hook = calls.find("hook-ran");
+    REQUIRE(profile != std::string::npos);
+    REQUIRE(knob != std::string::npos);
+    REQUIRE(hook != std::string::npos);
+    REQUIRE(profile < hook);
+    REQUIRE(knob < hook);
+}
+
+TEST_CASE("a failing hook marks the apply failed") {
+    const HookTree tree;
+    auto config = niri_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.hookOnAc = "exit 7";
+    const auto result = niri_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == niri_powerctl::Error::Spawn);
+    REQUIRE(readText(tree.calls).find("pm-set audio_power_save") != std::string::npos);
+}
+
+TEST_CASE("a dry run does not execute the hook") {
+    const HookTree tree;
+    const auto sentinel = tree.root / "hook.sentinel";
+    auto config = niri_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.hookOnAc = "touch " + sentinel.string();
+    const StreamCapture capture{STDOUT_FILENO};
+    const auto result = niri_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, true, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE_FALSE(std::filesystem::exists(sentinel));
+    REQUIRE(capture.text().find("would run hook: touch " + sentinel.string()) != std::string::npos);
+}
+
+TEST_CASE("root skips the hook") {
+    const HookTree tree;
+    const auto sentinel = tree.root / "hook.sentinel";
+    auto config = niri_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.hookOnAc = "touch " + sentinel.string();
+    const StreamCapture capture{STDERR_FILENO};
+    const auto result = niri_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, false, 0);
+
+    REQUIRE(result.has_value());
+    REQUIRE_FALSE(std::filesystem::exists(sentinel));
+    REQUIRE(capture.text().find("hook=skipped (root)") != std::string::npos);
 }

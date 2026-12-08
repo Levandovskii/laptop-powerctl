@@ -26,10 +26,9 @@ namespace {
 using niri_powerctl::cli::Globals;
 
 std::optional<std::string_view> suggestCommand(std::string_view name) {
-    static constexpr std::array<std::string_view, 9> COMMANDS{
+    static constexpr std::array<std::string_view, 8> COMMANDS{
         "status",
         "policy",
-        "display",
         "gpu",
         "watch",
         "config",
@@ -171,7 +170,6 @@ int parseCommandLine(int argc, char** argv, int startIndex, Invocation& invocati
 }
 
 int statusCommand(const Globals& globals,
-                  const niri_powerctl::Config& config,
                   std::span<const std::string_view> arguments,
                   std::string_view program) {
     bool json{false};
@@ -184,7 +182,7 @@ int statusCommand(const Globals& globals,
             return 2;
         }
     }
-    const auto result = niri_powerctl::printStatus(config, globals.sysfsRoot, json);
+    const auto result = niri_powerctl::printStatus(globals.sysfsRoot, json);
     return result ? 0 : 1;
 }
 
@@ -246,11 +244,9 @@ int dispatch(const Invocation& invocation, std::string_view program) {
     niri_powerctl::initColor(colorMode, isatty(STDOUT_FILENO) != 0, isatty(STDERR_FILENO) != 0);
 
     if (invocation.command == "status")
-        return statusCommand(invocation.globals, *config, arguments, program);
+        return statusCommand(invocation.globals, arguments, program);
     if (invocation.command == "policy")
         return commandPolicy(invocation.globals, *config, arguments, program);
-    if (invocation.command == "display")
-        return commandDisplay(invocation.globals, *config, arguments, program);
     if (invocation.command == "config")
         return commandConfig(*config, arguments, program);
     if (invocation.command == "completion")
