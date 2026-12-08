@@ -12,8 +12,8 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/power.hpp"
-#include "niri-powerctl/sysfs.hpp"
+#include "laptop-powerctl/power.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
 namespace {
 
@@ -48,69 +48,75 @@ struct PathGuard {
 }
 
 TEST_CASE("power source from sysfs") {
-    REQUIRE(niri_powerctl::powerSourceOf(FIXTURES / "sys") == niri_powerctl::PowerSource::Ac);
-    REQUIRE(niri_powerctl::powerSourceOf(FIXTURES / "sys_bat") ==
-            niri_powerctl::PowerSource::Battery);
-    REQUIRE(niri_powerctl::powerSourceOf(FIXTURES / "empty") ==
-            niri_powerctl::PowerSource::Unknown);
+    REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "sys") == laptop_powerctl::PowerSource::Ac);
+    REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "sys_bat") ==
+            laptop_powerctl::PowerSource::Battery);
+    REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "empty") ==
+            laptop_powerctl::PowerSource::Unknown);
 }
 
 TEST_CASE("power supplies are found by type") {
-    const auto mains = niri_powerctl::findPowerSupply(FIXTURES / "sys_type", "Mains");
+    const auto mains = laptop_powerctl::findPowerSupply(FIXTURES / "sys_type", "Mains");
     REQUIRE(mains.has_value());
     REQUIRE(*mains == std::filesystem::path{"class/power_supply/AC"});
-    const auto battery = niri_powerctl::findPowerSupply(FIXTURES / "sys_type", "Battery");
+    const auto battery = laptop_powerctl::findPowerSupply(FIXTURES / "sys_type", "Battery");
     REQUIRE(battery.has_value());
     REQUIRE(*battery == std::filesystem::path{"class/power_supply/BAT1"});
-    REQUIRE(niri_powerctl::powerSourceOf(FIXTURES / "sys_type") == niri_powerctl::PowerSource::Ac);
-    REQUIRE(niri_powerctl::powerSourceOf(FIXTURES / "sys_type_bat") ==
-            niri_powerctl::PowerSource::Battery);
+    REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "sys_type") ==
+            laptop_powerctl::PowerSource::Ac);
+    REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "sys_type_bat") ==
+            laptop_powerctl::PowerSource::Battery);
     const auto capacity =
-        niri_powerctl::readSysfs(FIXTURES / "sys_type", (*battery / "capacity").string());
+        laptop_powerctl::readSysfs(FIXTURES / "sys_type", (*battery / "capacity").string());
     REQUIRE(capacity.has_value());
     REQUIRE(*capacity == "77");
 }
 
 TEST_CASE("power supplies without a type are not guessed") {
-    REQUIRE_FALSE(niri_powerctl::findPowerSupply(FIXTURES / "sys_notype", "Mains").has_value());
-    REQUIRE(niri_powerctl::powerSourceOf(FIXTURES / "sys_notype") ==
-            niri_powerctl::PowerSource::Unknown);
+    REQUIRE_FALSE(laptop_powerctl::findPowerSupply(FIXTURES / "sys_notype", "Mains").has_value());
+    REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "sys_notype") ==
+            laptop_powerctl::PowerSource::Unknown);
 }
 
 TEST_CASE("profile per source") {
-    const auto config = niri_powerctl::loadConfig({}).value();
-    REQUIRE(niri_powerctl::profileFor(config, niri_powerctl::PowerSource::Ac) == "balanced");
-    REQUIRE(niri_powerctl::profileFor(config, niri_powerctl::PowerSource::Battery) ==
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    REQUIRE(laptop_powerctl::profileFor(config, laptop_powerctl::PowerSource::Ac) == "balanced");
+    REQUIRE(laptop_powerctl::profileFor(config, laptop_powerctl::PowerSource::Battery) ==
             "power-saver");
-    REQUIRE(niri_powerctl::profileFor(config, niri_powerctl::PowerSource::Unknown) == "balanced");
+    REQUIRE(laptop_powerctl::profileFor(config, laptop_powerctl::PowerSource::Unknown) ==
+            "balanced");
 }
 
 TEST_CASE("dry run succeeds without powerprofilesctl") {
     const PathGuard guard{"/nonexistent"};
-    const auto config = niri_powerctl::loadConfig({}).value();
-    REQUIRE(
-        niri_powerctl::applyProfile(config, niri_powerctl::PowerSource::Battery, true).has_value());
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    REQUIRE(laptop_powerctl::applyProfile(config, laptop_powerctl::PowerSource::Battery, true)
+                .has_value());
 }
 
 TEST_CASE("missing powerprofilesctl is reported") {
     const PathGuard guard{"/nonexistent"};
-    setenv("NIRI_POWERCTL_HELPER", "/nonexistent/niri-powerctl-helper", 1);
-    const auto config = niri_powerctl::loadConfig({}).value();
-    const auto result = niri_powerctl::applyProfile(config, niri_powerctl::PowerSource::Ac, false);
-    unsetenv("NIRI_POWERCTL_HELPER");
+    setenv("LAPTOP_POWERCTL_HELPER", "/nonexistent/laptop-powerctl-helper", 1);
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    const auto result =
+        laptop_powerctl::applyProfile(config, laptop_powerctl::PowerSource::Ac, false);
+    unsetenv("LAPTOP_POWERCTL_HELPER");
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == niri_powerctl::Error::Spawn);
+    REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
 }
 
 TEST_CASE("gpu unloading follows GPU_ECO and the power source") {
-    auto config = niri_powerctl::loadConfig({}).value();
-    REQUIRE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Battery));
-    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Ac));
-    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Unknown));
+    auto config = laptop_powerctl::loadConfig({}).value();
+    REQUIRE(laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Battery));
+    REQUIRE_FALSE(laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Ac));
+    REQUIRE_FALSE(
+        laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Unknown));
     config.gpuEco = false;
-    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Battery));
-    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Ac));
-    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Unknown));
+    REQUIRE_FALSE(
+        laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Battery));
+    REQUIRE_FALSE(laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Ac));
+    REQUIRE_FALSE(
+        laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Unknown));
 }
 
 namespace {
@@ -119,10 +125,10 @@ struct TempHome {
     std::filesystem::path path;
 
     TempHome() {
-        path = uniqueTempDir("niri-powerctl-apply-order");
+        path = uniqueTempDir("laptop-powerctl-apply-order");
         if (path.empty())
             path = std::filesystem::temp_directory_path() /
-                   ("niri-powerctl-apply-order-" + std::to_string(::getpid()));
+                   ("laptop-powerctl-apply-order-" + std::to_string(::getpid()));
         std::filesystem::create_directories(path / ".config");
     }
 
@@ -149,16 +155,16 @@ TEST_CASE("apply policy continues after a profile failure") {
     }
     std::filesystem::permissions(helper, std::filesystem::perms::owner_all);
     const PathGuard pathGuard{"/nonexistent"};
-    setenv("NIRI_POWERCTL_HELPER", helper.c_str(), 1);
+    setenv("LAPTOP_POWERCTL_HELPER", helper.c_str(), 1);
     setenv("LOGFILE", log.c_str(), 1);
     setenv("HOME", home.path.c_str(), 1);
     unsetenv("NIRI_SOCKET");
 
-    auto config = niri_powerctl::loadConfig({}).value();
+    auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
-    const auto result = niri_powerctl::applyPolicy(
-        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, false);
-    unsetenv("NIRI_POWERCTL_HELPER");
+    const auto result = laptop_powerctl::applyPolicy(
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false);
+    unsetenv("LAPTOP_POWERCTL_HELPER");
     unsetenv("LOGFILE");
     unsetenv("HOME");
 
@@ -183,10 +189,10 @@ struct ApplyTree {
     std::filesystem::path notifyLog;
 
     explicit ApplyTree(bool loadSucceeds) {
-        root = uniqueTempDir("niri-powerctl-partial-gpu");
+        root = uniqueTempDir("laptop-powerctl-partial-gpu");
         if (root.empty())
             root = std::filesystem::temp_directory_path() /
-                   ("niri-powerctl-partial-gpu-" + std::to_string(::getpid()));
+                   ("laptop-powerctl-partial-gpu-" + std::to_string(::getpid()));
         std::filesystem::create_directories(root);
         sysfs = root / "sys";
         configHome = root / "config";
@@ -239,17 +245,17 @@ std::string readText(const std::filesystem::path& path) {
 
 TEST_CASE("unloading is not requested on ac so a partial nvidia stack is completed") {
     ApplyTree tree{true};
-    setenv("NIRI_POWERCTL_HELPER", tree.helper.c_str(), 1);
+    setenv("LAPTOP_POWERCTL_HELPER", tree.helper.c_str(), 1);
     setenv("CALLS", tree.calls.c_str(), 1);
     setenv("SYSDIR", tree.sysfs.c_str(), 1);
     setenv("XDG_CONFIG_HOME", tree.configHome.c_str(), 1);
     unsetenv("NIRI_SOCKET");
 
-    auto config = niri_powerctl::loadConfig({}).value();
+    auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     const auto result =
-        niri_powerctl::applyPolicy(config, tree.sysfs, niri_powerctl::PowerSource::Ac, false);
-    unsetenv("NIRI_POWERCTL_HELPER");
+        laptop_powerctl::applyPolicy(config, tree.sysfs, laptop_powerctl::PowerSource::Ac, false);
+    unsetenv("LAPTOP_POWERCTL_HELPER");
     unsetenv("CALLS");
     unsetenv("SYSDIR");
     unsetenv("XDG_CONFIG_HOME");
@@ -262,20 +268,20 @@ TEST_CASE("unloading is not requested on ac so a partial nvidia stack is complet
 TEST_CASE("gpu failure suppresses the success notification") {
     ApplyTree tree{false};
     const PathGuard pathGuard{tree.bin.string()};
-    setenv("NIRI_POWERCTL_HELPER", tree.helper.c_str(), 1);
+    setenv("LAPTOP_POWERCTL_HELPER", tree.helper.c_str(), 1);
     setenv("CALLS", tree.calls.c_str(), 1);
     setenv("SYSDIR", tree.sysfs.c_str(), 1);
     setenv("NOTIFY_LOG", tree.notifyLog.c_str(), 1);
     setenv("XDG_CONFIG_HOME", tree.configHome.c_str(), 1);
     unsetenv("NIRI_SOCKET");
 
-    auto config = niri_powerctl::loadConfig({}).value();
+    auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = true;
     const auto result =
-        niri_powerctl::applyPolicy(config, tree.sysfs, niri_powerctl::PowerSource::Ac, false);
+        laptop_powerctl::applyPolicy(config, tree.sysfs, laptop_powerctl::PowerSource::Ac, false);
     const auto calls = readText(tree.calls);
     const bool notified = std::filesystem::exists(tree.notifyLog);
-    unsetenv("NIRI_POWERCTL_HELPER");
+    unsetenv("LAPTOP_POWERCTL_HELPER");
     unsetenv("CALLS");
     unsetenv("SYSDIR");
     unsetenv("NOTIFY_LOG");
@@ -287,9 +293,9 @@ TEST_CASE("gpu failure suppresses the success notification") {
 }
 
 TEST_CASE("source names") {
-    REQUIRE(niri_powerctl::sourceName(niri_powerctl::PowerSource::Ac) == "ac");
-    REQUIRE(niri_powerctl::sourceName(niri_powerctl::PowerSource::Battery) == "battery");
-    REQUIRE(niri_powerctl::sourceName(niri_powerctl::PowerSource::Unknown) == "unknown");
+    REQUIRE(laptop_powerctl::sourceName(laptop_powerctl::PowerSource::Ac) == "ac");
+    REQUIRE(laptop_powerctl::sourceName(laptop_powerctl::PowerSource::Battery) == "battery");
+    REQUIRE(laptop_powerctl::sourceName(laptop_powerctl::PowerSource::Unknown) == "unknown");
 }
 
 namespace {
@@ -302,7 +308,7 @@ struct StreamCapture {
     explicit StreamCapture(int target) : descriptor{target} {
         static int counter = 0;
         path = std::filesystem::temp_directory_path() /
-               ("niri-powerctl-capture-" + std::to_string(::getpid()) + "-" +
+               ("laptop-powerctl-capture-" + std::to_string(::getpid()) + "-" +
                 std::to_string(++counter) + ".log");
         std::fflush(nullptr);
         saved = ::dup(descriptor);
@@ -339,10 +345,10 @@ struct HookTree {
     std::filesystem::path calls;
 
     HookTree() {
-        root = uniqueTempDir("niri-powerctl-hook");
+        root = uniqueTempDir("laptop-powerctl-hook");
         if (root.empty())
             root = std::filesystem::temp_directory_path() /
-                   ("niri-powerctl-hook-" + std::to_string(::getpid()));
+                   ("laptop-powerctl-hook-" + std::to_string(::getpid()));
         std::filesystem::create_directories(root);
         helper = root / "helper";
         calls = root / "calls.log";
@@ -353,14 +359,14 @@ struct HookTree {
                     "exit 0\n";
         }
         std::filesystem::permissions(helper, std::filesystem::perms::owner_all);
-        setenv("NIRI_POWERCTL_HELPER", helper.c_str(), 1);
+        setenv("LAPTOP_POWERCTL_HELPER", helper.c_str(), 1);
         setenv("LOGFILE", calls.c_str(), 1);
         setenv("XDG_CONFIG_HOME", root.c_str(), 1);
         unsetenv("NIRI_SOCKET");
     }
 
     ~HookTree() {
-        unsetenv("NIRI_POWERCTL_HELPER");
+        unsetenv("LAPTOP_POWERCTL_HELPER");
         unsetenv("LOGFILE");
         unsetenv("XDG_CONFIG_HOME");
         std::error_code error;
@@ -375,11 +381,11 @@ struct HookTree {
 
 TEST_CASE("the hook runs after the knobs") {
     const HookTree tree;
-    auto config = niri_powerctl::loadConfig({}).value();
+    auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     config.hookOnAc = "echo hook-ran >> \"$LOGFILE\"";
-    const auto result = niri_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, false, ::getuid());
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, ::getuid());
     const auto calls = readText(tree.calls);
 
     REQUIRE(result.has_value());
@@ -395,26 +401,26 @@ TEST_CASE("the hook runs after the knobs") {
 
 TEST_CASE("a failing hook marks the apply failed") {
     const HookTree tree;
-    auto config = niri_powerctl::loadConfig({}).value();
+    auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     config.hookOnAc = "exit 7";
-    const auto result = niri_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, false, ::getuid());
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, ::getuid());
 
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == niri_powerctl::Error::Spawn);
+    REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
     REQUIRE(readText(tree.calls).find("pm-set audio_power_save") != std::string::npos);
 }
 
 TEST_CASE("a dry run does not execute the hook") {
     const HookTree tree;
     const auto sentinel = tree.root / "hook.sentinel";
-    auto config = niri_powerctl::loadConfig({}).value();
+    auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     config.hookOnAc = "touch " + sentinel.string();
     const StreamCapture capture{STDOUT_FILENO};
-    const auto result = niri_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, true, ::getuid());
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, true, ::getuid());
 
     REQUIRE(result.has_value());
     REQUIRE_FALSE(std::filesystem::exists(sentinel));
@@ -424,12 +430,12 @@ TEST_CASE("a dry run does not execute the hook") {
 TEST_CASE("root skips the hook") {
     const HookTree tree;
     const auto sentinel = tree.root / "hook.sentinel";
-    auto config = niri_powerctl::loadConfig({}).value();
+    auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     config.hookOnAc = "touch " + sentinel.string();
     const StreamCapture capture{STDERR_FILENO};
-    const auto result = niri_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", niri_powerctl::PowerSource::Ac, false, 0);
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, 0);
 
     REQUIRE(result.has_value());
     REQUIRE_FALSE(std::filesystem::exists(sentinel));

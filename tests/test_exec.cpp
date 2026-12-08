@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 
-#include "niri-powerctl/exec.hpp"
+#include "laptop-powerctl/exec.hpp"
 
 namespace {
 
 int run(std::vector<std::string> args, std::chrono::milliseconds timeout) {
-    return niri_powerctl::runCommand(args, timeout);
+    return laptop_powerctl::runCommand(args, timeout);
 }
 
 }
@@ -29,7 +29,7 @@ TEST_CASE("signaled command reports 128 plus the signal") {
 }
 
 TEST_CASE("missing binary returns minus one") {
-    REQUIRE(run({"niri-powerctl-definitely-missing"}, std::chrono::seconds{2}) == -1);
+    REQUIRE(run({"laptop-powerctl-definitely-missing"}, std::chrono::seconds{2}) == -1);
 }
 
 TEST_CASE("stubborn child is killed") {
@@ -38,7 +38,7 @@ TEST_CASE("stubborn child is killed") {
 
 TEST_CASE("captured output keeps every line") {
     const std::array<std::string, 3> command{"sh", "-c", "printf 'a\\nb\\n'"};
-    const auto output = niri_powerctl::runCaptured(command);
+    const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text == "a\nb\n");
@@ -46,22 +46,22 @@ TEST_CASE("captured output keeps every line") {
 
 TEST_CASE("captured failure reports the exit status") {
     const std::array<std::string, 3> command{"sh", "-c", "exit 3"};
-    const auto output = niri_powerctl::runCaptured(command);
+    const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->status == 3);
 }
 
 TEST_CASE("command exists finds shell") {
-    REQUIRE(niri_powerctl::commandExists("sh"));
-    REQUIRE_FALSE(niri_powerctl::commandExists("niri-powerctl-definitely-missing"));
+    REQUIRE(laptop_powerctl::commandExists("sh"));
+    REQUIRE_FALSE(laptop_powerctl::commandExists("laptop-powerctl-definitely-missing"));
 }
 
 TEST_CASE("captured command honours the timeout") {
     const std::array<std::string, 3> command{"sh", "-c", "sleep 5"};
     const auto started = std::chrono::steady_clock::now();
-    const auto output = niri_powerctl::runCaptured(command, std::chrono::milliseconds{100});
+    const auto output = laptop_powerctl::runCaptured(command, std::chrono::milliseconds{100});
     const auto elapsed = std::chrono::steady_clock::now() - started;
     REQUIRE_FALSE(output.has_value());
-    REQUIRE(output.error() == niri_powerctl::Error::Spawn);
+    REQUIRE(output.error() == laptop_powerctl::Error::Spawn);
     REQUIRE(elapsed < std::chrono::seconds{4});
 }

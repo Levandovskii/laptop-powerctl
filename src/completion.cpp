@@ -1,9 +1,9 @@
-#include "niri-powerctl/completion.hpp"
+#include "laptop-powerctl/completion.hpp"
 
 #include <string>
 #include <vector>
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 const std::vector<std::string_view>& commands() {
@@ -53,9 +53,9 @@ std::string join(const std::vector<std::string_view>& items, std::string_view se
 
 std::expected<std::string, Error> completion(std::string_view shell) {
     if (shell == "bash")
-        return std::string{"# bash completion for niri-powerctl; source it or install it as\n"
-                           "# /usr/share/bash-completion/completions/niri-powerctl\n"} +
-               "_niri_powerctl() {\n"
+        return std::string{"# bash completion for laptop-powerctl; source it or install it as\n"
+                           "# /usr/share/bash-completion/completions/laptop-powerctl\n"} +
+               "_laptop_powerctl() {\n"
                "    local cur\n"
                "    cur=\"${COMP_WORDS[COMP_CWORD]}\"\n"
                "    local commands=\"" +
@@ -87,11 +87,11 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "        *) COMPREPLY=( $(compgen -W \"$subcommands $options\" -- \"$cur\") ) ;;\n"
                "    esac\n"
                "}\n"
-               "complete -F _niri_powerctl niri-powerctl npctl\n";
+               "complete -F _laptop_powerctl laptop-powerctl lpctl\n";
     if (shell == "zsh")
-        return std::string{R"ZSH(#compdef niri-powerctl npctl
+        return std::string{R"ZSH(#compdef laptop-powerctl lpctl
 
-_niri_powerctl_commands() {
+_laptop_powerctl_commands() {
     local -a commands
     commands=(
         'status:power source, charge, PPD profile and dGPU'
@@ -104,10 +104,10 @@ _niri_powerctl_commands() {
         'version:print the version'
         'help:print help for a command'
     )
-    _describe -t commands 'niri-powerctl command' commands
+    _describe -t commands 'laptop-powerctl command' commands
 }
 
-_niri_powerctl_policy() {
+_laptop_powerctl_policy() {
     _arguments -C '1:policy command:->command' '*:: :->args'
     case $state in
         command) _values 'policy command' apply show ;;
@@ -123,7 +123,7 @@ _niri_powerctl_policy() {
     esac
 }
 
-_niri_powerctl_gpu() {
+_laptop_powerctl_gpu() {
     _arguments -C '1:gpu command:->command' '*:: :->args'
     case $state in
         command) _values 'gpu command' status on off pin run ;;
@@ -144,7 +144,7 @@ _niri_powerctl_gpu() {
     esac
 }
 
-_niri_powerctl_watch() {
+_laptop_powerctl_watch() {
     _arguments -C '1:watch command:->command' '*:: :->args'
     case $state in
         command)
@@ -154,7 +154,7 @@ _niri_powerctl_watch() {
     esac
 }
 
-_niri_powerctl_config() {
+_laptop_powerctl_config() {
     _arguments -C '1:config command:->command' '*:: :->args'
     case $state in
         command) _values 'config command' show path validate ;;
@@ -178,12 +178,12 @@ typeset -A opt_args
         '1:command:->command' \
         '*:: :->args'
     case $state in
-        command) _niri_powerctl_commands ;;
+        command) _laptop_powerctl_commands ;;
         args)
             case $words[1] in
                 status) _arguments '--json[print JSON]' ;;
-                policy) _niri_powerctl_policy ;;
-                gpu) _niri_powerctl_gpu ;;
+                policy) _laptop_powerctl_policy ;;
+                gpu) _laptop_powerctl_gpu ;;
                 gpu-run)
                     if (( $#words == 2 )); then
                         _alternative 'commands:command:_command_names -e' 'files:file:_files'
@@ -191,19 +191,19 @@ typeset -A opt_args
                         _files
                     fi
                     ;;
-                watch) _niri_powerctl_watch ;;
-                config) _niri_powerctl_config ;;
+                watch) _laptop_powerctl_watch ;;
+                config) _laptop_powerctl_config ;;
                 completion) _values 'shell' bash zsh fish ;;
-                help) _niri_powerctl_commands ;;
+                help) _laptop_powerctl_commands ;;
             esac
             ;;
     esac
 )ZSH"};
     if (shell == "fish")
-        return std::string{R"FISH(# fish completion for niri-powerctl and its npctl symlink
-set -l niri_powerctl_commands status policy gpu gpu-run watch config completion version help
+        return std::string{R"FISH(# fish completion for laptop-powerctl and its lpctl symlink
+set -l laptop_powerctl_commands status policy gpu gpu-run watch config completion version help
 
-for cmd in niri-powerctl npctl
+for cmd in laptop-powerctl lpctl
     complete -c $cmd -f
 
     complete -c $cmd -s h -l help -d 'print help'
@@ -246,7 +246,7 @@ for cmd in niri-powerctl npctl
     complete -c $cmd -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from show' -l json -d 'print JSON'
 
     complete -c $cmd -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish' -d 'shell'
-    complete -c $cmd -n '__fish_seen_subcommand_from help' -a "$niri_powerctl_commands" -d 'command'
+    complete -c $cmd -n '__fish_seen_subcommand_from help' -a "$laptop_powerctl_commands" -d 'command'
 end
 )FISH"};
     return std::unexpected(Error::Unsupported);

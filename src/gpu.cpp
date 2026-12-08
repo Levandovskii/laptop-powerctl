@@ -1,4 +1,4 @@
-#include "niri-powerctl/gpu.hpp"
+#include "laptop-powerctl/gpu.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,11 +16,11 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/log.hpp"
-#include "niri-powerctl/sysfs.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 constexpr std::string_view NVIDIA_FD_PREFIX{"/dev/nvidia"};
@@ -251,16 +251,16 @@ GpuPaths gpuPathsDefault() {
     } else {
         const char* home = std::getenv("HOME");
         if (home != nullptr && *home != '\0') {
-            base = std::filesystem::path{home} / ".cache" / "niri-powerctl";
+            base = std::filesystem::path{home} / ".cache" / "laptop-powerctl";
         } else {
             std::error_code tempError;
             auto temp = std::filesystem::temp_directory_path(tempError);
             if (tempError)
                 temp = std::filesystem::path{"/tmp"};
-            base = temp / ("niri-powerctl-" + std::to_string(getuid()));
+            base = temp / ("laptop-powerctl-" + std::to_string(getuid()));
         }
     }
-    paths.pinPath = base / "niri-powerctl-gpu.pin";
+    paths.pinPath = base / "laptop-powerctl-gpu.pin";
     return paths;
 }
 

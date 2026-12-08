@@ -8,17 +8,17 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/pm.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/pm.hpp"
 
 namespace {
 
-niri_powerctl::GpuPaths fixturePaths(std::string_view sysfs, std::string_view proc) {
-    niri_powerctl::GpuPaths paths;
+laptop_powerctl::GpuPaths fixturePaths(std::string_view sysfs, std::string_view proc) {
+    laptop_powerctl::GpuPaths paths;
     paths.sysfsRoot = std::filesystem::path{"tests/fixtures"} / sysfs;
     paths.procRoot = std::filesystem::path{"tests/fixtures"} / proc;
     paths.pinPath = std::filesystem::temp_directory_path() /
-                    ("niri-powerctl-helper-none-" + std::to_string(getpid()) + ".pin");
+                    ("laptop-powerctl-helper-none-" + std::to_string(getpid()) + ".pin");
     paths.helperPath = "/bin/true";
     return paths;
 }
@@ -26,22 +26,22 @@ niri_powerctl::GpuPaths fixturePaths(std::string_view sysfs, std::string_view pr
 }
 
 TEST_CASE("helper refuses to unload a busy gpu") {
-    const auto result = niri_powerctl::helperGpuOff(fixturePaths("sys_mod_loaded", "proc_busy"));
+    const auto result = laptop_powerctl::helperGpuOff(fixturePaths("sys_mod_loaded", "proc_busy"));
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == niri_powerctl::Error::Busy);
+    REQUIRE(result.error() == laptop_powerctl::Error::Busy);
 }
 
 TEST_CASE("helper does nothing when the stack is already unloaded") {
-    REQUIRE(niri_powerctl::helperGpuOff(fixturePaths("sys_mod_empty", "proc_busy")).has_value());
-    REQUIRE(niri_powerctl::helperGpuOn(fixturePaths("sys_mod_loaded", "proc_empty")).has_value());
+    REQUIRE(laptop_powerctl::helperGpuOff(fixturePaths("sys_mod_empty", "proc_busy")).has_value());
+    REQUIRE(laptop_powerctl::helperGpuOn(fixturePaths("sys_mod_loaded", "proc_empty")).has_value());
 }
 
 TEST_CASE("helper sanitizes the environment before dispatch") {
-    setenv("PYTHONPATH", "/tmp/niri-powerctl-should-not-survive", 1);
+    setenv("PYTHONPATH", "/tmp/laptop-powerctl-should-not-survive", 1);
     const pid_t pid = fork();
     REQUIRE(pid >= 0);
     if (pid == 0) {
-        niri_powerctl::sanitizeEnvironment();
+        laptop_powerctl::sanitizeEnvironment();
         const char* pythonPath = std::getenv("PYTHONPATH");
         const char* path = std::getenv("PATH");
         _exit(pythonPath == nullptr && path != nullptr ? 0 : 1);
@@ -60,8 +60,8 @@ TEST_CASE("helper sanitizes the environment before dispatch") {
 }
 
 TEST_CASE("helper rejects a wrong argument count") {
-    const std::vector<std::string> command{NIRI_POWERCTL_HELPER_BINARY};
-    const auto status = niri_powerctl::runCommandStatus(command);
+    const std::vector<std::string> command{LAPTOP_POWERCTL_HELPER_BINARY};
+    const auto status = laptop_powerctl::runCommandStatus(command);
     REQUIRE(status.has_value());
     if (*status == 1)
         SKIP("the test user is not in the wheel or sudo group");
@@ -69,8 +69,8 @@ TEST_CASE("helper rejects a wrong argument count") {
 }
 
 TEST_CASE("helper rejects extra arguments") {
-    const std::vector<std::string> command{NIRI_POWERCTL_HELPER_BINARY, "gpu-on", "extra"};
-    const auto status = niri_powerctl::runCommandStatus(command);
+    const std::vector<std::string> command{LAPTOP_POWERCTL_HELPER_BINARY, "gpu-on", "extra"};
+    const auto status = laptop_powerctl::runCommandStatus(command);
     REQUIRE(status.has_value());
     if (*status == 1)
         SKIP("the test user is not in the wheel or sudo group");

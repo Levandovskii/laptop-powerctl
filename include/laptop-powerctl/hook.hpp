@@ -6,7 +6,7 @@
 #include <string_view>
 #include <sys/types.h>
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 struct HookResult {
     int status{0};

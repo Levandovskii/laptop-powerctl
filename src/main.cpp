@@ -13,17 +13,17 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/cli.hpp"
-#include "niri-powerctl/color.hpp"
-#include "niri-powerctl/config.hpp"
-#include "niri-powerctl/gpu.hpp"
-#include "niri-powerctl/log.hpp"
-#include "niri-powerctl/status.hpp"
-#include "niri-powerctl/version.hpp"
+#include "laptop-powerctl/cli.hpp"
+#include "laptop-powerctl/color.hpp"
+#include "laptop-powerctl/config.hpp"
+#include "laptop-powerctl/gpu.hpp"
+#include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/status.hpp"
+#include "laptop-powerctl/version.hpp"
 
 namespace {
 
-using niri_powerctl::cli::Globals;
+using laptop_powerctl::cli::Globals;
 
 std::optional<std::string_view> suggestCommand(std::string_view name) {
     static constexpr std::array<std::string_view, 8> COMMANDS{
@@ -69,7 +69,7 @@ std::optional<std::string_view> suggestCommand(std::string_view name) {
 
 struct Invocation {
     Globals globals;
-    std::optional<niri_powerctl::ColorMode> color;
+    std::optional<laptop_powerctl::ColorMode> color;
     std::string_view command;
     std::vector<std::string_view> arguments;
     bool passThrough{false};
@@ -80,10 +80,10 @@ struct ParseResult {
     int earlyCode{-1};
 };
 
-int parseColorOption(std::string_view value, std::optional<niri_powerctl::ColorMode>& color) {
-    const auto mode = niri_powerctl::parseColorMode(value);
+int parseColorOption(std::string_view value, std::optional<laptop_powerctl::ColorMode>& color) {
+    const auto mode = laptop_powerctl::parseColorMode(value);
     if (!mode) {
-        std::println(stderr, "niri-powerctl: error: --color expects auto, always or never");
+        std::println(stderr, "laptop-powerctl: error: --color expects auto, always or never");
         return 2;
     }
     color = *mode;
@@ -92,8 +92,8 @@ int parseColorOption(std::string_view value, std::optional<niri_powerctl::ColorM
 
 ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
     invocation.globals.layers = {
-        niri_powerctl::systemConfigPath(),
-        niri_powerctl::userConfigPath(),
+        laptop_powerctl::systemConfigPath(),
+        laptop_powerctl::userConfigPath(),
     };
     ParseResult result;
     int index = 1;
@@ -119,20 +119,20 @@ ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
             index += 2;
         } else if (current == "--verbose") {
             invocation.globals.verbose = true;
-            niri_powerctl::setVerbose(true);
+            laptop_powerctl::setVerbose(true);
             ++index;
         } else if (current == "--version") {
-            std::println("niri-powerctl {}", NIRI_POWERCTL_VERSION);
+            std::println("laptop-powerctl {}", LAPTOP_POWERCTL_VERSION);
             result.earlyCode = 0;
             return result;
         } else if (current == "-h" || current == "--help") {
-            niri_powerctl::cli::printUsage(stdout, argv[0]);
+            laptop_powerctl::cli::printUsage(stdout, argv[0]);
             result.earlyCode = 0;
             return result;
         } else if (current.starts_with('-')) {
-            std::println(stderr, "niri-powerctl: error: unknown option \"{}\"", current);
-            niri_powerctl::cli::printShortUsage(stderr, argv[0]);
-            niri_powerctl::cli::printHint(stderr, argv[0]);
+            std::println(stderr, "laptop-powerctl: error: unknown option \"{}\"", current);
+            laptop_powerctl::cli::printShortUsage(stderr, argv[0]);
+            laptop_powerctl::cli::printHint(stderr, argv[0]);
             result.earlyCode = 2;
             return result;
         } else {
@@ -145,8 +145,8 @@ ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
 
 int parseCommandLine(int argc, char** argv, int startIndex, Invocation& invocation) {
     if (startIndex >= argc) {
-        niri_powerctl::cli::printShortUsage(stderr, argv[0]);
-        niri_powerctl::cli::printHint(stderr, argv[0]);
+        laptop_powerctl::cli::printShortUsage(stderr, argv[0]);
+        laptop_powerctl::cli::printHint(stderr, argv[0]);
         return 2;
     }
     int index = startIndex;
@@ -158,7 +158,7 @@ int parseCommandLine(int argc, char** argv, int startIndex, Invocation& invocati
     while (index < argc) {
         const std::string_view current{argv[index++]};
         if (current == "--verbose") {
-            niri_powerctl::setVerbose(true);
+            laptop_powerctl::setVerbose(true);
         } else if (current.starts_with("--color=")) {
             if (parseColorOption(current.substr(8), invocation.color) != 0)
                 return 2;
@@ -177,26 +177,26 @@ int statusCommand(const Globals& globals,
         if (current == "--json") {
             json = true;
         } else {
-            std::println(stderr, "niri-powerctl: error: unknown argument \"{}\"", current);
+            std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", current);
             std::println(stderr, "usage: {} status [--json]", program);
             return 2;
         }
     }
-    const auto result = niri_powerctl::printStatus(globals.sysfsRoot, json);
+    const auto result = laptop_powerctl::printStatus(globals.sysfsRoot, json);
     return result ? 0 : 1;
 }
 
 int helpCommand(std::span<const std::string_view> arguments, std::string_view program) {
     if (arguments.empty()) {
-        niri_powerctl::cli::printUsage(stdout, program);
+        laptop_powerctl::cli::printUsage(stdout, program);
         return 0;
     }
-    if (niri_powerctl::cli::findCommand(arguments.front()) != nullptr) {
-        niri_powerctl::cli::printCommandHelp(stdout, arguments.front());
+    if (laptop_powerctl::cli::findCommand(arguments.front()) != nullptr) {
+        laptop_powerctl::cli::printCommandHelp(stdout, arguments.front());
         return 0;
     }
-    std::println(stderr, "niri-powerctl: error: unknown command \"{}\"", arguments.front());
-    niri_powerctl::cli::printShortUsage(stderr, program);
+    std::println(stderr, "laptop-powerctl: error: unknown command \"{}\"", arguments.front());
+    laptop_powerctl::cli::printShortUsage(stderr, program);
     return 2;
 }
 
@@ -205,11 +205,11 @@ int gpuRunAlias(const Globals& globals, std::span<const std::string_view> argume
     child.reserve(arguments.size());
     for (const auto& argument : arguments)
         child.emplace_back(argument);
-    niri_powerctl::GpuPaths paths = niri_powerctl::gpuPathsDefault();
+    laptop_powerctl::GpuPaths paths = laptop_powerctl::gpuPathsDefault();
     paths.sysfsRoot = globals.sysfsRoot;
-    const auto result = niri_powerctl::gpuRun(paths, child);
+    const auto result = laptop_powerctl::gpuRun(paths, child);
     if (!result)
-        return niri_powerctl::cli::reportError(result.error(), "gpu-run failed");
+        return laptop_powerctl::cli::reportError(result.error(), "gpu-run failed");
     return *result;
 }
 
@@ -220,7 +220,7 @@ bool wantsHelp(std::span<const std::string_view> arguments) {
 }
 
 int dispatch(const Invocation& invocation, std::string_view program) {
-    using namespace niri_powerctl::cli;
+    using namespace laptop_powerctl::cli;
     const auto& arguments = invocation.arguments;
     if (!invocation.passThrough && wantsHelp(arguments)) {
         if (findCommand(invocation.command) != nullptr)
@@ -232,16 +232,16 @@ int dispatch(const Invocation& invocation, std::string_view program) {
     if (invocation.command == "help")
         return helpCommand(arguments, program);
     if (invocation.command == "version") {
-        std::println("niri-powerctl {}", NIRI_POWERCTL_VERSION);
+        std::println("laptop-powerctl {}", LAPTOP_POWERCTL_VERSION);
         return 0;
     }
 
-    const auto config = niri_powerctl::loadConfig(invocation.globals.layers);
+    const auto config = laptop_powerctl::loadConfig(invocation.globals.layers);
     if (!config)
         return reportError(config.error(), "cannot read the configuration");
     const auto colorMode = invocation.color.value_or(
-        niri_powerctl::parseColorMode(config->color).value_or(niri_powerctl::ColorMode::Auto));
-    niri_powerctl::initColor(colorMode, isatty(STDOUT_FILENO) != 0, isatty(STDERR_FILENO) != 0);
+        laptop_powerctl::parseColorMode(config->color).value_or(laptop_powerctl::ColorMode::Auto));
+    laptop_powerctl::initColor(colorMode, isatty(STDOUT_FILENO) != 0, isatty(STDERR_FILENO) != 0);
 
     if (invocation.command == "status")
         return statusCommand(invocation.globals, arguments, program);
@@ -258,7 +258,7 @@ int dispatch(const Invocation& invocation, std::string_view program) {
     if (invocation.command == "watch")
         return commandWatch(invocation.globals, *config, arguments, program);
 
-    std::println(stderr, "niri-powerctl: error: unknown command \"{}\"", invocation.command);
+    std::println(stderr, "laptop-powerctl: error: unknown command \"{}\"", invocation.command);
     if (const auto suggestion = suggestCommand(invocation.command))
         std::println(stderr, "Did you mean \"{}\"?", *suggestion);
     printShortUsage(stderr, program);
@@ -283,11 +283,11 @@ int main(int argc, char** argv) {
     try {
         return run(argc, argv);
     } catch (const std::exception& error) {
-        const std::string message = std::string{"niri-powerctl: error: "} + error.what() + "\n";
+        const std::string message = std::string{"laptop-powerctl: error: "} + error.what() + "\n";
         std::fwrite(message.data(), 1, message.size(), stderr);
         return 1;
     } catch (...) {
-        constexpr std::string_view message{"niri-powerctl: error: unexpected failure\n"};
+        constexpr std::string_view message{"laptop-powerctl: error: unexpected failure\n"};
         std::fwrite(message.data(), 1, message.size(), stderr);
         return 1;
     }

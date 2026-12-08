@@ -1,4 +1,4 @@
-#include "niri-powerctl/pm.hpp"
+#include "laptop-powerctl/pm.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,12 +19,12 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/log.hpp"
-#include "niri-powerctl/paths.hpp"
-#include "niri-powerctl/sysfs.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/paths.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 constexpr std::string_view KEY_AUDIO{"audio_power_save"};
@@ -286,7 +286,7 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     for (const auto& failure : failures)
         std::println(stderr, "cannot unload {}", failure);
     std::println(stderr,
-                 "hint: check `niri-powerctl gpu status` for holders; if no process is listed, "
+                 "hint: check `laptop-powerctl gpu status` for holders; if no process is listed, "
                  "the driver is stuck and a reboot is required");
     return std::unexpected(Error::Busy);
 }

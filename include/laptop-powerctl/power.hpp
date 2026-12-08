@@ -8,10 +8,10 @@
 #include <string_view>
 #include <sys/types.h>
 
-#include "niri-powerctl/config.hpp"
-#include "niri-powerctl/error.hpp"
+#include "laptop-powerctl/config.hpp"
+#include "laptop-powerctl/error.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 enum class PowerSource : std::uint8_t { Ac, Battery, Unknown };
 

@@ -1,4 +1,4 @@
-#include "niri-powerctl/exec.hpp"
+#include "laptop-powerctl/exec.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,7 +16,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 constexpr auto POLL_SLICE = std::chrono::milliseconds{50};

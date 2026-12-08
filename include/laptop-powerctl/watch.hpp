@@ -11,11 +11,11 @@
 #include <string>
 #include <vector>
 
-#include "niri-powerctl/config.hpp"
-#include "niri-powerctl/error.hpp"
-#include "niri-powerctl/power.hpp"
+#include "laptop-powerctl/config.hpp"
+#include "laptop-powerctl/error.hpp"
+#include "laptop-powerctl/power.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 struct WatchIo {
     std::function<PowerSource()> readSource;

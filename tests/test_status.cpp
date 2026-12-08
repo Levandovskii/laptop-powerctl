@@ -9,13 +9,13 @@
 #include <string>
 #include <unistd.h>
 
-#include "niri-powerctl/status.hpp"
+#include "laptop-powerctl/status.hpp"
 
 namespace {
 
 std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
     const auto path = std::filesystem::temp_directory_path() /
-                      ("niri-powerctl-status-" + std::to_string(::getpid()) + ".json");
+                      ("laptop-powerctl-status-" + std::to_string(::getpid()) + ".json");
     std::fflush(stdout);
     const int saved = ::dup(STDOUT_FILENO);
     const int descriptor = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -24,7 +24,7 @@ std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
         ::close(descriptor);
     }
     unsetenv("NIRI_SOCKET");
-    const auto result = niri_powerctl::printStatus(sysfsRoot, true);
+    const auto result = laptop_powerctl::printStatus(sysfsRoot, true);
     std::fflush(stdout);
     if (saved >= 0) {
         ::dup2(saved, STDOUT_FILENO);
@@ -42,11 +42,11 @@ std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
 }
 
 TEST_CASE("active charge type is read from the bracket") {
-    REQUIRE(niri_powerctl::activeChargeType("Fast [Standard] Long_Life") == "Standard");
-    REQUIRE(niri_powerctl::activeChargeType("[Long_Life] Fast") == "Long_Life");
-    REQUIRE(niri_powerctl::activeChargeType("Standard") == "Standard");
-    REQUIRE_FALSE(niri_powerctl::activeChargeType(""));
-    REQUIRE_FALSE(niri_powerctl::activeChargeType("Fast [broken"));
+    REQUIRE(laptop_powerctl::activeChargeType("Fast [Standard] Long_Life") == "Standard");
+    REQUIRE(laptop_powerctl::activeChargeType("[Long_Life] Fast") == "Long_Life");
+    REQUIRE(laptop_powerctl::activeChargeType("Standard") == "Standard");
+    REQUIRE_FALSE(laptop_powerctl::activeChargeType(""));
+    REQUIRE_FALSE(laptop_powerctl::activeChargeType("Fast [broken"));
 }
 
 TEST_CASE("status finds AC and battery supplies by type") {

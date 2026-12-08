@@ -1,4 +1,4 @@
-#include "niri-powerctl/config.hpp"
+#include "laptop-powerctl/config.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -6,10 +6,10 @@
 #include <fstream>
 #include <string_view>
 
-#include "niri-powerctl/color.hpp"
-#include "niri-powerctl/log.hpp"
+#include "laptop-powerctl/color.hpp"
+#include "laptop-powerctl/log.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 std::string_view trimView(std::string_view text) {
@@ -144,17 +144,17 @@ std::string configOrigin(const Config& config, std::string_view key) {
 }
 
 std::filesystem::path systemConfigPath() {
-    if (const char* override = std::getenv("NIRI_POWERCTL_SYSTEM_CONFIG");
+    if (const char* override = std::getenv("LAPTOP_POWERCTL_SYSTEM_CONFIG");
         override != nullptr && *override != '\0')
         return override;
-    return "/etc/niri-powerctl.conf";
+    return "/etc/laptop-powerctl.conf";
 }
 
 std::filesystem::path userConfigPath() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')
-        return std::filesystem::path{xdg} / "niri-powerctl" / "config";
+        return std::filesystem::path{xdg} / "laptop-powerctl" / "config";
     if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
-        return std::filesystem::path{home} / ".config" / "niri-powerctl" / "config";
+        return std::filesystem::path{home} / ".config" / "laptop-powerctl" / "config";
     return {};
 }
 

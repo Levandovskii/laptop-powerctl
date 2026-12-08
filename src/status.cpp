@@ -1,4 +1,4 @@
-#include "niri-powerctl/status.hpp"
+#include "laptop-powerctl/status.hpp"
 
 #include <array>
 #include <charconv>
@@ -8,14 +8,14 @@
 #include <string>
 #include <string_view>
 
-#include "niri-powerctl/color.hpp"
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/gpu.hpp"
-#include "niri-powerctl/json.hpp"
-#include "niri-powerctl/power.hpp"
-#include "niri-powerctl/sysfs.hpp"
+#include "laptop-powerctl/color.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/gpu.hpp"
+#include "laptop-powerctl/json.hpp"
+#include "laptop-powerctl/power.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 std::optional<int> toInt(std::string_view text) {

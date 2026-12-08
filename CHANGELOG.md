@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to niri-powerctl are documented here.
+All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -13,7 +13,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   by default. Hooks are skipped as root, and a failing hook marks the policy
   application as failed while the built-in settings stay applied.
 - `contrib/display-niri.sh`, installed as
-  `share/niri-powerctl/examples/display-niri.sh`, sets the refresh rate and VRR
+  `share/laptop-powerctl/examples/display-niri.sh`, sets the refresh rate and VRR
   of the niri output from a hook.
 
 ### Changed
@@ -21,6 +21,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - GPU unloading is driven by `GPU_ECO` and the power source: with `GPU_ECO=1`
   the policy powers the discrete GPU off on battery, and on AC it completes a
   partial NVIDIA stack.
+- The project is renamed to `laptop-powerctl`. The short symlink is now `lpctl`
+  and the system configuration file is `/etc/laptop-powerctl.conf`; the niri
+  compositor is no longer a requirement.
 
 ### Fixed
 

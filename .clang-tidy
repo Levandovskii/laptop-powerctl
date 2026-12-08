@@ -9,5 +9,5 @@ Checks: >
   -readability-magic-numbers,
   -readability-braces-around-statements
 WarningsAsErrors: ''
-HeaderFilterRegex: 'include/niri-powerctl/.*'
+HeaderFilterRegex: 'include/laptop-powerctl/.*'
 FormatStyle: file

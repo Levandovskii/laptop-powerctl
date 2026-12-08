@@ -7,22 +7,22 @@
 #include <string>
 #include <vector>
 
-#include "niri-powerctl/completion.hpp"
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/version.hpp"
+#include "laptop-powerctl/completion.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/version.hpp"
 
-#ifndef NIRI_POWERCTL_MAN_PAGE
-#define NIRI_POWERCTL_MAN_PAGE "man/niri-powerctl.1"
+#ifndef LAPTOP_POWERCTL_MAN_PAGE
+#define LAPTOP_POWERCTL_MAN_PAGE "man/laptop-powerctl.1"
 #endif
 
 namespace {
 
 int runCli(std::vector<std::string> arguments) {
-    std::vector<std::string> command{NIRI_POWERCTL_BINARY};
+    std::vector<std::string> command{LAPTOP_POWERCTL_BINARY};
     command.insert(command.end(), arguments.begin(), arguments.end());
-    setenv("NIRI_POWERCTL_SYSTEM_CONFIG", "/nonexistent/niri-powerctl.conf", 1);
-    setenv("XDG_CONFIG_HOME", "/nonexistent/niri-powerctl-test-config", 1);
-    const auto status = niri_powerctl::runCommandStatus(command);
+    setenv("LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf", 1);
+    setenv("XDG_CONFIG_HOME", "/nonexistent/laptop-powerctl-test-config", 1);
+    const auto status = laptop_powerctl::runCommandStatus(command);
     if (!status)
         return -1;
     return *status;
@@ -35,8 +35,8 @@ TEST_CASE("watch status reports the daemon state") {
 }
 
 TEST_CASE("status does not leak daemon internals") {
-    const std::array<std::string, 2> command{NIRI_POWERCTL_BINARY, "status"};
-    const auto output = niri_powerctl::runCaptured(command);
+    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "status"};
+    const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("watch") == std::string::npos);
 }
@@ -51,8 +51,8 @@ TEST_CASE("subcommand help exits 0") {
 }
 
 TEST_CASE("policy help explains the concept") {
-    const std::array<std::string, 3> command{NIRI_POWERCTL_BINARY, "help", "policy"};
-    const auto output = niri_powerctl::runCaptured(command);
+    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "help", "policy"};
+    const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("whole set of settings") != std::string::npos);
     REQUIRE(output->text.find("PPD profile") != std::string::npos);
@@ -60,8 +60,8 @@ TEST_CASE("policy help explains the concept") {
 }
 
 TEST_CASE("typo suggests the nearest command") {
-    const std::array<std::string, 2> command{NIRI_POWERCTL_BINARY, "stauts"};
-    const auto output = niri_powerctl::runCaptured(command);
+    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "stauts"};
+    const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("Did you mean \"status\"") != std::string::npos);
 }
@@ -79,22 +79,22 @@ TEST_CASE("version exits 0") {
 }
 
 TEST_CASE("version matches the man page") {
-    std::ifstream man{NIRI_POWERCTL_MAN_PAGE};
+    std::ifstream man{LAPTOP_POWERCTL_MAN_PAGE};
     std::string firstLine;
     REQUIRE(std::getline(man, firstLine));
-    REQUIRE(firstLine.find(NIRI_POWERCTL_VERSION) != std::string::npos);
+    REQUIRE(firstLine.find(LAPTOP_POWERCTL_VERSION) != std::string::npos);
 }
 
 TEST_CASE("color flag removes escapes when never") {
-    const std::array<std::string, 3> command{NIRI_POWERCTL_BINARY, "--color=never", "status"};
-    const auto output = niri_powerctl::runCaptured(command);
+    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "--color=never", "status"};
+    const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("\x1b[") == std::string::npos);
 }
 
 TEST_CASE("color flag adds escapes when always") {
-    const std::array<std::string, 3> command{NIRI_POWERCTL_BINARY, "--color=always", "status"};
-    const auto output = niri_powerctl::runCaptured(command);
+    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "--color=always", "status"};
+    const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("\x1b[") != std::string::npos);
 }
@@ -105,13 +105,13 @@ TEST_CASE("apply is not a command anymore") {
 
 TEST_CASE("session is not a command anymore") {
     REQUIRE(runCli({"session"}) == 2);
-    const std::array<std::string, 2> help{NIRI_POWERCTL_BINARY, "help"};
-    const auto helpOutput = niri_powerctl::runCaptured(help);
+    const std::array<std::string, 2> help{LAPTOP_POWERCTL_BINARY, "help"};
+    const auto helpOutput = laptop_powerctl::runCaptured(help);
     REQUIRE(helpOutput.has_value());
     REQUIRE(helpOutput->status == 0);
     REQUIRE(helpOutput->text.find("session") == std::string::npos);
     for (const auto* shell : {"bash", "zsh", "fish"}) {
-        const auto script = niri_powerctl::completion(shell);
+        const auto script = laptop_powerctl::completion(shell);
         REQUIRE(script.has_value());
         REQUIRE(script->find("session") == std::string::npos);
     }
@@ -119,13 +119,13 @@ TEST_CASE("session is not a command anymore") {
 
 TEST_CASE("display is not a command anymore") {
     REQUIRE(runCli({"display"}) == 2);
-    const std::array<std::string, 2> help{NIRI_POWERCTL_BINARY, "help"};
-    const auto helpOutput = niri_powerctl::runCaptured(help);
+    const std::array<std::string, 2> help{LAPTOP_POWERCTL_BINARY, "help"};
+    const auto helpOutput = laptop_powerctl::runCaptured(help);
     REQUIRE(helpOutput.has_value());
     REQUIRE(helpOutput->status == 0);
     REQUIRE(helpOutput->text.find("display") == std::string::npos);
     for (const auto* shell : {"bash", "zsh", "fish"}) {
-        const auto script = niri_powerctl::completion(shell);
+        const auto script = laptop_powerctl::completion(shell);
         REQUIRE(script.has_value());
         REQUIRE(script->find("display") == std::string::npos);
         REQUIRE(script->find("HOOK_") == std::string::npos);
@@ -158,7 +158,7 @@ TEST_CASE("completion for an unsupported shell exits 2") {
 }
 
 TEST_CASE("completion lists every command") {
-    const auto zsh = niri_powerctl::completion("zsh");
+    const auto zsh = laptop_powerctl::completion("zsh");
     REQUIRE(zsh.has_value());
     for (const auto* name :
          {"status", "policy", "gpu", "watch", "config", "version", "completion", "help"})
@@ -168,16 +168,16 @@ TEST_CASE("completion lists every command") {
     REQUIRE(zsh->find("_arguments") != std::string::npos);
     REQUIRE(zsh->find("apply") != std::string::npos);
     REQUIRE(zsh->find("fish") != std::string::npos);
-    const auto bash = niri_powerctl::completion("bash");
+    const auto bash = laptop_powerctl::completion("bash");
     REQUIRE(bash.has_value());
-    REQUIRE(bash->find("niri-powerctl") != std::string::npos);
-    REQUIRE(bash->find("npctl") != std::string::npos);
-    REQUIRE(bash->find("complete -F _niri_powerctl niri-powerctl npctl") != std::string::npos);
-    const auto fish = niri_powerctl::completion("fish");
+    REQUIRE(bash->find("laptop-powerctl") != std::string::npos);
+    REQUIRE(bash->find("lpctl") != std::string::npos);
+    REQUIRE(bash->find("complete -F _laptop_powerctl laptop-powerctl lpctl") != std::string::npos);
+    const auto fish = laptop_powerctl::completion("fish");
     REQUIRE(fish.has_value());
     REQUIRE(fish->find("complete -c $cmd") != std::string::npos);
-    REQUIRE(fish->find("for cmd in niri-powerctl npctl") != std::string::npos);
+    REQUIRE(fish->find("for cmd in laptop-powerctl lpctl") != std::string::npos);
     REQUIRE(fish->find("-l source") != std::string::npos);
     REQUIRE(fish->find("__fish_complete_command") != std::string::npos);
-    REQUIRE_FALSE(niri_powerctl::completion("tcsh").has_value());
+    REQUIRE_FALSE(laptop_powerctl::completion("tcsh").has_value());
 }

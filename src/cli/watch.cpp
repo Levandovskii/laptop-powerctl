@@ -1,14 +1,14 @@
-#include "niri-powerctl/cli.hpp"
+#include "laptop-powerctl/cli.hpp"
 
-#include "niri-powerctl/color.hpp"
-#include "niri-powerctl/watch.hpp"
+#include "laptop-powerctl/color.hpp"
+#include "laptop-powerctl/watch.hpp"
 
 #include <print>
 
-namespace niri_powerctl::cli {
+namespace laptop_powerctl::cli {
 
 int commandWatch(const Globals& globals,
-                 const niri_powerctl::Config& config,
+                 const laptop_powerctl::Config& config,
                  std::span<const std::string_view> arguments,
                  std::string_view program) {
     if (!arguments.empty() && arguments.front() == "status") {
@@ -16,12 +16,13 @@ int commandWatch(const Globals& globals,
             std::println(stderr, "usage: {} watch status", program);
             return 2;
         }
-        if (const auto pid = niri_powerctl::watchRunning(niri_powerctl::watchLockPath()))
-            std::println("running: {} pid {}",
-                         niri_powerctl::markerOn(),
-                         niri_powerctl::paintOut(std::to_string(*pid), niri_powerctl::COLOR_GREEN));
+        if (const auto pid = laptop_powerctl::watchRunning(laptop_powerctl::watchLockPath()))
+            std::println(
+                "running: {} pid {}",
+                laptop_powerctl::markerOn(),
+                laptop_powerctl::paintOut(std::to_string(*pid), laptop_powerctl::COLOR_GREEN));
         else
-            std::println("running: {} no", niri_powerctl::markerOff());
+            std::println("running: {} no", laptop_powerctl::markerOff());
         return 0;
     }
     bool once{false};
@@ -29,22 +30,22 @@ int commandWatch(const Globals& globals,
         if (current == "--once") {
             once = true;
         } else if (current == "reload") {
-            const auto result = niri_powerctl::watchReload(niri_powerctl::watchLockPath());
+            const auto result = laptop_powerctl::watchReload(laptop_powerctl::watchLockPath());
             if (!result) {
-                if (result.error() == niri_powerctl::Error::NotFound)
+                if (result.error() == laptop_powerctl::Error::NotFound)
                     return reportError(result.error(), "no running watch instance");
                 return reportError(result.error(), "cannot signal the watch instance");
             }
             return 0;
         } else {
-            std::println(stderr, "niri-powerctl: error: unknown argument \"{}\"", current);
+            std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", current);
             std::println(stderr, "usage: {} watch [--once] | watch reload", program);
             return 2;
         }
     }
-    const auto result = niri_powerctl::runWatch(config, globals.layers, globals.sysfsRoot, once);
+    const auto result = laptop_powerctl::runWatch(config, globals.layers, globals.sysfsRoot, once);
     if (!result) {
-        if (result.error() == niri_powerctl::Error::Busy)
+        if (result.error() == laptop_powerctl::Error::Busy)
             return reportError(result.error(), "another watch instance is already running");
         return reportError(result.error(), "watch failed");
     }

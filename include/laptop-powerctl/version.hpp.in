@@ -1,0 +1,3 @@
+#pragma once
+
+#define LAPTOP_POWERCTL_VERSION "@PROJECT_VERSION@"

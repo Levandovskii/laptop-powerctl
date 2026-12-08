@@ -1,13 +1,13 @@
-#include "niri-powerctl/hook.hpp"
+#include "laptop-powerctl/hook.hpp"
 
 #include <print>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "niri-powerctl/exec.hpp"
+#include "laptop-powerctl/exec.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 HookResult runHook(std::string_view command, std::chrono::milliseconds timeout) {
     if (command.empty())

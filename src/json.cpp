@@ -1,8 +1,8 @@
-#include "niri-powerctl/json.hpp"
+#include "laptop-powerctl/json.hpp"
 
 #include <format>
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 std::string jsonEscape(std::string_view text) {
     std::string escaped;

@@ -1,10 +1,10 @@
-#include "niri-powerctl/cli.hpp"
+#include "laptop-powerctl/cli.hpp"
 
 #include <print>
 #include <string>
 #include <vector>
 
-namespace niri_powerctl::cli {
+namespace laptop_powerctl::cli {
 
 const std::vector<CommandHelp>& commandTable() {
     static const std::vector<CommandHelp> table{
@@ -13,7 +13,7 @@ const std::vector<CommandHelp>& commandTable() {
             .synopsis = "status [--json]",
             .description = "Print the power source, battery charge, active PPD profile and "
                            "discrete GPU state.",
-            .examples = {"niri-powerctl status", "niri-powerctl status --json | jq .profile"},
+            .examples = {"laptop-powerctl status", "laptop-powerctl status --json | jq .profile"},
         },
         {
             .name = "policy",
@@ -26,8 +26,8 @@ const std::vector<CommandHelp>& commandTable() {
                            "changes.",
             .examples =
                 {
-                    "niri-powerctl policy show",
-                    "niri-powerctl policy apply --source battery --dry-run",
+                    "laptop-powerctl policy show",
+                    "laptop-powerctl policy apply --source battery --dry-run",
                 },
         },
         {
@@ -45,9 +45,9 @@ const std::vector<CommandHelp>& commandTable() {
                 "process holds its device nodes.",
             .examples =
                 {
-                    "niri-powerctl gpu status",
-                    "niri-powerctl gpu pin on",
-                    "niri-powerctl gpu run ./train --epochs 3",
+                    "laptop-powerctl gpu status",
+                    "laptop-powerctl gpu pin on",
+                    "laptop-powerctl gpu run ./train --epochs 3",
                 },
         },
         {
@@ -60,48 +60,49 @@ const std::vector<CommandHelp>& commandTable() {
                 "run. "
                 "watch status reports whether the daemon is running; watch reload signals it so it "
                 "re-applies without a restart.",
-            .examples = {"niri-powerctl watch", "niri-powerctl watch reload"},
+            .examples = {"laptop-powerctl watch", "laptop-powerctl watch reload"},
         },
         {
             .name = "config",
             .synopsis = "config show [--json] | config path | config validate",
             .description =
-                "Inspect the configuration layers: /etc/niri-powerctl.conf, then "
-                "~/.config/niri-powerctl/config, "
+                "Inspect the configuration layers: /etc/laptop-powerctl.conf, then "
+                "~/.config/laptop-powerctl/config, "
                 "then every --config file. Later layers win; config show prints the origin of each "
                 "value, config validate fails on unknown keys or invalid values.",
-            .examples = {"niri-powerctl config show", "niri-powerctl config validate"},
+            .examples = {"laptop-powerctl config show", "laptop-powerctl config validate"},
         },
         {
             .name = "completion",
             .synopsis = "completion bash|zsh|fish",
             .description =
-                "Print a completion script for niri-powerctl and its npctl symlink. Bash: source "
-                "it for this shell with `source <(niri-powerctl completion bash)`, or install it "
-                "as /usr/share/bash-completion/completions/niri-powerctl and enable "
-                "bash-completion in the shell. Zsh: save it as a file named _niri-powerctl in a "
+                "Print a completion script for laptop-powerctl and its lpctl symlink. Bash: source "
+                "it for this shell with `source <(laptop-powerctl completion bash)`, or install it "
+                "as /usr/share/bash-completion/completions/laptop-powerctl and enable "
+                "bash-completion in the shell. Zsh: save it as a file named _laptop-powerctl in a "
                 "directory listed in fpath. Fish: save it as "
-                "~/.config/fish/completions/niri-powerctl.fish or let install.sh put it in "
+                "~/.config/fish/completions/laptop-powerctl.fish or let install.sh put it in "
                 "/usr/share/fish/vendor_completions.d. install.sh performs the system-wide "
                 "installation.",
             .examples =
                 {
-                    "source <(niri-powerctl completion bash)",
-                    "niri-powerctl completion zsh > ~/.zsh/completions/_niri-powerctl",
-                    "niri-powerctl completion fish > ~/.config/fish/completions/niri-powerctl.fish",
+                    "source <(laptop-powerctl completion bash)",
+                    "laptop-powerctl completion zsh > ~/.zsh/completions/_laptop-powerctl",
+                    "laptop-powerctl completion fish > "
+                    "~/.config/fish/completions/laptop-powerctl.fish",
                 },
         },
         {
             .name = "version",
             .synopsis = "version",
             .description = "Print the version. The same value is available as --version.",
-            .examples = {"niri-powerctl version"},
+            .examples = {"laptop-powerctl version"},
         },
         {
             .name = "help",
             .synopsis = "help [command]",
             .description = "Print usage, or the help of one command.",
-            .examples = {"niri-powerctl help", "niri-powerctl help policy"},
+            .examples = {"laptop-powerctl help", "laptop-powerctl help policy"},
         },
     };
     return table;
@@ -163,15 +164,15 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "");
     printWrapped(
         stream,
-        "niri-powerctl keeps the machine in a state that matches its power source. A policy "
+        "laptop-powerctl keeps the machine in a state that matches its power source. A policy "
         "bundles every setting for a source; the other groups change one aspect at a "
         "time, outside the policy.",
         78);
     std::println(stream, "");
     std::println(stream, "examples:");
-    std::println(stream, "  niri-powerctl status");
-    std::println(stream, "  niri-powerctl policy apply --source battery --dry-run");
-    std::println(stream, "  niri-powerctl gpu run ./train --epochs 3");
+    std::println(stream, "  laptop-powerctl status");
+    std::println(stream, "  laptop-powerctl policy apply --source battery --dry-run");
+    std::println(stream, "  laptop-powerctl gpu run ./train --epochs 3");
     std::println(stream, "");
     std::println(stream, "commands:");
     std::println(stream, "  status [--json]              power source, charge, PPD profile, dGPU");
@@ -190,7 +191,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  config path                  where configuration is read from");
     std::println(stream, "  config validate              fail on unknown keys or invalid values");
     std::println(stream,
-                 "  completion <bash|zsh|fish>   completion script for niri-powerctl/npctl");
+                 "  completion <bash|zsh|fish>   completion script for laptop-powerctl/lpctl");
     std::println(stream, "  version                      print version");
     std::println(stream, "  help [command]               print help");
     std::println(stream, "");

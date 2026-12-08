@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include "niri-powerctl/error.hpp"
+#include "laptop-powerctl/error.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 constexpr std::chrono::milliseconds DEFAULT_TIMEOUT{5000};
 

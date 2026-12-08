@@ -1,9 +1,9 @@
-#include "niri-powerctl/color.hpp"
+#include "laptop-powerctl/color.hpp"
 
 #include <cstdlib>
 #include <string>
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 bool gStdoutColor{false};

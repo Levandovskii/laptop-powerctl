@@ -8,10 +8,10 @@
 #include <string_view>
 #include <vector>
 
-#include "niri-powerctl/error.hpp"
-#include "niri-powerctl/paths.hpp"
+#include "laptop-powerctl/error.hpp"
+#include "laptop-powerctl/paths.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 enum class GpuState : std::uint8_t { Loaded, Partial, Unloaded, Unknown };
 enum class GpuVendor : std::uint8_t { None, Nvidia, Amd };

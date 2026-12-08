@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(niri-powerctl VERSION 0.3.1 LANGUAGES CXX)
+project(laptop-powerctl VERSION 0.3.1 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -12,28 +12,28 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-option(NIRI_POWERCTL_WERROR "Treat compiler warnings as errors" OFF)
+option(LAPTOP_POWERCTL_WERROR "Treat compiler warnings as errors" OFF)
 add_compile_options(-Wall -Wextra -Wpedantic)
-if(NIRI_POWERCTL_WERROR)
+if(LAPTOP_POWERCTL_WERROR)
     add_compile_options(-Werror)
 endif()
 
-set(NIRI_POWERCTL_SYSCONFDIR "/etc" CACHE PATH "Directory for the system configuration")
+set(LAPTOP_POWERCTL_SYSCONFDIR "/etc" CACHE PATH "Directory for the system configuration")
 
 configure_file(
-    include/niri-powerctl/version.hpp.in
-    ${CMAKE_BINARY_DIR}/generated/niri-powerctl/version.hpp
+    include/laptop-powerctl/version.hpp.in
+    ${CMAKE_BINARY_DIR}/generated/laptop-powerctl/version.hpp
     @ONLY
 )
 
-string(TIMESTAMP NIRI_POWERCTL_MAN_DATE "%Y-%m-%d" UTC)
+string(TIMESTAMP LAPTOP_POWERCTL_MAN_DATE "%Y-%m-%d" UTC)
 configure_file(
-    man/niri-powerctl.1.in
-    ${CMAKE_BINARY_DIR}/man/niri-powerctl.1
+    man/laptop-powerctl.1.in
+    ${CMAKE_BINARY_DIR}/man/laptop-powerctl.1
     @ONLY
 )
 
-add_library(niri-powerctl_core STATIC
+add_library(laptop-powerctl_core STATIC
     src/error.cpp
     src/config.cpp
     src/sysfs.cpp
@@ -51,9 +51,9 @@ add_library(niri-powerctl_core STATIC
     src/status.cpp
 )
 
-target_include_directories(niri-powerctl_core PUBLIC include ${CMAKE_BINARY_DIR}/generated)
+target_include_directories(laptop-powerctl_core PUBLIC include ${CMAKE_BINARY_DIR}/generated)
 
-add_executable(niri-powerctl
+add_executable(laptop-powerctl
     src/main.cpp
     src/cli/help.cpp
     src/cli/common.cpp
@@ -62,9 +62,9 @@ add_executable(niri-powerctl
     src/cli/config.cpp
     src/cli/watch.cpp
 )
-target_link_libraries(niri-powerctl PRIVATE niri-powerctl_core)
+target_link_libraries(laptop-powerctl PRIVATE laptop-powerctl_core)
 
-add_library(niri-powerctl_helper_core STATIC
+add_library(laptop-powerctl_helper_core STATIC
     src/error.cpp
     src/sysfs.cpp
     src/exec.cpp
@@ -73,42 +73,42 @@ add_library(niri-powerctl_helper_core STATIC
     src/pm.cpp
     src/color.cpp
 )
-target_include_directories(niri-powerctl_helper_core PUBLIC include)
-target_compile_options(niri-powerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
+target_include_directories(laptop-powerctl_helper_core PUBLIC include)
+target_compile_options(laptop-powerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
 
-add_executable(niri-powerctl-helper src/helper_main.cpp)
-target_link_libraries(niri-powerctl-helper PRIVATE niri-powerctl_helper_core)
-target_compile_options(niri-powerctl-helper PRIVATE -fno-exceptions -fno-rtti)
+add_executable(laptop-powerctl-helper src/helper_main.cpp)
+target_link_libraries(laptop-powerctl-helper PRIVATE laptop-powerctl_helper_core)
+target_compile_options(laptop-powerctl-helper PRIVATE -fno-exceptions -fno-rtti)
 
-foreach(target niri-powerctl niri-powerctl-helper)
+foreach(target laptop-powerctl laptop-powerctl-helper)
     target_compile_options(${target} PRIVATE -fstack-protector-strong)
     target_link_options(${target} PRIVATE -Wl,-z,relro -Wl,-z,now)
 endforeach()
-set(NIRI_POWERCTL_COMPLETION_DIR "${CMAKE_BINARY_DIR}/completions")
+set(LAPTOP_POWERCTL_COMPLETION_DIR "${CMAKE_BINARY_DIR}/completions")
 add_custom_command(
     OUTPUT
-        "${NIRI_POWERCTL_COMPLETION_DIR}/_niri-powerctl"
-        "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.bash"
-        "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.fish"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${NIRI_POWERCTL_COMPLETION_DIR}"
-    COMMAND sh -c "\"$<TARGET_FILE:niri-powerctl>\" completion zsh > \"${NIRI_POWERCTL_COMPLETION_DIR}/_niri-powerctl\""
-    COMMAND sh -c "\"$<TARGET_FILE:niri-powerctl>\" completion bash > \"${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.bash\""
-    COMMAND sh -c "\"$<TARGET_FILE:niri-powerctl>\" completion fish > \"${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.fish\""
-    DEPENDS niri-powerctl
+        "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
+        "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"
+        "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.fish"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${LAPTOP_POWERCTL_COMPLETION_DIR}"
+    COMMAND sh -c "\"$<TARGET_FILE:laptop-powerctl>\" completion zsh > \"${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl\""
+    COMMAND sh -c "\"$<TARGET_FILE:laptop-powerctl>\" completion bash > \"${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash\""
+    COMMAND sh -c "\"$<TARGET_FILE:laptop-powerctl>\" completion fish > \"${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.fish\""
+    DEPENDS laptop-powerctl
     VERBATIM
 )
-add_custom_target(niri-powerctl-completions ALL
+add_custom_target(laptop-powerctl-completions ALL
     DEPENDS
-        "${NIRI_POWERCTL_COMPLETION_DIR}/_niri-powerctl"
-        "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.bash"
-        "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.fish"
+        "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
+        "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"
+        "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.fish"
 )
 
 if(BUILD_TESTING)
     find_package(Catch2 3 REQUIRED)
     include(Catch)
 
-    set(NIRI_POWERCTL_TESTS
+    set(LAPTOP_POWERCTL_TESTS
         test_config
         test_sysfs
         test_json
@@ -126,20 +126,20 @@ if(BUILD_TESTING)
         test_status
     )
 
-    foreach(test_name IN LISTS NIRI_POWERCTL_TESTS)
+    foreach(test_name IN LISTS LAPTOP_POWERCTL_TESTS)
         add_executable(${test_name} tests/${test_name}.cpp)
-        target_link_libraries(${test_name} PRIVATE niri-powerctl_core Catch2::Catch2WithMain)
+        target_link_libraries(${test_name} PRIVATE laptop-powerctl_core Catch2::Catch2WithMain)
         target_compile_definitions(${test_name} PRIVATE
-            NIRI_POWERCTL_BINARY="${CMAKE_BINARY_DIR}/niri-powerctl"
+            LAPTOP_POWERCTL_BINARY="${CMAKE_BINARY_DIR}/laptop-powerctl"
         )
         if(test_name STREQUAL "test_cli")
             target_compile_definitions(${test_name} PRIVATE
-                NIRI_POWERCTL_MAN_PAGE="${CMAKE_BINARY_DIR}/man/niri-powerctl.1"
+                LAPTOP_POWERCTL_MAN_PAGE="${CMAKE_BINARY_DIR}/man/laptop-powerctl.1"
             )
         endif()
         if(test_name STREQUAL "test_helper")
             target_compile_definitions(${test_name} PRIVATE
-                NIRI_POWERCTL_HELPER_BINARY="${CMAKE_BINARY_DIR}/niri-powerctl-helper"
+                LAPTOP_POWERCTL_HELPER_BINARY="${CMAKE_BINARY_DIR}/laptop-powerctl-helper"
             )
         endif()
         catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -149,44 +149,44 @@ if(BUILD_TESTING)
         COMMAND sh "${CMAKE_SOURCE_DIR}/tests/test_install.sh" "${CMAKE_BINARY_DIR}")
 endif()
 
-install(TARGETS niri-powerctl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(TARGETS niri-powerctl-helper RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES "${CMAKE_BINARY_DIR}/man/niri-powerctl.1"
+install(TARGETS laptop-powerctl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS laptop-powerctl-helper RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES "${CMAKE_BINARY_DIR}/man/laptop-powerctl.1"
         DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
-install(FILES "${NIRI_POWERCTL_COMPLETION_DIR}/_niri-powerctl"
+install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
-install(FILES "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.bash"
+install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/bash-completion/completions
-        RENAME niri-powerctl)
-install(FILES "${NIRI_POWERCTL_COMPLETION_DIR}/niri-powerctl.fish"
+        RENAME laptop-powerctl)
+install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.fish"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d
-        RENAME niri-powerctl.fish)
+        RENAME laptop-powerctl.fish)
 install(FILES LICENSE README.md CHANGELOG.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 install(FILES contrib/display-niri.sh
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/niri-powerctl/examples
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/laptop-powerctl/examples
         PERMISSIONS
             OWNER_READ OWNER_WRITE OWNER_EXECUTE
             GROUP_READ GROUP_EXECUTE
             WORLD_READ WORLD_EXECUTE)
 
 install(CODE "
-    file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/npctl\")
-    file(CREATE_LINK niri-powerctl
-        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/npctl\"
+    file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/lpctl\")
+    file(CREATE_LINK laptop-powerctl
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/lpctl\"
         SYMBOLIC)
-    file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/bash-completion/completions/npctl\")
-    file(CREATE_LINK niri-powerctl
-        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/bash-completion/completions/npctl\"
+    file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/bash-completion/completions/lpctl\")
+    file(CREATE_LINK laptop-powerctl
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/bash-completion/completions/lpctl\"
         SYMBOLIC)
 ")
 
 install(CODE "
-    set(config_dir \"${NIRI_POWERCTL_SYSCONFDIR}\")
-    set(config_file \"\$ENV{DESTDIR}\${config_dir}/niri-powerctl.conf\")
+    set(config_dir \"${LAPTOP_POWERCTL_SYSCONFDIR}\")
+    set(config_file \"\$ENV{DESTDIR}\${config_dir}/laptop-powerctl.conf\")
     if(NOT EXISTS \"\${config_file}\")
         file(INSTALL DESTINATION \"\${config_dir}\" TYPE FILE
-            FILES \"${CMAKE_CURRENT_SOURCE_DIR}/etc/niri-powerctl.conf\"
-            RENAME niri-powerctl.conf)
+            FILES \"${CMAKE_CURRENT_SOURCE_DIR}/etc/laptop-powerctl.conf\"
+            RENAME laptop-powerctl.conf)
     else()
         message(STATUS \"Keeping existing \${config_file}\")
     endif()

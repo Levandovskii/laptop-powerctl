@@ -1,8 +1,8 @@
-.TH NIRI-POWERCTL 1 "@NIRI_POWERCTL_MAN_DATE@" "niri-powerctl @PROJECT_VERSION@" "User Commands"
+.TH LAPTOP-POWERCTL 1 "@LAPTOP_POWERCTL_MAN_DATE@" "laptop-powerctl @PROJECT_VERSION@" "User Commands"
 .SH NAME
-niri-powerctl \- power policy and dGPU control for niri laptops
+laptop-powerctl \- power policy and dGPU control for laptops
 .SH SYNOPSIS
-.B niri-powerctl
+.B laptop-powerctl
 .RB [ \-\-root
 .IR dir ]
 .RB [ \-\-config
@@ -11,12 +11,12 @@ niri-powerctl \- power policy and dGPU control for niri laptops
 .I command
 .RI [ arguments ]
 
-.B niri-powerctl
+.B laptop-powerctl
 .IR command " ["
 .B \-\-dry-run
 .IR "] [" arguments "]"
 .SH DESCRIPTION
-.B niri-powerctl
+.B laptop-powerctl
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
@@ -27,7 +27,7 @@ is enabled, and it runs the hook for the source.
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
 is treated as a deliberate choice and is kept until the power source changes. Running
-.B "niri-powerctl policy apply"
+.B "laptop-powerctl policy apply"
 restores the configured policy without touching the cable.
 .PP
 The tool never calls
@@ -77,7 +77,7 @@ or
 .TP
 .B gpu on | gpu off [\-\-dry-run]
 Power the discrete GPU on or off through
-.BR niri-powerctl-helper .
+.BR laptop-powerctl-helper .
 The method depends on the platform: with D3cold support the helper switches PCI runtime power
 management, otherwise it loads the missing NVIDIA modules or unloads them. Loading a partial
 stack finishes it, so a module left behind by an interrupted unload does not block the DRM
@@ -104,7 +104,7 @@ Load the modules, write a process pin, run the command with inherited standard s
 release the pin and unload the modules. The exit status of the command is propagated.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
-started, or the modules cannot be loaded or released, niri-powerctl exits with 1.
+started, or the modules cannot be loaded or released, laptop-powerctl exits with 1.
 .TP
 .B watch [\-\-once]
 Follow the power source in the foreground. Only one instance may run; the second exits with
@@ -136,28 +136,28 @@ Print the version.
 .TP
 .BI "completion " "bash|zsh|fish"
 Print a completion script for the shell. The script completes both
-.B niri-powerctl
+.B laptop-powerctl
 and the
-.B npctl
+.B lpctl
 symlink.
 .RS
 .PP
 For bash, either source it for the current shell:
 .RS 4
-.B source <(niri-powerctl completion bash)
+.B source <(laptop-powerctl completion bash)
 .RE
 or install it under the bash-completion directory of the install prefix, for example
-.I /usr/local/share/bash-completion/completions/niri-powerctl ,
+.I /usr/local/share/bash-completion/completions/laptop-powerctl ,
 and make sure bash-completion is loaded.
 .PP
 For zsh, save it as
-.I _niri-powerctl
+.I _laptop-powerctl
 in a directory listed in
 .BR fpath ,
 for example
 .I /usr/local/share/zsh/site-functions .
 For fish, save it as
-.I ~/.config/fish/completions/niri-powerctl.fish
+.I ~/.config/fish/completions/laptop-powerctl.fish
 or install it under the fish vendor completion directory; fish reads that directory
 automatically.
 .B install.sh
@@ -217,8 +217,8 @@ and
 .SH CONFIGURATION
 Configuration is read as layers, later layers win:
 .RS 4
-.BR /etc/niri-powerctl.conf ,
-.BR ~/.config/niri-powerctl/config ,
+.BR /etc/laptop-powerctl.conf ,
+.BR ~/.config/laptop-powerctl/config ,
 each
 .B \-\-config
 file in the order given.
@@ -278,19 +278,19 @@ Show a desktop notification after each applied policy, using
 Watch polling interval, clamped to at least 200.
 .SH FILES
 .TP
-.I /etc/niri-powerctl.conf
+.I /etc/laptop-powerctl.conf
 System configuration.
 .TP
-.I ~/.config/niri-powerctl/config
+.I ~/.config/laptop-powerctl/config
 User configuration, overrides the system file.
 .TP
-.I $XDG_RUNTIME_DIR/niri-powerctl-watch.lock
+.I $XDG_RUNTIME_DIR/laptop-powerctl-watch.lock
 Holds the PID of the running daemon and its exclusive lock. When
 .B XDG_RUNTIME_DIR
 is unset, the file lives under
-.IR $HOME/.cache/niri-powerctl/ .
+.IR $HOME/.cache/laptop-powerctl/ .
 .TP
-.I $XDG_RUNTIME_DIR/niri-powerctl-gpu.pin
+.I $XDG_RUNTIME_DIR/laptop-powerctl-gpu.pin
 Pin file: the literal
 .B manual
 or the PID of a running
@@ -298,11 +298,11 @@ or the PID of a running
 When
 .B XDG_RUNTIME_DIR
 is unset, the file lives under
-.IR $HOME/.cache/niri-powerctl/ .
+.IR $HOME/.cache/laptop-powerctl/ .
 .TP
-.I niri-powerctl-helper
+.I laptop-powerctl-helper
 Setuid root helper, installed next to the
-.B niri-powerctl
+.B laptop-powerctl
 binary, usable by the wheel or sudo group. Accepts
 .BR gpu-on ,
 .BR gpu-off ,
@@ -330,27 +330,27 @@ Refused by a precondition: GPU busy, GPU pinned, another watch instance, no runn
 Preview what happens when the charger is removed:
 .PP
 .RS 4
-niri-powerctl policy apply --source battery \-\-dry-run
+laptop-powerctl policy apply --source battery \-\-dry-run
 .RE
 .PP
 Apply the slower profile on battery, switch the output with the installed example hook and
 follow the source:
 .RS 4
 .nf
-# ~/.config/niri-powerctl/config
-HOOK_ON_AC = /usr/local/share/niri-powerctl/examples/display-niri.sh 165 on
-HOOK_ON_BATTERY = /usr/local/share/niri-powerctl/examples/display-niri.sh 60 off
+# ~/.config/laptop-powerctl/config
+HOOK_ON_AC = /usr/local/share/laptop-powerctl/examples/display-niri.sh 165 on
+HOOK_ON_BATTERY = /usr/local/share/laptop-powerctl/examples/display-niri.sh 60 off
 .fi
 .RE
 .PP
 .RS 4
-niri-powerctl watch
+laptop-powerctl watch
 .RE
 .PP
 Run one CUDA program and release the GPU afterwards:
 .PP
 .RS 4
-niri-powerctl gpu run ./train \-\-epochs 3
+laptop-powerctl gpu run ./train \-\-epochs 3
 .RE
 .SH NOTES
 Whether a discrete GPU can be powered off at runtime depends on the platform: it needs ACPI
@@ -368,7 +368,7 @@ with
 .I allow_active
 permission, or root privileges. The helper performs the change as root, so the policy is applied
 even when polkit refuses the change; if both paths fail, check that
-.B niri-powerctl-helper
+.B laptop-powerctl-helper
 is installed with the setuid bit.
 .PP
 State values are highlighted with the sixteen basic ANSI colours, which follow the terminal
@@ -382,7 +382,7 @@ and
 .PP
 Variable refresh rate and the output mode are not part of the policy: a display change belongs to
 the session, so use a hook such as
-.I /usr/local/share/niri-powerctl/examples/display-niri.sh
+.I /usr/local/share/laptop-powerctl/examples/display-niri.sh
 instead. Hooks run as the desktop user and are skipped when the process runs as root, because a
 root context has no compositor session to talk to.
 .PP

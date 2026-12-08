@@ -2,7 +2,7 @@
 
 #include <filesystem>
 
-#include "niri-powerctl/config.hpp"
+#include "laptop-powerctl/config.hpp"
 
 namespace {
 
@@ -11,7 +11,7 @@ const std::filesystem::path FIXTURES{"tests/fixtures"};
 }
 
 TEST_CASE("config defaults") {
-    const auto config = niri_powerctl::loadConfig({"/nonexistent/niri-powerctl.conf"});
+    const auto config = laptop_powerctl::loadConfig({"/nonexistent/laptop-powerctl.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->acProfile == "balanced");
     REQUIRE(config->batteryProfile == "power-saver");
@@ -24,7 +24,7 @@ TEST_CASE("config defaults") {
 
 TEST_CASE("user layer overrides system layer") {
     const auto config =
-        niri_powerctl::loadConfig({FIXTURES / "system.conf", FIXTURES / "user.conf"});
+        laptop_powerctl::loadConfig({FIXTURES / "system.conf", FIXTURES / "user.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->batteryProfile == "power-saver");
     REQUIRE(config->acProfile == "balanced");
@@ -34,14 +34,14 @@ TEST_CASE("user layer overrides system layer") {
 }
 
 TEST_CASE("poll interval is clamped") {
-    const auto config = niri_powerctl::loadConfig({FIXTURES / "powerctl_zero.conf"});
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "powerctl_zero.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->pollIntervalMs == 200);
     REQUIRE(config->origins.at("POLL_INTERVAL_MS") == "clamped");
 }
 
 TEST_CASE("partial configuration keeps the other defaults") {
-    const auto config = niri_powerctl::loadConfig({FIXTURES / "powerctl_partial.conf"});
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "powerctl_partial.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->batteryProfile == "power-saver");
     REQUIRE(config->acProfile == "balanced");
@@ -49,7 +49,7 @@ TEST_CASE("partial configuration keeps the other defaults") {
 }
 
 TEST_CASE("hooks are parsed") {
-    const auto config = niri_powerctl::loadConfig({FIXTURES / "hooks.conf"});
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "hooks.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->hookOnAc == "notify-send \"On AC\"");
     REQUIRE(config->hookOnBattery == "/usr/local/bin/niri-display 60 off");
@@ -58,19 +58,19 @@ TEST_CASE("hooks are parsed") {
 }
 
 TEST_CASE("hook timeout is clamped") {
-    const auto low = niri_powerctl::loadConfig({FIXTURES / "hooks_zero.conf"});
+    const auto low = laptop_powerctl::loadConfig({FIXTURES / "hooks_zero.conf"});
     REQUIRE(low.has_value());
     REQUIRE(low->hookTimeout == 1);
     REQUIRE(low->origins.at("HOOK_TIMEOUT") == "clamped");
 
-    const auto high = niri_powerctl::loadConfig({FIXTURES / "hooks_high.conf"});
+    const auto high = laptop_powerctl::loadConfig({FIXTURES / "hooks_high.conf"});
     REQUIRE(high.has_value());
     REQUIRE(high->hookTimeout == 600);
     REQUIRE(high->origins.at("HOOK_TIMEOUT") == "clamped");
 }
 
 TEST_CASE("removed display keys are unknown") {
-    const auto config = niri_powerctl::loadConfig({FIXTURES / "bad.conf"});
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "bad.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->unknownKeys.size() == 2);
     REQUIRE(config->unknownKeys.at(0) == "AC_VRR");
@@ -78,7 +78,7 @@ TEST_CASE("removed display keys are unknown") {
 }
 
 TEST_CASE("invalid values are reported and keep the default") {
-    const auto config = niri_powerctl::loadConfig({FIXTURES / "bad_value.conf"});
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "bad_value.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->hookTimeout == 10);
     REQUIRE(config->pollIntervalMs == 2000);
@@ -86,7 +86,7 @@ TEST_CASE("invalid values are reported and keep the default") {
 }
 
 TEST_CASE("invalid profile values are reported") {
-    const auto config = niri_powerctl::loadConfig({FIXTURES / "profile_invalid.conf"});
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "profile_invalid.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->invalidKeys.size() == 2);
     REQUIRE(config->invalidKeys.at(0) == "AC_PROFILE");
@@ -96,7 +96,7 @@ TEST_CASE("invalid profile values are reported") {
 }
 
 TEST_CASE("booleans accept words") {
-    const auto config = niri_powerctl::loadConfig({FIXTURES / "booleans.conf"});
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "booleans.conf"});
     REQUIRE(config.has_value());
     REQUIRE_FALSE(config->gpuEco);
     REQUIRE(config->wifiPowerSave);
@@ -104,7 +104,7 @@ TEST_CASE("booleans accept words") {
 }
 
 TEST_CASE("sample configuration is valid") {
-    const auto config = niri_powerctl::loadConfig({"etc/niri-powerctl.conf"});
+    const auto config = laptop_powerctl::loadConfig({"etc/laptop-powerctl.conf"});
     REQUIRE(config.has_value());
     REQUIRE(config->unknownKeys.empty());
     REQUIRE(config->invalidKeys.empty());

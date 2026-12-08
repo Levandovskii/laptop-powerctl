@@ -19,14 +19,14 @@ usage() {
     cat <<EOF
 usage: $0 [options]
 
-Install niri-powerctl from an existing build directory.
+Install laptop-powerctl from an existing build directory.
 
 options:
   --prefix DIR      install prefix (default: /usr/local)
   --destdir DIR     staging root for packages (default: empty)
   --build-dir DIR   build directory (default: <source>/build)
   --uninstall       remove files recorded in install_manifest.txt
-  --purge           with --uninstall, also remove /etc/niri-powerctl.conf
+  --purge           with --uninstall, also remove /etc/laptop-powerctl.conf
   --dry-run         print the actions without changing files
   -h, --help        print this help
 
@@ -127,7 +127,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
             esac
         fi
         case "$target" in
-            */etc/niri-powerctl.conf)
+            */etc/laptop-powerctl.conf)
                 if [ "$PURGE" -eq 0 ]; then
                     echo "keeping $target (use --purge to remove it)"
                     continue
@@ -141,15 +141,15 @@ if [ "$UNINSTALL" -eq 1 ]; then
         fi
     done < "$MANIFEST"
     for file in \
-        "$DESTDIR$PREFIX/bin/npctl" \
-        "$DESTDIR$PREFIX/share/bash-completion/completions/npctl" \
-        "$DESTDIR$PREFIX/share/zsh/site-functions/_npctl" \
-        /usr/share/man/man1/niri-powerctl.1 \
-        /usr/share/zsh/site-functions/_niri-powerctl \
-        /usr/share/zsh/site-functions/_npctl \
-        /usr/share/bash-completion/completions/niri-powerctl \
-        /usr/share/bash-completion/completions/npctl \
-        /usr/share/fish/vendor_completions.d/niri-powerctl.fish; do
+        "$DESTDIR$PREFIX/bin/lpctl" \
+        "$DESTDIR$PREFIX/share/bash-completion/completions/lpctl" \
+        "$DESTDIR$PREFIX/share/zsh/site-functions/_lpctl" \
+        /usr/share/man/man1/laptop-powerctl.1 \
+        /usr/share/zsh/site-functions/_laptop-powerctl \
+        /usr/share/zsh/site-functions/_lpctl \
+        /usr/share/bash-completion/completions/laptop-powerctl \
+        /usr/share/bash-completion/completions/lpctl \
+        /usr/share/fish/vendor_completions.d/laptop-powerctl.fish; do
         if [ -n "$DESTDIR" ]; then
             case "$file" in
                 /usr/share/*) continue ;;
@@ -164,7 +164,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
         fi
     done
     if [ "$PURGE" -eq 1 ]; then
-        CONFIG="$DESTDIR/etc/niri-powerctl.conf"
+        CONFIG="$DESTDIR/etc/laptop-powerctl.conf"
         if [ -e "$CONFIG" ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
                 echo "would remove $CONFIG"
@@ -174,9 +174,9 @@ if [ "$UNINSTALL" -eq 1 ]; then
         fi
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
-        echo "dry run: would uninstall niri-powerctl from $DESTDIR$PREFIX"
+        echo "dry run: would uninstall laptop-powerctl from $DESTDIR$PREFIX"
     else
-        echo "uninstalled niri-powerctl from $DESTDIR$PREFIX"
+        echo "uninstalled laptop-powerctl from $DESTDIR$PREFIX"
     fi
     exit 0
 fi
@@ -187,15 +187,15 @@ fi
 
 command -v "$CMAKE" >/dev/null 2>&1 || die "cmake not found"
 
-for binary in niri-powerctl niri-powerctl-helper; do
+for binary in laptop-powerctl laptop-powerctl-helper; do
     [ -x "$BUILD_DIR/$binary" ] || die "missing $BUILD_DIR/$binary; build first with:
   cmake -S \"$SRC_DIR\" -B \"$BUILD_DIR\" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
   cmake --build \"$BUILD_DIR\""
 done
-for completion in _niri-powerctl niri-powerctl.bash niri-powerctl.fish; do
+for completion in _laptop-powerctl laptop-powerctl.bash laptop-powerctl.fish; do
     [ -f "$BUILD_DIR/completions/$completion" ] || die "missing $BUILD_DIR/completions/$completion; rebuild the project"
 done
-[ -f "$BUILD_DIR/man/niri-powerctl.1" ] || die "missing $BUILD_DIR/man/niri-powerctl.1; rebuild the project"
+[ -f "$BUILD_DIR/man/laptop-powerctl.1" ] || die "missing $BUILD_DIR/man/laptop-powerctl.1; rebuild the project"
 
 if [ -n "$DESTDIR" ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -216,7 +216,7 @@ if [ -n "$TARGET_USER" ]; then
     TARGET_HOME=$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6)
 fi
 
-HELPER="$DESTDIR$PREFIX/bin/niri-powerctl-helper"
+HELPER="$DESTDIR$PREFIX/bin/laptop-powerctl-helper"
 if [ -z "$DESTDIR" ]; then
     HELPER_GROUP=
     if [ -n "$TARGET_USER" ]; then
@@ -248,12 +248,12 @@ fi
 
 if [ -z "$DESTDIR" ] && [ "$PREFIX" != "/usr" ]; then
     for old in \
-        /usr/share/man/man1/niri-powerctl.1 \
-        /usr/share/zsh/site-functions/_niri-powerctl \
-        /usr/share/zsh/site-functions/_npctl \
-        /usr/share/bash-completion/completions/niri-powerctl \
-        /usr/share/bash-completion/completions/npctl \
-        /usr/share/fish/vendor_completions.d/niri-powerctl.fish; do
+        /usr/share/man/man1/laptop-powerctl.1 \
+        /usr/share/zsh/site-functions/_laptop-powerctl \
+        /usr/share/zsh/site-functions/_lpctl \
+        /usr/share/bash-completion/completions/laptop-powerctl \
+        /usr/share/bash-completion/completions/lpctl \
+        /usr/share/fish/vendor_completions.d/laptop-powerctl.fish; do
         if [ -e "$old" ] || [ -L "$old" ]; then
             run rm -f "$old"
         fi
@@ -267,19 +267,19 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 if [ -n "$DESTDIR" ]; then
-    echo "Staged under $DESTDIR. Set root:<wheel|sudo> and mode 4750 on $PREFIX/bin/niri-powerctl-helper; no user configuration was touched."
+    echo "Staged under $DESTDIR. Set root:<wheel|sudo> and mode 4750 on $PREFIX/bin/laptop-powerctl-helper; no user configuration was touched."
     exit 0
 fi
 
 echo
-echo "Installed niri-powerctl in $PREFIX."
+echo "Installed laptop-powerctl in $PREFIX."
 
 if [ -z "$TARGET_HOME" ]; then
     cat <<EOF
 
 As your desktop user:
   add to ~/.config/niri/config.kdl if missing:
-    spawn-at-startup "niri-powerctl" "watch"
+    spawn-at-startup "laptop-powerctl" "watch"
   restart niri so it reads the configuration
 EOF
     exit 0
@@ -289,7 +289,7 @@ CONFIG="$TARGET_HOME/.config/niri/config.kdl"
 NEED_SPAWN=0
 
 if [ -f "$CONFIG" ]; then
-    grep -Eq '^[[:space:]]*spawn-at-startup[[:space:]]+"niri-powerctl"[[:space:]]+"watch"' "$CONFIG" || NEED_SPAWN=1
+    grep -Eq '^[[:space:]]*spawn-at-startup[[:space:]]+"laptop-powerctl"[[:space:]]+"watch"' "$CONFIG" || NEED_SPAWN=1
 else
     NEED_SPAWN=1
 fi
@@ -306,5 +306,5 @@ if [ -f "$CONFIG" ]; then
 else
     echo "  create $CONFIG with:"
 fi
-echo '    spawn-at-startup "niri-powerctl" "watch"'
+echo '    spawn-at-startup "laptop-powerctl" "watch"'
 echo "  restart niri so it reads the configuration"

@@ -8,9 +8,9 @@
 #include <utility>
 #include <vector>
 
-#include "niri-powerctl/error.hpp"
+#include "laptop-powerctl/error.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 struct Config {
     static constexpr int MIN_POLL_INTERVAL_MS{200};

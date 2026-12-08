@@ -1,4 +1,4 @@
-#include "niri-powerctl/power.hpp"
+#include "laptop-powerctl/power.hpp"
 
 #include <format>
 #include <print>
@@ -6,18 +6,18 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/color.hpp"
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/gpu.hpp"
-#include "niri-powerctl/hook.hpp"
-#include "niri-powerctl/json.hpp"
-#include "niri-powerctl/log.hpp"
-#include "niri-powerctl/notify.hpp"
-#include "niri-powerctl/paths.hpp"
-#include "niri-powerctl/pm.hpp"
-#include "niri-powerctl/sysfs.hpp"
+#include "laptop-powerctl/color.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/gpu.hpp"
+#include "laptop-powerctl/hook.hpp"
+#include "laptop-powerctl/json.hpp"
+#include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/notify.hpp"
+#include "laptop-powerctl/paths.hpp"
+#include "laptop-powerctl/pm.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path& sysfsRoot,
                                                      std::string_view type) {
@@ -82,7 +82,7 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
         logInfo("power profile set to {}", profile);
         return {};
     }
-    logWarn("failed to set power profile {}; check that niri-powerctl-helper has the setuid bit "
+    logWarn("failed to set power profile {}; check that laptop-powerctl-helper has the setuid bit "
             "and that polkit authorizes profile changes, and make sure no other tool changes "
             "the CPU governor",
             profile);

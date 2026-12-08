@@ -1,6 +1,6 @@
-#include "niri-powerctl/error.hpp"
+#include "laptop-powerctl/error.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 std::string_view describe(Error error) {
     switch (error) {

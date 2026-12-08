@@ -14,8 +14,8 @@
 #include <utility>
 #include <vector>
 
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/version.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/version.hpp"
 
 namespace {
 
@@ -24,7 +24,7 @@ struct TempDir {
 
     TempDir() {
         const std::string pattern{
-            (std::filesystem::temp_directory_path() / "niri-powerctl-cli-XXXXXX").string()};
+            (std::filesystem::temp_directory_path() / "laptop-powerctl-cli-XXXXXX").string()};
         std::vector<char> buffer{pattern.begin(), pattern.end()};
         buffer.push_back('\0');
         if (::mkdtemp(buffer.data()) == nullptr)
@@ -103,7 +103,7 @@ struct CliEnv {
         ppdLog = dir.path / "ppd.log";
         notifyLog = dir.path / "notify.log";
 
-        helper = bin / "niri-powerctl-helper";
+        helper = bin / "laptop-powerctl-helper";
         writeFile(helper,
                   "#!/bin/sh\n"
                   "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
@@ -141,8 +141,8 @@ struct CliEnv {
         set("PATH", bin.string() + ":/usr/bin:/bin");
         set("XDG_RUNTIME_DIR", (dir.path / "run").string());
         set("XDG_CONFIG_HOME", (dir.path / "config").string());
-        set("NIRI_POWERCTL_SYSTEM_CONFIG", "/nonexistent/niri-powerctl.conf");
-        set("NIRI_POWERCTL_HELPER", helper.string());
+        set("LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf");
+        set("LAPTOP_POWERCTL_HELPER", helper.string());
         set("FAKE_HELPER_LOG", helperLog.string());
         set("FAKE_PPD_LOG", ppdLog.string());
         set("FAKE_NOTIFY_LOG", notifyLog.string());
@@ -152,11 +152,11 @@ struct CliEnv {
         guards.push_back(std::make_unique<EnvGuard>(std::move(name), std::move(value)));
     }
 
-    std::expected<niri_powerctl::CommandOutput, niri_powerctl::Error>
+    std::expected<laptop_powerctl::CommandOutput, laptop_powerctl::Error>
     run(std::vector<std::string> arguments) const {
-        std::vector<std::string> command{NIRI_POWERCTL_BINARY};
+        std::vector<std::string> command{LAPTOP_POWERCTL_BINARY};
         command.insert(command.end(), arguments.begin(), arguments.end());
-        return niri_powerctl::runCaptured(command);
+        return laptop_powerctl::runCaptured(command);
     }
 
     std::string log(const std::filesystem::path& path) const {
@@ -275,7 +275,7 @@ TEST_CASE("global options are parsed before the command") {
     const auto version = env.run({"--version"});
     REQUIRE(version.has_value());
     REQUIRE(version->status == 0);
-    REQUIRE(version->text == std::string{"niri-powerctl "} + NIRI_POWERCTL_VERSION + "\n");
+    REQUIRE(version->text == std::string{"laptop-powerctl "} + LAPTOP_POWERCTL_VERSION + "\n");
 
     const auto help = env.run({"--help"});
     REQUIRE(help.has_value());

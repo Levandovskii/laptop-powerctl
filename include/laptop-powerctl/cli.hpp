@@ -7,10 +7,10 @@
 #include <string_view>
 #include <vector>
 
-#include "niri-powerctl/config.hpp"
-#include "niri-powerctl/error.hpp"
+#include "laptop-powerctl/config.hpp"
+#include "laptop-powerctl/error.hpp"
 
-namespace niri_powerctl::cli {
+namespace laptop_powerctl::cli {
 
 struct Globals {
     std::filesystem::path sysfsRoot{"/sys"};

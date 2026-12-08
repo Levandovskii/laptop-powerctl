@@ -1,4 +1,4 @@
-#include "niri-powerctl/pm.hpp"
+#include "laptop-powerctl/pm.hpp"
 
 #include <array>
 #include <cstdio>
@@ -11,10 +11,10 @@
 
 namespace {
 
-int exitCodeFor(niri_powerctl::Error error) {
-    if (error == niri_powerctl::Error::Busy)
+int exitCodeFor(laptop_powerctl::Error error) {
+    if (error == laptop_powerctl::Error::Busy)
         return 3;
-    if (error == niri_powerctl::Error::Invalid)
+    if (error == laptop_powerctl::Error::Invalid)
         return 2;
     return 1;
 }
@@ -29,55 +29,55 @@ void printUsage(std::string_view program) {
 
 using Arguments = std::span<const std::string_view>;
 
-int handleGpuOff(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+int handleGpuOff(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     (void)arguments;
-    const auto result = niri_powerctl::helperGpuOff(paths);
+    const auto result = laptop_powerctl::helperGpuOff(paths);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleGpuOn(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+int handleGpuOn(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     (void)arguments;
-    const auto result = niri_powerctl::helperGpuOn(paths);
+    const auto result = laptop_powerctl::helperGpuOn(paths);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handlePmSet(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
-    const auto result = niri_powerctl::helperPmSet(paths.sysfsRoot, arguments[0], arguments[1]);
+int handlePmSet(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    const auto result = laptop_powerctl::helperPmSet(paths.sysfsRoot, arguments[0], arguments[1]);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleProfileSet(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+int handleProfileSet(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     (void)paths;
-    const auto result = niri_powerctl::helperProfileSet(arguments[0]);
+    const auto result = laptop_powerctl::helperProfileSet(arguments[0]);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handlePpdAction(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+int handlePpdAction(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     (void)paths;
     const bool enable = arguments[1] == "on";
     if (!enable && arguments[1] != "off")
         return 2;
-    const auto result = niri_powerctl::helperPpdAction(arguments[0], enable);
+    const auto result = laptop_powerctl::helperPpdAction(arguments[0], enable);
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleGpuRuntimePm(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+int handleGpuRuntimePm(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     if (arguments[0] != "auto" && arguments[0] != "on")
         return 2;
-    const auto result = niri_powerctl::helperGpuRuntimePm(paths, arguments[0] == "auto");
+    const auto result = laptop_powerctl::helperGpuRuntimePm(paths, arguments[0] == "auto");
     return result ? 0 : exitCodeFor(result.error());
 }
 
-int handleUsbAutosuspend(Arguments arguments, const niri_powerctl::GpuPaths& paths) {
+int handleUsbAutosuspend(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     const auto result =
-        niri_powerctl::helperUsbAutosuspend(paths.sysfsRoot, arguments[0] == "auto");
+        laptop_powerctl::helperUsbAutosuspend(paths.sysfsRoot, arguments[0] == "auto");
     return result ? 0 : exitCodeFor(result.error());
 }
 
 struct Operation {
     std::string_view name;
     std::size_t argumentCount;
-    int (*run)(Arguments, const niri_powerctl::GpuPaths&);
+    int (*run)(Arguments, const laptop_powerctl::GpuPaths&);
 };
 
 constexpr Operation OP_GPU_OFF{
@@ -128,11 +128,11 @@ constexpr std::array OPERATIONS{
 }
 
 int main(int argc, char** argv) {
-    if (!niri_powerctl::callerAllowed()) {
-        std::println(stderr, "niri-powerctl-helper: caller is not in group wheel or sudo");
+    if (!laptop_powerctl::callerAllowed()) {
+        std::println(stderr, "laptop-powerctl-helper: caller is not in group wheel or sudo");
         return 1;
     }
-    niri_powerctl::sanitizeEnvironment();
+    laptop_powerctl::sanitizeEnvironment();
 
     if (argc < 2) {
         printUsage(argv[0]);
@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
     }
     const std::string_view name{argv[1]};
     const auto provided = static_cast<std::size_t>(argc - 2);
-    const niri_powerctl::GpuPaths paths = niri_powerctl::gpuPathsDefault();
+    const laptop_powerctl::GpuPaths paths = laptop_powerctl::gpuPathsDefault();
     for (const auto& operation : OPERATIONS) {
         if (operation.name != name)
             continue;

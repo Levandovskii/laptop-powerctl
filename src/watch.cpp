@@ -1,4 +1,4 @@
-#include "niri-powerctl/watch.hpp"
+#include "laptop-powerctl/watch.hpp"
 
 #include <cerrno>
 #include <csignal>
@@ -19,10 +19,10 @@
 #include <utility>
 #include <vector>
 
-#include "niri-powerctl/exec.hpp"
-#include "niri-powerctl/log.hpp"
+#include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/log.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 namespace {
 
 constexpr int DRIFT_RETRY_TICKS{15};
@@ -223,14 +223,14 @@ std::expected<WatchLock, Error> WatchLock::acquire(const std::filesystem::path& 
 std::filesystem::path watchLockPath() {
     if (const char* runtime = std::getenv("XDG_RUNTIME_DIR");
         runtime != nullptr && *runtime != '\0')
-        return std::filesystem::path{runtime} / "niri-powerctl-watch.lock";
+        return std::filesystem::path{runtime} / "laptop-powerctl-watch.lock";
     if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
-        const auto cache = std::filesystem::path{home} / ".cache" / "niri-powerctl";
+        const auto cache = std::filesystem::path{home} / ".cache" / "laptop-powerctl";
         if (ensurePrivateDirectory(cache))
             return cache / "watch.lock";
     }
     const auto directory = std::filesystem::path{"/tmp"} /
-                           ("niri-powerctl-" + std::to_string(static_cast<long long>(getuid())));
+                           ("laptop-powerctl-" + std::to_string(static_cast<long long>(getuid())));
     ensurePrivateDirectory(directory);
     return directory / "watch.lock";
 }

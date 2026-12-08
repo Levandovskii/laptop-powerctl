@@ -1,8 +1,8 @@
-# niri-powerctl
+# laptop-powerctl
 
-Power policy and discrete GPU control for niri laptops.
+Power policy and discrete GPU control for laptops.
 
-`niri-powerctl` follows the power source and applies the policy for it: the
+`laptop-powerctl` follows the power source and applies the policy for it: the
 power-profiles-daemon profile, kernel power knobs, the discrete GPU state and
 an optional user hook. A small daemon watches AC and battery; a setuid helper
 performs the privileged steps.
@@ -20,7 +20,7 @@ performs the privileged steps.
 
 ## Requirements
 
-- Linux laptop running niri.
+- Linux laptop.
 - `power-profiles-daemon` and `powerprofilesctl`.
 - C++23 compiler, CMake 3.25+ and Ninja.
 - Catch2 3 only when building the tests.
@@ -29,7 +29,7 @@ performs the privileged steps.
 ## Build and test
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNIRI_POWERCTL_WERROR=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DLAPTOP_POWERCTL_WERROR=ON
 cmake --build build
 ctest --test-dir build
 ```
@@ -47,13 +47,14 @@ doas ./install.sh
 `install.sh` accepts `--prefix`, `--destdir`, `--build-dir`, `--uninstall`,
 `--purge`, `--dry-run` and `--help`. It installs the binaries, the setuid
 helper, the man page, completions, the hook example and
-`/etc/niri-powerctl.conf`. It does not edit `~/.config`; it reports only the
+`/etc/laptop-powerctl.conf`. It does not edit `~/.config`; it reports only the
 user steps that are still missing.
 
-If `~/.config/niri/config.kdl` does not already contain it, add:
+The daemon is started by the compositor or by a service of your choice. For
+niri, add this line to `~/.config/niri/config.kdl` if it is missing:
 
 ```kdl
-spawn-at-startup "niri-powerctl" "watch"
+spawn-at-startup "laptop-powerctl" "watch"
 ```
 
 then restart niri so it reads the configuration.
@@ -61,9 +62,9 @@ then restart niri so it reads the configuration.
 ## Quick start
 
 ```sh
-niri-powerctl status
-niri-powerctl policy apply --source battery --dry-run
-niri-powerctl policy show
+laptop-powerctl status
+laptop-powerctl policy apply --source battery --dry-run
+laptop-powerctl policy show
 ```
 
 ## Commands
@@ -88,15 +89,15 @@ binary; restart the daemon after an upgrade.
 
 Configuration is read in layers, later layers win:
 
-1. `/etc/niri-powerctl.conf`
-2. `~/.config/niri-powerctl/config`
+1. `/etc/laptop-powerctl.conf`
+2. `~/.config/laptop-powerctl/config`
 3. every `--config <file>` passed on the command line
 
-The sample in `etc/niri-powerctl.conf` documents every key. Use:
+The sample in `etc/laptop-powerctl.conf` documents every key. Use:
 
 ```sh
-niri-powerctl config show
-niri-powerctl config validate
+laptop-powerctl config show
+laptop-powerctl config validate
 ```
 
 ## Hooks
@@ -113,8 +114,8 @@ niri output, keeping the current resolution; it needs `niri`, `jq` and a live
 `NIRI_SOCKET`. The recommended lines, with the default prefix:
 
 ```conf
-HOOK_ON_AC = /usr/local/share/niri-powerctl/examples/display-niri.sh 165 on
-HOOK_ON_BATTERY = /usr/local/share/niri-powerctl/examples/display-niri.sh 60 off
+HOOK_ON_AC = /usr/local/share/laptop-powerctl/examples/display-niri.sh 165 on
+HOOK_ON_BATTERY = /usr/local/share/laptop-powerctl/examples/display-niri.sh 60 off
 ```
 
 Adjust the refresh rates to your panel. The script accepts `on`, `off` or
@@ -125,17 +126,17 @@ Adjust the refresh rates to your panel. The script accepts `on`, `off` or
 `gpu status` reports `loaded`, `partial` or `unloaded`. On battery, when
 `GPU_ECO` is enabled, the policy powers the discrete GPU off; on AC a partial
 NVIDIA stack is completed so PRIME works. `gpu pin on` is a latch for a job you
-start yourself; `gpu run` does both around one command. See `man niri-powerctl`
+start yourself; `gpu run` does both around one command. See `man laptop-powerctl`
 for details.
 
 ## Shell completion
 
 ```sh
-source <(niri-powerctl completion bash)
+source <(laptop-powerctl completion bash)
 ```
 
 `install.sh` installs the zsh and fish files under the install prefix. The same
-scripts complete both `niri-powerctl` and the `npctl` symlink.
+scripts complete both `laptop-powerctl` and the `lpctl` symlink.
 
 ## License
 

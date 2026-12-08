@@ -11,14 +11,14 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/paths.hpp"
-#include "niri-powerctl/pm.hpp"
-#include "niri-powerctl/sysfs.hpp"
+#include "laptop-powerctl/paths.hpp"
+#include "laptop-powerctl/pm.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
 namespace {
 
-const niri_powerctl::Config& defaults() {
-    static const auto config = niri_powerctl::loadConfig({}).value();
+const laptop_powerctl::Config& defaults() {
+    static const auto config = laptop_powerctl::loadConfig({}).value();
     return config;
 }
 
@@ -27,7 +27,7 @@ struct TempDir {
 
     TempDir() {
         const std::string pattern{
-            (std::filesystem::temp_directory_path() / "niri-powerctl-pm-XXXXXX").string()};
+            (std::filesystem::temp_directory_path() / "laptop-powerctl-pm-XXXXXX").string()};
         std::vector<char> buffer{pattern.begin(), pattern.end()};
         buffer.push_back('\0');
         if (::mkdtemp(buffer.data()) == nullptr)
@@ -101,45 +101,46 @@ std::string readFile(const std::filesystem::path& path) {
 }
 
 TEST_CASE("pm values per source") {
-    using niri_powerctl::PowerSource;
-    REQUIRE(niri_powerctl::pmValueFor("audio_power_save", defaults(), PowerSource::Ac) == "0");
-    REQUIRE(niri_powerctl::pmValueFor("audio_power_save", defaults(), PowerSource::Battery) == "1");
-    REQUIRE_FALSE(niri_powerctl::pmValueFor("wifi_power_save", defaults(), PowerSource::Battery));
-    REQUIRE(niri_powerctl::pmValueFor("usb_charging", defaults(), PowerSource::Battery) == "0");
-    REQUIRE(niri_powerctl::pmValueFor("usb_charging", defaults(), PowerSource::Ac) == "1");
-    REQUIRE_FALSE(niri_powerctl::pmValueFor("usb_autosuspend", defaults(), PowerSource::Battery));
-    REQUIRE_FALSE(niri_powerctl::pmValueFor("unknown", defaults(), PowerSource::Ac));
+    using laptop_powerctl::PowerSource;
+    REQUIRE(laptop_powerctl::pmValueFor("audio_power_save", defaults(), PowerSource::Ac) == "0");
+    REQUIRE(laptop_powerctl::pmValueFor("audio_power_save", defaults(), PowerSource::Battery) ==
+            "1");
+    REQUIRE_FALSE(laptop_powerctl::pmValueFor("wifi_power_save", defaults(), PowerSource::Battery));
+    REQUIRE(laptop_powerctl::pmValueFor("usb_charging", defaults(), PowerSource::Battery) == "0");
+    REQUIRE(laptop_powerctl::pmValueFor("usb_charging", defaults(), PowerSource::Ac) == "1");
+    REQUIRE_FALSE(laptop_powerctl::pmValueFor("usb_autosuspend", defaults(), PowerSource::Battery));
+    REQUIRE_FALSE(laptop_powerctl::pmValueFor("unknown", defaults(), PowerSource::Ac));
 }
 
 TEST_CASE("pm values honour config flags") {
     auto config = defaults();
     config.wifiPowerSave = true;
     config.usbAutosuspend = true;
-    REQUIRE(niri_powerctl::pmValueFor(
-                "wifi_power_save", config, niri_powerctl::PowerSource::Battery) == "Y");
-    REQUIRE(niri_powerctl::pmValueFor("wifi_power_save", config, niri_powerctl::PowerSource::Ac) ==
-            "N");
-    REQUIRE(niri_powerctl::pmValueFor(
-                "usb_autosuspend", config, niri_powerctl::PowerSource::Battery) == "auto");
-    REQUIRE(niri_powerctl::pmValueFor("usb_autosuspend", config, niri_powerctl::PowerSource::Ac) ==
-            "on");
+    REQUIRE(laptop_powerctl::pmValueFor(
+                "wifi_power_save", config, laptop_powerctl::PowerSource::Battery) == "Y");
+    REQUIRE(laptop_powerctl::pmValueFor(
+                "wifi_power_save", config, laptop_powerctl::PowerSource::Ac) == "N");
+    REQUIRE(laptop_powerctl::pmValueFor(
+                "usb_autosuspend", config, laptop_powerctl::PowerSource::Battery) == "auto");
+    REQUIRE(laptop_powerctl::pmValueFor(
+                "usb_autosuspend", config, laptop_powerctl::PowerSource::Ac) == "on");
 }
 
 TEST_CASE("pm value validation") {
-    REQUIRE(niri_powerctl::pmValueAllowed("audio_power_save", "1"));
-    REQUIRE_FALSE(niri_powerctl::pmValueAllowed("audio_power_save", "10"));
-    REQUIRE_FALSE(niri_powerctl::pmValueAllowed("audio_power_save", "abc"));
-    REQUIRE(niri_powerctl::pmValueAllowed("wifi_power_save", "Y"));
-    REQUIRE_FALSE(niri_powerctl::pmValueAllowed("wifi_power_save", "y"));
-    REQUIRE(niri_powerctl::pmValueAllowed("usb_charging", "0"));
-    REQUIRE_FALSE(niri_powerctl::pmValueAllowed("usb_charging", "2"));
-    REQUIRE(niri_powerctl::pmValueAllowed("usb_autosuspend", "auto"));
-    REQUIRE_FALSE(niri_powerctl::pmValueAllowed("usb_autosuspend", "off"));
-    REQUIRE_FALSE(niri_powerctl::pmValueAllowed("unknown", "1"));
+    REQUIRE(laptop_powerctl::pmValueAllowed("audio_power_save", "1"));
+    REQUIRE_FALSE(laptop_powerctl::pmValueAllowed("audio_power_save", "10"));
+    REQUIRE_FALSE(laptop_powerctl::pmValueAllowed("audio_power_save", "abc"));
+    REQUIRE(laptop_powerctl::pmValueAllowed("wifi_power_save", "Y"));
+    REQUIRE_FALSE(laptop_powerctl::pmValueAllowed("wifi_power_save", "y"));
+    REQUIRE(laptop_powerctl::pmValueAllowed("usb_charging", "0"));
+    REQUIRE_FALSE(laptop_powerctl::pmValueAllowed("usb_charging", "2"));
+    REQUIRE(laptop_powerctl::pmValueAllowed("usb_autosuspend", "auto"));
+    REQUIRE_FALSE(laptop_powerctl::pmValueAllowed("usb_autosuspend", "off"));
+    REQUIRE_FALSE(laptop_powerctl::pmValueAllowed("unknown", "1"));
 }
 
 TEST_CASE("pm knobs table") {
-    const auto knobs = niri_powerctl::pmKnobs();
+    const auto knobs = laptop_powerctl::pmKnobs();
     REQUIRE(knobs.size() == 3);
     REQUIRE(knobs[0].key == "audio_power_save");
     REQUIRE(knobs[1].key == "wifi_power_save");
@@ -147,37 +148,37 @@ TEST_CASE("pm knobs table") {
 }
 
 TEST_CASE("knob availability follows sysfs") {
-    REQUIRE(niri_powerctl::pmKnobAvailable("tests/fixtures/sys_pm", "audio_power_save"));
-    REQUIRE_FALSE(niri_powerctl::pmKnobAvailable("tests/fixtures/sys_pm", "usb_charging"));
-    REQUIRE_FALSE(niri_powerctl::pmKnobAvailable("tests/fixtures/sys_pm", "unknown"));
+    REQUIRE(laptop_powerctl::pmKnobAvailable("tests/fixtures/sys_pm", "audio_power_save"));
+    REQUIRE_FALSE(laptop_powerctl::pmKnobAvailable("tests/fixtures/sys_pm", "usb_charging"));
+    REQUIRE_FALSE(laptop_powerctl::pmKnobAvailable("tests/fixtures/sys_pm", "unknown"));
 }
 
 TEST_CASE("helper executable honours the override") {
-    setenv("NIRI_POWERCTL_HELPER", "/tmp/custom-helper", 1);
-    REQUIRE(niri_powerctl::helperExecutable() == "/tmp/custom-helper");
-    unsetenv("NIRI_POWERCTL_HELPER");
-    const auto helper = niri_powerctl::helperExecutable();
-    REQUIRE(helper.filename() == "niri-powerctl-helper");
+    setenv("LAPTOP_POWERCTL_HELPER", "/tmp/custom-helper", 1);
+    REQUIRE(laptop_powerctl::helperExecutable() == "/tmp/custom-helper");
+    unsetenv("LAPTOP_POWERCTL_HELPER");
+    const auto helper = laptop_powerctl::helperExecutable();
+    REQUIRE(helper.filename() == "laptop-powerctl-helper");
     REQUIRE_FALSE(helper.parent_path().empty());
 }
 
 TEST_CASE("helper profile set validates the name") {
-    REQUIRE_FALSE(niri_powerctl::helperProfileSet("turbo").has_value());
-    REQUIRE(niri_powerctl::helperProfileSet("turbo").error() == niri_powerctl::Error::Invalid);
+    REQUIRE_FALSE(laptop_powerctl::helperProfileSet("turbo").has_value());
+    REQUIRE(laptop_powerctl::helperProfileSet("turbo").error() == laptop_powerctl::Error::Invalid);
 }
 
 TEST_CASE("helper pm set rejects bad values") {
     const auto result =
-        niri_powerctl::helperPmSet("tests/fixtures/sys_pm", "audio_power_save", "9x");
+        laptop_powerctl::helperPmSet("tests/fixtures/sys_pm", "audio_power_save", "9x");
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == niri_powerctl::Error::Invalid);
+    REQUIRE(result.error() == laptop_powerctl::Error::Invalid);
 }
 
 TEST_CASE("helper pm set writes an existing knob") {
     REQUIRE(
-        niri_powerctl::helperPmSet("tests/fixtures/sys_pm", "audio_power_save", "1").has_value());
-    const auto value = niri_powerctl::readSysfs("tests/fixtures/sys_pm",
-                                                "module/snd_hda_intel/parameters/power_save");
+        laptop_powerctl::helperPmSet("tests/fixtures/sys_pm", "audio_power_save", "1").has_value());
+    const auto value = laptop_powerctl::readSysfs("tests/fixtures/sys_pm",
+                                                  "module/snd_hda_intel/parameters/power_save");
     REQUIRE(value.has_value());
     REQUIRE(*value == "1");
 }
@@ -190,9 +191,9 @@ TEST_CASE("helper profile set calls powerprofilesctl") {
     const PathGuard path{dir.path / "bin"};
     const EnvGuard logGuard{"PPD_LOG", log.string()};
 
-    REQUIRE(niri_powerctl::helperProfileSet("balanced").has_value());
+    REQUIRE(laptop_powerctl::helperProfileSet("balanced").has_value());
     REQUIRE(readFile(log) == "set balanced\n");
-    REQUIRE_FALSE(niri_powerctl::helperProfileSet("turbo").has_value());
+    REQUIRE_FALSE(laptop_powerctl::helperProfileSet("turbo").has_value());
     REQUIRE(readFile(log) == "set balanced\n");
 }
 
@@ -204,9 +205,9 @@ TEST_CASE("helper ppd action calls powerprofilesctl") {
     const PathGuard path{dir.path / "bin"};
     const EnvGuard logGuard{"PPD_LOG", log.string()};
 
-    REQUIRE(niri_powerctl::helperPpdAction("trickle_charge", true).has_value());
+    REQUIRE(laptop_powerctl::helperPpdAction("trickle_charge", true).has_value());
     REQUIRE(readFile(log) == "configure-action --enable trickle_charge\n");
-    REQUIRE_FALSE(niri_powerctl::helperPpdAction("bad name", true).has_value());
+    REQUIRE_FALSE(laptop_powerctl::helperPpdAction("bad name", true).has_value());
     REQUIRE(readFile(log) == "configure-action --enable trickle_charge\n");
 }
 
@@ -221,15 +222,15 @@ TEST_CASE("helper runtime pm writes the pci control file") {
         std::ofstream{device / "boot_vga"} << "0\n";
         std::ofstream{device / "power/control"} << "on\n";
     }
-    niri_powerctl::GpuPaths paths;
+    laptop_powerctl::GpuPaths paths;
     paths.sysfsRoot = root;
 
-    REQUIRE(niri_powerctl::helperGpuRuntimePm(paths, true).has_value());
-    auto value = niri_powerctl::readSysfs(root, "bus/pci/devices/0000:01:00.0/power/control");
+    REQUIRE(laptop_powerctl::helperGpuRuntimePm(paths, true).has_value());
+    auto value = laptop_powerctl::readSysfs(root, "bus/pci/devices/0000:01:00.0/power/control");
     REQUIRE(value.has_value());
     REQUIRE(*value == "auto");
-    REQUIRE(niri_powerctl::helperGpuRuntimePm(paths, false).has_value());
-    value = niri_powerctl::readSysfs(root, "bus/pci/devices/0000:01:00.0/power/control");
+    REQUIRE(laptop_powerctl::helperGpuRuntimePm(paths, false).has_value());
+    value = laptop_powerctl::readSysfs(root, "bus/pci/devices/0000:01:00.0/power/control");
     REQUIRE(value.has_value());
     REQUIRE(*value == "on");
 }
@@ -243,12 +244,12 @@ TEST_CASE("helper usb autosuspend writes every usb control file") {
         std::ofstream{control} << "on\n";
     }
 
-    REQUIRE(niri_powerctl::helperUsbAutosuspend(root, true).has_value());
-    auto value = niri_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
+    REQUIRE(laptop_powerctl::helperUsbAutosuspend(root, true).has_value());
+    auto value = laptop_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
     REQUIRE(value.has_value());
     REQUIRE(*value == "auto");
-    REQUIRE(niri_powerctl::helperUsbAutosuspend(root, false).has_value());
-    value = niri_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
+    REQUIRE(laptop_powerctl::helperUsbAutosuspend(root, false).has_value());
+    value = laptop_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
     REQUIRE(value.has_value());
     REQUIRE(*value == "on");
 }

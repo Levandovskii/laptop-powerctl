@@ -5,7 +5,7 @@
 #include <fstream>
 #include <unistd.h>
 
-#include "niri-powerctl/sysfs.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
 namespace {
 
@@ -16,7 +16,7 @@ struct TempDir {
 
     TempDir() {
         path = std::filesystem::temp_directory_path() /
-               ("niri-powerctl-test-" + std::to_string(::getpid()) + "-" +
+               ("laptop-powerctl-test-" + std::to_string(::getpid()) + "-" +
                 std::to_string(reinterpret_cast<std::uintptr_t>(this)));
         std::filesystem::create_directories(path);
     }
@@ -30,34 +30,35 @@ struct TempDir {
 }
 
 TEST_CASE("read trims newline") {
-    const auto value = niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/AC/online");
+    const auto value = laptop_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/AC/online");
     REQUIRE(value.has_value());
     REQUIRE(*value == "1");
 }
 
 TEST_CASE("missing file is NotFound") {
-    const auto value = niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT/missing");
+    const auto value =
+        laptop_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT/missing");
     REQUIRE_FALSE(value.has_value());
-    REQUIRE(value.error() == niri_powerctl::Error::NotFound);
+    REQUIRE(value.error() == laptop_powerctl::Error::NotFound);
 }
 
 TEST_CASE("long values are returned whole") {
     const auto value =
-        niri_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT/charge_types");
+        laptop_powerctl::readSysfs(FIXTURES / "sys", "class/power_supply/BAT/charge_types");
     REQUIRE(value.has_value());
     REQUIRE(*value == "Fast [Standard] Long_Life");
 }
 
 TEST_CASE("write round trip") {
     TempDir directory;
-    REQUIRE(niri_powerctl::writeSysfs(directory.path, "mode", "aggressive").has_value());
-    const auto value = niri_powerctl::readSysfs(directory.path, "mode");
+    REQUIRE(laptop_powerctl::writeSysfs(directory.path, "mode", "aggressive").has_value());
+    const auto value = laptop_powerctl::readSysfs(directory.path, "mode");
     REQUIRE(value.has_value());
     REQUIRE(*value == "aggressive");
 }
 
 TEST_CASE("exists checks files and directories") {
-    REQUIRE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT/capacity"));
-    REQUIRE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT"));
-    REQUIRE_FALSE(niri_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT/missing"));
+    REQUIRE(laptop_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT/capacity"));
+    REQUIRE(laptop_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT"));
+    REQUIRE_FALSE(laptop_powerctl::sysfsExists(FIXTURES / "sys", "class/power_supply/BAT/missing"));
 }

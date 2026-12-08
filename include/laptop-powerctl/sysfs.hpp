@@ -5,9 +5,9 @@
 #include <string>
 #include <string_view>
 
-#include "niri-powerctl/error.hpp"
+#include "laptop-powerctl/error.hpp"
 
-namespace niri_powerctl {
+namespace laptop_powerctl {
 
 std::expected<std::string, Error> readSysfs(const std::filesystem::path& root,
                                             std::string_view relativePath);

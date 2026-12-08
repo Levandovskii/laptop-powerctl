@@ -10,7 +10,7 @@
 #include <unistd.h>
 #include <vector>
 
-#include "niri-powerctl/notify.hpp"
+#include "laptop-powerctl/notify.hpp"
 
 namespace {
 
@@ -19,7 +19,7 @@ struct TempDir {
 
     TempDir() {
         const std::string pattern{
-            (std::filesystem::temp_directory_path() / "niri-powerctl-notify-XXXXXX").string()};
+            (std::filesystem::temp_directory_path() / "laptop-powerctl-notify-XXXXXX").string()};
         std::vector<char> buffer{pattern.begin(), pattern.end()};
         buffer.push_back('\0');
         if (::mkdtemp(buffer.data()) == nullptr)
@@ -82,7 +82,7 @@ TEST_CASE("notification passes the summary and body to notify-send") {
     const PathGuard path{dir.path / "bin"};
     setenv("NOTIFY_LOG", log.c_str(), 1);
 
-    REQUIRE(niri_powerctl::notifySend("Power: AC", "profile=balanced mode=1920x1080@144.000")
+    REQUIRE(laptop_powerctl::notifySend("Power: AC", "profile=balanced mode=1920x1080@144.000")
                 .has_value());
     REQUIRE(readFile(log) == "Power: AC profile=balanced mode=1920x1080@144.000\n");
     unsetenv("NOTIFY_LOG");
@@ -93,15 +93,15 @@ TEST_CASE("notification reports a failing notify-send") {
     writeScript(dir.path / "bin" / "notify-send", "exit 1\n");
     const PathGuard path{dir.path / "bin"};
 
-    const auto result = niri_powerctl::notifySend("Power: battery", "profile=power-saver");
+    const auto result = laptop_powerctl::notifySend("Power: battery", "profile=power-saver");
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == niri_powerctl::Error::Spawn);
+    REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
 }
 
 TEST_CASE("notification is unavailable without notify-send") {
     const TempDir dir;
     const PathGuard path{dir.path};
-    const auto result = niri_powerctl::notifySend("Power: AC", "profile=balanced");
+    const auto result = laptop_powerctl::notifySend("Power: AC", "profile=balanced");
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error() == niri_powerctl::Error::NotFound);
+    REQUIRE(result.error() == laptop_powerctl::Error::NotFound);
 }
