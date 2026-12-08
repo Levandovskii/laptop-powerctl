@@ -6,13 +6,16 @@
 #include <charconv>
 #include <csignal>
 #include <cstdlib>
+#include <dirent.h>
 #include <fcntl.h>
 #include <format>
 #include <optional>
 #include <print>
+#include <set>
 #include <string>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 #include <vector>
 
@@ -23,7 +26,6 @@
 namespace laptop_powerctl {
 namespace {
 
-constexpr std::string_view NVIDIA_FD_PREFIX{"/dev/nvidia"};
 constexpr auto HELPER_TIMEOUT = std::chrono::milliseconds{30000};
 
 std::string join(const std::vector<std::string>& args) {
@@ -41,34 +43,26 @@ bool isNumeric(std::string_view text) {
            std::ranges::all_of(text, [](char symbol) { return symbol >= '0' && symbol <= '9'; });
 }
 
-bool holdsGpuFd(const std::filesystem::path& procRoot,
-                std::string_view pid,
-                const std::vector<std::string>& prefixes) {
-    std::error_code error;
-    const auto fdDirectory = procRoot / pid / "fd";
-    std::filesystem::directory_iterator iterator{fdDirectory, error};
-    if (error)
-        return false;
-    for (const auto& entry : iterator) {
-        std::error_code linkError;
-        const auto target = std::filesystem::read_symlink(entry.path(), linkError);
-        if (linkError)
-            continue;
-        const auto text = target.string();
-        for (const auto& prefix : prefixes) {
-            if (prefix.starts_with(NVIDIA_FD_PREFIX) ? text.starts_with(prefix) : text == prefix)
-                return true;
-        }
-    }
-    return false;
-}
-
 GpuVendor vendorFromId(std::string_view identifier) {
     if (identifier == "0x10de")
         return GpuVendor::Nvidia;
     if (identifier == "0x1002")
         return GpuVendor::Amd;
     return GpuVendor::None;
+}
+
+GpuPowerState powerStateFrom(std::string_view text) {
+    if (text == "D0")
+        return GpuPowerState::D0;
+    if (text == "D1")
+        return GpuPowerState::D1;
+    if (text == "D2")
+        return GpuPowerState::D2;
+    if (text == "D3hot")
+        return GpuPowerState::D3hot;
+    if (text == "D3cold")
+        return GpuPowerState::D3cold;
+    return GpuPowerState::Unknown;
 }
 
 bool nvidiaRuntimeD3(const GpuPaths& paths, const std::filesystem::path& pciPath) {
@@ -86,14 +80,75 @@ bool nvidiaRuntimeD3(const GpuPaths& paths, const std::filesystem::path& pciPath
     return rest.contains("Enabled") && !rest.contains("Not supported");
 }
 
-std::vector<std::string> gpuFdPrefixes(const GpuDevice& device) {
-    std::vector<std::string> prefixes;
-    if (!device.renderNode.empty())
-        prefixes.push_back(device.renderNode);
-    if (!device.cardNode.empty())
-        prefixes.push_back(device.cardNode);
-    prefixes.emplace_back(NVIDIA_FD_PREFIX);
-    return prefixes;
+std::optional<dev_t> drmDeviceNumber(const std::filesystem::path& node) {
+    if (const auto text = readSysfs(node, "dev")) {
+        const auto colon = text->find(':');
+        if (colon != std::string::npos) {
+            const auto majorText = std::string_view{*text}.substr(0, colon);
+            const auto minorText = std::string_view{*text}.substr(colon + 1);
+            unsigned int major{};
+            unsigned int minor{};
+            const auto [majorEnd, majorError] =
+                std::from_chars(majorText.data(), majorText.data() + majorText.size(), major);
+            const auto [minorEnd, minorError] =
+                std::from_chars(minorText.data(), minorText.data() + minorText.size(), minor);
+            if (majorError == std::errc{} && minorError == std::errc{} &&
+                majorEnd == majorText.data() + majorText.size() &&
+                minorEnd == minorText.data() + minorText.size())
+                return makedev(major, minor);
+        }
+    }
+    struct stat info{};
+    const auto device = std::filesystem::path{"/dev/dri"} / node.filename();
+    if (::stat(device.c_str(), &info) == 0)
+        return info.st_rdev;
+    return std::nullopt;
+}
+
+std::expected<std::set<dev_t>, Error> drmDeviceNumbers(const GpuPaths& paths,
+                                                       const GpuDevice& device) {
+    std::set<dev_t> numbers;
+    if (device.pciPath.empty())
+        return numbers;
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{paths.sysfsRoot / "class/drm", error};
+    if (error)
+        return std::unexpected(Error::Io);
+    for (const auto& entry : iterator) {
+        std::error_code linkError;
+        const auto target = std::filesystem::weakly_canonical(entry.path() / "device", linkError);
+        if (linkError || target != device.pciPath)
+            continue;
+        if (const auto number = drmDeviceNumber(entry.path()))
+            numbers.insert(*number);
+    }
+    return numbers;
+}
+
+bool pidHoldsGpuDevice(const std::filesystem::path& fdDirectory, const std::set<dev_t>& numbers) {
+    const int descriptor =
+        ::open(fdDirectory.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (descriptor < 0)
+        return false;
+    DIR* directory = ::fdopendir(descriptor);
+    if (directory == nullptr) {
+        ::close(descriptor);
+        return false;
+    }
+    bool held = false;
+    while (!held) {
+        const dirent* entry = ::readdir(directory);
+        if (entry == nullptr)
+            break;
+        if (entry->d_name[0] == '.')
+            continue;
+        struct stat info{};
+        if (::fstatat(descriptor, entry->d_name, &info, 0) != 0)
+            continue;
+        held = S_ISCHR(info.st_mode) && numbers.contains(info.st_rdev);
+    }
+    ::closedir(directory);
+    return held;
 }
 
 std::expected<void, Error>
@@ -126,28 +181,21 @@ std::vector<std::string> loadOrder() {
     return {"nvidia_drm", "nvidia_uvm"};
 }
 
-GpuDevice fallbackDevice(const GpuPaths& paths) {
-    GpuDevice device;
-    if (sysfsExists(paths.sysfsRoot, "module/nvidia") ||
-        sysfsExists(paths.sysfsRoot, "module/nvidia_drm")) {
-        device.vendor = GpuVendor::Nvidia;
-        device.mode = GpuPowerMode::ModuleUnload;
+std::vector<std::filesystem::path> pciFunctions(const std::filesystem::path& devices,
+                                                std::string_view slot) {
+    std::vector<std::filesystem::path> functions;
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{devices, error};
+    if (error)
+        return functions;
+    for (const auto& entry : iterator) {
+        const auto name = entry.path().filename().string();
+        if (name.size() <= slot.size() + 1 || !name.starts_with(slot) || name[slot.size()] != '.')
+            continue;
+        functions.push_back(entry.path());
     }
-    return device;
-}
-
-bool isDiscreteCandidate(const std::filesystem::path& device, GpuVendor& vendor) {
-    const auto vendorText = readSysfs(device, "vendor");
-    if (!vendorText)
-        return false;
-    vendor = vendorFromId(*vendorText);
-    if (vendor == GpuVendor::None)
-        return false;
-    const auto classText = readSysfs(device, "class");
-    if (!classText || !classText->starts_with("0x03"))
-        return false;
-    const auto bootText = readSysfs(device, "boot_vga");
-    return !(bootText && *bootText == "1");
+    std::ranges::sort(functions, {}, [](const auto& path) { return path.filename().string(); });
+    return functions;
 }
 
 std::filesystem::path canonicalDevicePath(const std::filesystem::path& device) {
@@ -156,26 +204,41 @@ std::filesystem::path canonicalDevicePath(const std::filesystem::path& device) {
     return error ? device : canonical;
 }
 
-GpuDevice detectPciDevice(const GpuPaths& paths) {
-    GpuDevice device;
+std::expected<GpuDevice, Error> detectPciDevice(const GpuPaths& paths) {
     const auto devices = paths.sysfsRoot / "bus/pci/devices";
     std::error_code error;
     std::filesystem::directory_iterator iterator{devices, error};
-    if (error)
-        return device;
+    if (error) {
+        if (error == std::errc::no_such_file_or_directory)
+            return std::unexpected(Error::NotFound);
+        return std::unexpected(Error::Io);
+    }
+    std::vector<std::filesystem::path> candidates;
     for (const auto& entry : iterator) {
-        GpuVendor vendor{GpuVendor::None};
-        if (!isDiscreteCandidate(entry.path(), vendor))
+        const auto classText = readSysfs(entry.path(), "class");
+        if (!classText || !classText->starts_with("0x03"))
             continue;
-        device.vendor = vendor;
-        device.pciPath = canonicalDevicePath(entry.path());
-        break;
+        const auto bootText = readSysfs(entry.path(), "boot_vga");
+        if (bootText && *bootText == "1")
+            continue;
+        candidates.push_back(entry.path());
     }
-    if (!device.pciPath.empty()) {
-        const auto status = readSysfs(device.pciPath, "power/runtime_status");
-        if (status)
-            device.runtimeStatus = *status;
-    }
+    if (candidates.empty())
+        return std::unexpected(Error::NotFound);
+    if (candidates.size() > 1)
+        return std::unexpected(Error::Ambiguous);
+    GpuDevice device;
+    device.pciPath = canonicalDevicePath(candidates.front());
+    if (const auto vendorText = readSysfs(device.pciPath, "vendor"))
+        device.vendor = vendorFromId(*vendorText);
+    if (const auto status = readSysfs(device.pciPath, "power/runtime_status"))
+        device.runtimeStatus = *status;
+    if (const auto acpiPath = readSysfs(device.pciPath, "firmware_node/path"))
+        device.acpiPath = *acpiPath;
+    if (const auto powerState = readSysfs(device.pciPath, "power_state"))
+        device.power = powerStateFrom(*powerState);
+    const auto name = device.pciPath.filename().string();
+    device.functions = pciFunctions(devices, name.substr(0, name.rfind('.')));
     return device;
 }
 
@@ -199,21 +262,28 @@ void findDrmNodes(const GpuPaths& paths, GpuDevice& device) {
     }
 }
 
-void resolvePowerMode(const GpuPaths& paths, GpuDevice& device) {
-    if (device.vendor == GpuVendor::Nvidia) {
-        device.runtimeD3 = nvidiaRuntimeD3(paths, device.pciPath);
-        device.mode = device.runtimeD3 ? GpuPowerMode::RuntimePm : GpuPowerMode::ModuleUnload;
+void resolveOffMethod(const GpuPaths& paths, GpuDevice& device) {
+    if (device.vendor == GpuVendor::Amd) {
+        device.mode = GpuOffMethod::RuntimePm;
         return;
     }
-    device.mode = GpuPowerMode::RuntimePm;
+    device.runtimeD3 = nvidiaRuntimeD3(paths, device.pciPath);
+    if (device.runtimeD3) {
+        device.mode = GpuOffMethod::RuntimePm;
+    } else if (!device.acpiPath.empty()) {
+        device.mode = GpuOffMethod::Acpi;
+    } else {
+        device.mode = GpuOffMethod::None;
+    }
 }
 
-GpuDevice gpuDetect(const GpuPaths& paths) {
-    GpuDevice device = detectPciDevice(paths);
-    if (device.vendor == GpuVendor::None)
-        return fallbackDevice(paths);
+std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths) {
+    const auto detected = detectPciDevice(paths);
+    if (!detected)
+        return std::unexpected(detected.error());
+    GpuDevice device = *detected;
     findDrmNodes(paths, device);
-    resolvePowerMode(paths, device);
+    resolveOffMethod(paths, device);
     return device;
 }
 
@@ -225,12 +295,36 @@ std::string_view gpuVendorName(GpuVendor vendor) {
     return "none";
 }
 
-std::string_view gpuModeName(GpuPowerMode mode) {
-    if (mode == GpuPowerMode::ModuleUnload)
-        return "module-unload";
-    if (mode == GpuPowerMode::RuntimePm)
+std::string_view gpuMethodName(GpuOffMethod method) {
+    switch (method) {
+    case GpuOffMethod::Auto:
+        return "auto";
+    case GpuOffMethod::RuntimePm:
         return "runtime-pm";
+    case GpuOffMethod::Acpi:
+        return "acpi";
+    case GpuOffMethod::None:
+        return "none";
+    }
     return "none";
+}
+
+std::string_view gpuPowerStateName(GpuPowerState state) {
+    switch (state) {
+    case GpuPowerState::D0:
+        return "D0";
+    case GpuPowerState::D1:
+        return "D1";
+    case GpuPowerState::D2:
+        return "D2";
+    case GpuPowerState::D3hot:
+        return "D3hot";
+    case GpuPowerState::D3cold:
+        return "D3cold";
+    case GpuPowerState::Unknown:
+        return "Unknown";
+    }
+    return "Unknown";
 }
 
 std::vector<std::string> gpuDrmNodes(const GpuDevice& device) {
@@ -290,13 +384,21 @@ std::string_view gpuStateName(GpuState state) {
     return "unknown";
 }
 
-std::vector<pid_t> gpuBusyPids(const GpuPaths& paths) {
-    std::vector<pid_t> busy;
-    const auto prefixes = gpuFdPrefixes(gpuDetect(paths));
+std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths) {
+    const auto device = gpuDetect(paths);
+    if (!device) {
+        if (device.error() == Error::NotFound)
+            return std::vector<pid_t>{};
+        return std::unexpected(device.error());
+    }
+    const auto numbers = drmDeviceNumbers(paths, *device);
+    if (!numbers)
+        return std::unexpected(numbers.error());
     std::error_code error;
     std::filesystem::directory_iterator iterator{paths.procRoot, error};
     if (error)
-        return busy;
+        return std::unexpected(Error::Io);
+    std::vector<pid_t> busy;
     for (const auto& entry : iterator) {
         const auto name = entry.path().filename().string();
         if (!isNumeric(name))
@@ -306,7 +408,7 @@ std::vector<pid_t> gpuBusyPids(const GpuPaths& paths) {
             std::from_chars(name.data(), name.data() + name.size(), value);
         if (parseError != std::errc{} || pointer != name.data() + name.size())
             continue;
-        if (holdsGpuFd(paths.procRoot, name, prefixes))
+        if (pidHoldsGpuDevice(entry.path() / "fd", *numbers))
             busy.push_back(static_cast<pid_t>(value));
     }
     return busy;
@@ -462,15 +564,23 @@ std::expected<void, Error> gpuUnloadImpl(const GpuPaths& paths, bool dryRun, boo
         logWarn("dGPU is pinned by a running gpu-run session");
         return std::unexpected(Error::Busy);
     }
-    const auto device = gpuDetect(paths);
+    const auto detected = gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() == Error::NotFound)
+            return std::unexpected(Error::Unsupported);
+        return std::unexpected(detected.error());
+    }
+    const GpuDevice device = *detected;
     if (device.vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
     if (device.vendor == GpuVendor::Nvidia && gpuStateOf(paths) == GpuState::Unloaded)
         return {};
     const auto busy = gpuBusyPids(paths);
-    if (!busy.empty()) {
+    if (!busy)
+        return std::unexpected(busy.error());
+    if (!busy->empty()) {
         std::string pids;
-        for (const auto pid : busy) {
+        for (const auto pid : *busy) {
             if (!pids.empty())
                 pids += ' ';
             pids += std::to_string(pid);
@@ -478,9 +588,9 @@ std::expected<void, Error> gpuUnloadImpl(const GpuPaths& paths, bool dryRun, boo
         logWarn("dGPU is busy, pids: {}", pids);
         return std::unexpected(Error::Busy);
     }
-    if (device.mode == GpuPowerMode::ModuleUnload)
+    if (device.mode == GpuOffMethod::Acpi)
         return callHelper(paths, std::array<std::string, 1>{"gpu-off"}, dryRun);
-    if (device.mode == GpuPowerMode::RuntimePm)
+    if (device.mode == GpuOffMethod::RuntimePm)
         return callHelper(paths, std::array<std::string, 2>{"gpu-pm", "auto"}, dryRun);
     return std::unexpected(Error::Unsupported);
 }
@@ -492,15 +602,21 @@ std::expected<void, Error> gpuUnload(const GpuPaths& paths, bool dryRun) {
 }
 
 std::expected<void, Error> gpuLoad(const GpuPaths& paths, bool dryRun) {
-    const auto device = gpuDetect(paths);
+    const auto detected = gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() == Error::NotFound)
+            return std::unexpected(Error::Unsupported);
+        return std::unexpected(detected.error());
+    }
+    const GpuDevice device = *detected;
     if (device.vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
-    if (device.mode == GpuPowerMode::ModuleUnload) {
+    if (device.mode == GpuOffMethod::Acpi) {
         if (gpuStateOf(paths) == GpuState::Loaded)
             return {};
         return callHelper(paths, std::array<std::string, 1>{"gpu-on"}, dryRun);
     }
-    if (device.mode == GpuPowerMode::RuntimePm)
+    if (device.mode == GpuOffMethod::RuntimePm)
         return callHelper(paths, std::array<std::string, 2>{"gpu-pm", "on"}, dryRun);
     return std::unexpected(Error::Unsupported);
 }

@@ -15,15 +15,19 @@ namespace laptop_powerctl {
 
 enum class GpuState : std::uint8_t { Loaded, Partial, Unloaded, Unknown };
 enum class GpuVendor : std::uint8_t { None, Nvidia, Amd };
-enum class GpuPowerMode : std::uint8_t { None, ModuleUnload, RuntimePm };
+enum class GpuOffMethod : std::uint8_t { Auto, RuntimePm, Acpi, None };
+enum class GpuPowerState : std::uint8_t { D0, D1, D2, D3hot, D3cold, Unknown };
 
 struct GpuDevice {
     GpuVendor vendor{GpuVendor::None};
-    GpuPowerMode mode{GpuPowerMode::None};
+    GpuOffMethod mode{GpuOffMethod::None};
+    GpuPowerState power{GpuPowerState::Unknown};
     std::filesystem::path pciPath;
+    std::vector<std::filesystem::path> functions;
     std::string cardNode;
     std::string renderNode;
     std::string runtimeStatus;
+    std::string acpiPath;
     bool runtimeD3{false};
 };
 
@@ -35,13 +39,14 @@ struct GpuPaths {
 };
 
 GpuPaths gpuPathsDefault();
-GpuDevice gpuDetect(const GpuPaths& paths);
+std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths);
 std::string_view gpuVendorName(GpuVendor vendor);
-std::string_view gpuModeName(GpuPowerMode mode);
+std::string_view gpuMethodName(GpuOffMethod method);
+std::string_view gpuPowerStateName(GpuPowerState state);
 std::vector<std::string> gpuDrmNodes(const GpuDevice& device);
 GpuState gpuStateOf(const GpuPaths& paths);
 std::string_view gpuStateName(GpuState state);
-std::vector<pid_t> gpuBusyPids(const GpuPaths& paths);
+std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths);
 bool gpuPinned(const GpuPaths& paths);
 std::expected<void, Error> gpuPinWrite(const GpuPaths& paths, bool pinned);
 std::expected<void, Error> gpuUnload(const GpuPaths& paths, bool dryRun);

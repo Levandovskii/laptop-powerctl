@@ -18,6 +18,8 @@ std::string_view describe(Error error) {
         return "cannot start a process";
     case Error::Invalid:
         return "invalid value";
+    case Error::Ambiguous:
+        return "more than one discrete GPU found";
     }
     return "unknown error";
 }

@@ -12,6 +12,7 @@
 #include "laptop-powerctl/exec.hpp"
 #include "laptop-powerctl/gpu.hpp"
 #include "laptop-powerctl/json.hpp"
+#include "laptop-powerctl/log.hpp"
 #include "laptop-powerctl/power.hpp"
 #include "laptop-powerctl/sysfs.hpp"
 
@@ -108,7 +109,7 @@ std::optional<std::string> trimLine(std::string text) {
     return text;
 }
 
-StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
+std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sysfsRoot) {
     StatusReport report;
     if (const auto mains = findPowerSupply(sysfsRoot, "Mains"))
         report.online = readOr(sysfsRoot, (*mains / "online").string());
@@ -123,13 +124,19 @@ StatusReport collectStatus(const std::filesystem::path& sysfsRoot) {
         report.profile = trimLine(captured->text);
     GpuPaths gpuPaths;
     gpuPaths.sysfsRoot = sysfsRoot;
-    const GpuDevice device = gpuDetect(gpuPaths);
-    if (device.vendor == GpuVendor::None) {
+    const auto device = gpuDetect(gpuPaths);
+    if (!device) {
+        if (device.error() != Error::NotFound)
+            return std::unexpected(device.error());
         report.gpu = "none";
-    } else if (device.vendor == GpuVendor::Nvidia) {
+        return report;
+    }
+    if (device->vendor == GpuVendor::None) {
+        report.gpu = "none";
+    } else if (device->vendor == GpuVendor::Nvidia) {
         report.gpu = std::string{gpuStateName(gpuStateOf(gpuPaths))};
     } else {
-        report.gpu = device.runtimeStatus.empty() ? "unknown" : device.runtimeStatus;
+        report.gpu = device->runtimeStatus.empty() ? "unknown" : device->runtimeStatus;
     }
     return report;
 }
@@ -191,11 +198,15 @@ void printHumanStatus(const StatusReport& report) {
 }
 
 std::expected<void, Error> printStatus(const std::filesystem::path& sysfsRoot, bool json) {
-    const StatusReport report = collectStatus(sysfsRoot);
+    const auto report = collectStatus(sysfsRoot);
+    if (!report) {
+        logError("cannot detect the dGPU: {}", describe(report.error()));
+        return std::unexpected(report.error());
+    }
     if (json)
-        printJsonStatus(report);
+        printJsonStatus(*report);
     else
-        printHumanStatus(report);
+        printHumanStatus(*report);
     return {};
 }
 

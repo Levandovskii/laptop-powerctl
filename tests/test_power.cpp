@@ -198,6 +198,12 @@ struct ApplyTree {
         configHome = root / "config";
         bin = root / "bin";
         std::filesystem::create_directories(sysfs / "module/nvidia");
+        const auto device = sysfs / "bus/pci/devices/0000:01:00.0";
+        std::filesystem::create_directories(device / "firmware_node");
+        std::ofstream{device / "vendor"} << "0x10de\n";
+        std::ofstream{device / "class"} << "0x030000\n";
+        std::ofstream{device / "boot_vga"} << "0\n";
+        std::ofstream{device / "firmware_node/path"} << "\\_SB_.PC00.PEG1.PEGP\n";
         std::filesystem::create_directories(configHome);
         std::filesystem::create_directories(bin);
         helper = root / "helper";

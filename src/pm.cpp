@@ -215,9 +215,11 @@ bool callerAllowed() {
 
 std::expected<void, Error> helperGpuRuntimePm(const GpuPaths& paths, bool automatic) {
     const auto device = gpuDetect(paths);
-    if (device.pciPath.empty())
+    if (!device)
+        return std::unexpected(device.error());
+    if (device->pciPath.empty())
         return std::unexpected(Error::NotFound);
-    const auto control = device.pciPath / "power/control";
+    const auto control = device->pciPath / "power/control";
     return writeSysfs(paths.sysfsRoot, control.string(), automatic ? "auto" : "on");
 }
 
@@ -266,9 +268,11 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     if (gpuStateOf(paths) == GpuState::Unloaded)
         return {};
     const auto busy = gpuBusyPids(paths);
-    if (!busy.empty()) {
+    if (!busy)
+        return std::unexpected(busy.error());
+    if (!busy->empty()) {
         std::string pids;
-        for (const auto pid : busy) {
+        for (const auto pid : *busy) {
             if (!pids.empty())
                 pids += ' ';
             pids += std::to_string(pid);

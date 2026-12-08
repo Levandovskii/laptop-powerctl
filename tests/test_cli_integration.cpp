@@ -224,6 +224,11 @@ TEST_CASE("gpu status and dry run use the detected device") {
     REQUIRE(status->status == 0);
     REQUIRE(status->text.find("\"state\":\"unloaded\"") != std::string::npos);
     REQUIRE(status->text.find("\"vendor\":\"nvidia\"") != std::string::npos);
+    REQUIRE(status->text.find("\"mode\":\"acpi\"") != std::string::npos);
+    REQUIRE(status->text.find("\"power_state\":\"d3cold\"") != std::string::npos);
+    REQUIRE(status->text.find("\"acpi_path\":\"\\\\_SB_.PC00.PEG1.PEGP\"") != std::string::npos);
+    REQUIRE(status->text.find("\"functions\":[\"0000:01:00.0\",\"0000:01:00.1\"]") !=
+            std::string::npos);
 
     const auto on = env.run({"--root", env.sysGpu.string(), "gpu", "on", "--dry-run"});
     REQUIRE(on.has_value());
@@ -239,6 +244,19 @@ TEST_CASE("gpu status and dry run use the detected device") {
     REQUIRE(run.has_value());
     REQUIRE(run->status == 0);
     REQUIRE(env.log(env.helperLog).find("gpu-on") != std::string::npos);
+}
+
+TEST_CASE("an ambiguous gpu setup is an error") {
+    const CliEnv env;
+    const auto sysfs = std::filesystem::current_path() / "tests" / "fixtures" / "sys_gpu_ambiguous";
+    const auto status = env.run({"--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 1);
+    REQUIRE(status->text.find("more than one discrete GPU found") != std::string::npos);
+
+    const auto report = env.run({"--root", sysfs.string(), "status"});
+    REQUIRE(report.has_value());
+    REQUIRE(report->status == 1);
 }
 
 TEST_CASE("status JSON reports the fake source and profile") {

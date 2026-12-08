@@ -62,7 +62,7 @@ both sources.
 .TP
 .B gpu status [\-\-json]
 Print the vendor, the chosen power mode
-.RB ( module-unload
+.RB ( acpi
 or
 .BR runtime-pm ),
 the runtime power status, whether a pin is held and which processes keep the device nodes

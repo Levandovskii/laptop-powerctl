@@ -13,6 +13,7 @@ enum class Error : std::uint8_t {
     Unsupported,
     Spawn,
     Invalid,
+    Ambiguous,
 };
 
 std::string_view describe(Error error);

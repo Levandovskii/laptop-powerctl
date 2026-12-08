@@ -79,18 +79,24 @@ TEST_CASE("module directory alone is not an nvidia gpu") {
     paths.procRoot = FIXTURES / "proc_empty";
     paths.pinPath = directory.path / "gpu.pin";
     paths.helperPath = "/bin/true";
-    REQUIRE(laptop_powerctl::gpuDetect(paths).vendor == laptop_powerctl::GpuVendor::None);
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    REQUIRE_FALSE(detected.has_value());
+    REQUIRE(detected.error() == laptop_powerctl::Error::NotFound);
 }
 
 TEST_CASE("busy pids are found through file descriptors") {
     const auto busy = laptop_powerctl::gpuBusyPids(fixturePaths("sys_mod_loaded", "proc_busy"));
-    REQUIRE(busy == std::vector<pid_t>{1234});
-    REQUIRE(laptop_powerctl::gpuBusyPids(fixturePaths("sys_mod_loaded", "proc_empty")).empty());
+    REQUIRE(busy.has_value());
+    REQUIRE(*busy == std::vector<pid_t>{1234});
+    const auto idle = laptop_powerctl::gpuBusyPids(fixturePaths("sys_mod_loaded", "proc_empty"));
+    REQUIRE(idle.has_value());
+    REQUIRE(idle->empty());
 }
 
 TEST_CASE("a card10 descriptor does not mark card1 busy") {
     const auto busy = laptop_powerctl::gpuBusyPids(fixturePaths("sys_gpu_card1", "proc_card10"));
-    REQUIRE(busy.empty());
+    REQUIRE(busy.has_value());
+    REQUIRE(busy->empty());
 }
 
 TEST_CASE("module order respects dependencies") {
@@ -221,12 +227,16 @@ TEST_CASE("gpu run restores the eco state") {
     const auto moduleDir = systemDir / "module";
     std::filesystem::create_directories(moduleDir);
     const auto device = systemDir / "bus/pci/devices/0000:01:00.0";
-    std::filesystem::create_directories(device);
+    std::filesystem::create_directories(device / "firmware_node");
     {
         std::ofstream{device / "vendor"} << "0x10de\n";
         std::ofstream{device / "class"} << "0x030000\n";
         std::ofstream{device / "boot_vga"} << "0\n";
+        std::ofstream{device / "firmware_node/path"} << "\\_SB_.PC00.PEG1.PEGP\n";
     }
+    const auto card = systemDir / "class/drm/card1";
+    std::filesystem::create_directories(card);
+    std::filesystem::create_symlink(device, card / "device");
     const auto helper = directory.path / "helper";
     {
         std::ofstream file{helper};
@@ -266,7 +276,7 @@ struct GpuTree {
         root = makeTempDir("laptop-powerctl-gpu-tree");
         sysfs = root / "sys";
         proc = root / "proc";
-        std::filesystem::create_directories(sysfs / "bus/pci/devices/0000:01:00.0");
+        std::filesystem::create_directories(sysfs / "bus/pci/devices");
         std::filesystem::create_directories(sysfs / "class/drm");
         std::filesystem::create_directories(proc);
     }
@@ -276,16 +286,55 @@ struct GpuTree {
         std::filesystem::remove_all(root, error);
     }
 
-    void setAttribute(const std::filesystem::path& device, const char* name, const char* value) {
-        std::ofstream file{device / name};
+    void setAttribute(const std::filesystem::path& directory, const char* name, const char* value) {
+        std::ofstream file{directory / name};
         file << value << "\n";
     }
 
-    void addCard(const char* name, bool bootVga) {
+    std::filesystem::path addGpu(const char* bdf, const char* vendor, const char* bootVga = "0") {
+        const auto device = sysfs / "bus/pci/devices" / bdf;
+        std::filesystem::create_directories(device);
+        setAttribute(device, "vendor", vendor);
+        setAttribute(device, "class", "0x030000");
+        setAttribute(device, "boot_vga", bootVga);
+        return device;
+    }
+
+    std::filesystem::path addFunction(const char* bdf) {
+        const auto device = sysfs / "bus/pci/devices" / bdf;
+        std::filesystem::create_directories(device);
+        setAttribute(device, "vendor", "0x10de");
+        setAttribute(device, "class", "0x040300");
+        setAttribute(device, "boot_vga", "0");
+        return device;
+    }
+
+    void addAcpi(const std::filesystem::path& device, const char* path = "\\_SB_.PC00.PEG1.PEGP") {
+        std::filesystem::create_directories(device / "firmware_node");
+        setAttribute(device / "firmware_node", "path", path);
+    }
+
+    void addRuntimeStatus(const std::filesystem::path& device, const char* status) {
+        std::filesystem::create_directories(device / "power");
+        setAttribute(device / "power", "runtime_status", status);
+    }
+
+    void setPowerState(const std::filesystem::path& device, const char* state) {
+        setAttribute(device, "power_state", state);
+    }
+
+    void addCard(const char* name, const std::filesystem::path& device, const char* number = "") {
         const auto card = sysfs / "class/drm" / name;
         std::filesystem::create_directories(card);
-        std::filesystem::create_symlink(sysfs / "bus/pci/devices/0000:01:00.0", card / "device");
-        (void)bootVga;
+        std::filesystem::create_symlink(device, card / "device");
+        if (*number != '\0')
+            setAttribute(card, "dev", number);
+    }
+
+    void addPid(pid_t pid, const std::filesystem::path& target) {
+        const auto descriptors = proc / std::to_string(pid) / "fd";
+        std::filesystem::create_directories(descriptors);
+        std::filesystem::create_symlink(target, descriptors / "0");
     }
 
     laptop_powerctl::GpuPaths paths() const {
@@ -302,68 +351,157 @@ struct GpuTree {
 
 TEST_CASE("nvidia device is detected through pci and drm links") {
     GpuTree tree;
-    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
-    tree.setAttribute(device, "vendor", "0x10de");
-    tree.setAttribute(device, "class", "0x030000");
-    tree.setAttribute(device, "boot_vga", "0");
-    std::filesystem::create_directories(device / "power");
-    tree.setAttribute(device / "power", "runtime_status", "active");
-    tree.addCard("card1", false);
-    tree.addCard("renderD129", false);
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    tree.addRuntimeStatus(device, "active");
+    tree.setPowerState(device, "D3cold");
+    tree.addCard("card1", device, "1:3");
+    tree.addCard("renderD129", device);
     std::filesystem::create_directories(tree.proc / "driver/nvidia/gpus/0000:01:00.0");
     std::ofstream{tree.proc / "driver/nvidia/gpus/0000:01:00.0/power"}
         << "Runtime D3 status:          Not supported\n";
 
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
-    REQUIRE(detected.vendor == laptop_powerctl::GpuVendor::Nvidia);
-    REQUIRE(detected.mode == laptop_powerctl::GpuPowerMode::ModuleUnload);
-    REQUIRE(detected.cardNode == "/dev/dri/card1");
-    REQUIRE(detected.renderNode == "/dev/dri/renderD129");
-    REQUIRE(detected.runtimeStatus == "active");
-    REQUIRE_FALSE(detected.runtimeD3);
-    REQUIRE(laptop_powerctl::gpuDrmNodes(detected) ==
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->vendor == laptop_powerctl::GpuVendor::Nvidia);
+    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::Acpi);
+    REQUIRE(detected->power == laptop_powerctl::GpuPowerState::D3cold);
+    REQUIRE(detected->acpiPath == "\\_SB_.PC00.PEG1.PEGP");
+    REQUIRE(detected->cardNode == "/dev/dri/card1");
+    REQUIRE(detected->renderNode == "/dev/dri/renderD129");
+    REQUIRE(detected->runtimeStatus == "active");
+    REQUIRE_FALSE(detected->runtimeD3);
+    REQUIRE(laptop_powerctl::gpuDrmNodes(*detected) ==
             std::vector<std::string>{"/dev/dri/card1", "/dev/dri/renderD129"});
 }
 
 TEST_CASE("runtime d3 switches nvidia to runtime pm") {
     GpuTree tree;
-    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
-    tree.setAttribute(device, "vendor", "0x10de");
-    tree.setAttribute(device, "class", "0x030000");
-    tree.setAttribute(device, "boot_vga", "0");
-    std::filesystem::create_directories(device / "power");
-    tree.setAttribute(device / "power", "runtime_status", "suspended");
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    tree.addRuntimeStatus(device, "suspended");
     std::filesystem::create_directories(tree.proc / "driver/nvidia/gpus/0000:01:00.0");
     std::ofstream{tree.proc / "driver/nvidia/gpus/0000:01:00.0/power"}
         << "Runtime D3 status:          Enabled\n";
 
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
-    REQUIRE(detected.runtimeD3);
-    REQUIRE(detected.mode == laptop_powerctl::GpuPowerMode::RuntimePm);
-    REQUIRE(detected.runtimeStatus == "suspended");
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->runtimeD3);
+    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::RuntimePm);
+    REQUIRE(detected->runtimeStatus == "suspended");
 }
 
 TEST_CASE("amd device uses runtime pm") {
     GpuTree tree;
-    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
-    tree.setAttribute(device, "vendor", "0x1002");
-    tree.setAttribute(device, "class", "0x030000");
-    tree.setAttribute(device, "boot_vga", "0");
-    std::filesystem::create_directories(device / "power");
-    tree.setAttribute(device / "power", "runtime_status", "active");
+    const auto device = tree.addGpu("0000:01:00.0", "0x1002");
+    tree.addRuntimeStatus(device, "active");
 
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
-    REQUIRE(detected.vendor == laptop_powerctl::GpuVendor::Amd);
-    REQUIRE(detected.mode == laptop_powerctl::GpuPowerMode::RuntimePm);
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->vendor == laptop_powerctl::GpuVendor::Amd);
+    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::RuntimePm);
 }
 
-TEST_CASE("integrated gpu is ignored") {
+TEST_CASE("a slot collects all of its functions") {
     GpuTree tree;
-    const auto device = tree.sysfs / "bus/pci/devices/0000:01:00.0";
-    tree.setAttribute(device, "vendor", "0x8086");
-    tree.setAttribute(device, "class", "0x030000");
-    tree.setAttribute(device, "boot_vga", "1");
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    tree.addFunction("0000:01:00.1");
+    tree.addFunction("0000:02:00.0");
 
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
-    REQUIRE(detected.vendor == laptop_powerctl::GpuVendor::None);
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->functions == std::vector<std::filesystem::path>{
+                                       tree.sysfs / "bus/pci/devices/0000:01:00.0",
+                                       tree.sysfs / "bus/pci/devices/0000:01:00.1",
+                                   });
+}
+
+TEST_CASE("the boot vga device is never chosen") {
+    GpuTree tree;
+    tree.addGpu("0000:00:02.0", "0x8086", "1");
+    const auto discrete = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(discrete);
+
+    const auto detected = laptop_powerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->vendor == laptop_powerctl::GpuVendor::Nvidia);
+    REQUIRE(detected->pciPath == discrete);
+}
+
+TEST_CASE("two discrete gpus are ambiguous") {
+    GpuTree tree;
+    tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addGpu("0000:02:00.0", "0x1002");
+
+    const auto detected = laptop_powerctl::gpuDetect(tree.paths());
+    REQUIRE_FALSE(detected.has_value());
+    REQUIRE(detected.error() == laptop_powerctl::Error::Ambiguous);
+}
+
+TEST_CASE("no discrete gpu is reported as not found") {
+    GpuTree tree;
+
+    const auto detected = laptop_powerctl::gpuDetect(tree.paths());
+    REQUIRE_FALSE(detected.has_value());
+    REQUIRE(detected.error() == laptop_powerctl::Error::NotFound);
+}
+
+TEST_CASE("power state is mapped from sysfs") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    const auto powerOf = [&tree, &device](const char* state) {
+        tree.setPowerState(device, state);
+        const auto detected = laptop_powerctl::gpuDetect(tree.paths());
+        REQUIRE(detected.has_value());
+        return detected->power;
+    };
+
+    REQUIRE(powerOf("D0") == laptop_powerctl::GpuPowerState::D0);
+    REQUIRE(powerOf("D1") == laptop_powerctl::GpuPowerState::D1);
+    REQUIRE(powerOf("D2") == laptop_powerctl::GpuPowerState::D2);
+    REQUIRE(powerOf("D3hot") == laptop_powerctl::GpuPowerState::D3hot);
+    REQUIRE(powerOf("D3cold") == laptop_powerctl::GpuPowerState::D3cold);
+    REQUIRE(powerOf("D4") == laptop_powerctl::GpuPowerState::Unknown);
+}
+
+TEST_CASE("missing firmware node leaves the method unset") {
+    GpuTree tree;
+    tree.addGpu("0000:01:00.0", "0x10de");
+
+    const auto detected = laptop_powerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->acpiPath.empty());
+    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::None);
+    REQUIRE(detected->power == laptop_powerctl::GpuPowerState::Unknown);
+}
+
+TEST_CASE("busy pids follow the device number") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    tree.addCard("card1", device, "1:3");
+    const auto byPath = tree.root / "dev/by-path";
+    std::filesystem::create_directories(byPath);
+    std::filesystem::create_symlink("/dev/null", byPath / "pci-0000:01:00.0-card");
+    tree.addPid(4242, "/dev/dri/card10");
+    tree.addPid(4343, byPath / "pci-0000:01:00.0-card");
+
+    const auto busy = laptop_powerctl::gpuBusyPids(tree.paths());
+    REQUIRE(busy.has_value());
+    REQUIRE(*busy == std::vector<pid_t>{4343});
+}
+
+TEST_CASE("an unreadable proc root is an io error") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    tree.addCard("card1", device, "1:3");
+    auto paths = tree.paths();
+    paths.procRoot = FIXTURES / "not_a_proc";
+
+    const auto busy = laptop_powerctl::gpuBusyPids(paths);
+    REQUIRE_FALSE(busy.has_value());
+    REQUIRE(busy.error() == laptop_powerctl::Error::Io);
 }

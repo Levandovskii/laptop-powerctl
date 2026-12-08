@@ -2,9 +2,14 @@
 
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/gpu.hpp"
+#include "laptop-powerctl/json.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <format>
 #include <print>
+#include <string>
+#include <vector>
 
 namespace laptop_powerctl::cli {
 namespace {
@@ -43,26 +48,54 @@ std::string stateText(const laptop_powerctl::GpuPaths& paths,
     return device.runtimeStatus.empty() ? "unknown" : device.runtimeStatus;
 }
 
-void printGpuJson(const laptop_powerctl::GpuPaths& paths) {
-    const auto device = laptop_powerctl::gpuDetect(paths);
+std::string functionsJson(const laptop_powerctl::GpuDevice& device) {
+    std::string text;
+    for (const auto& function : device.functions) {
+        if (!text.empty())
+            text += ',';
+        text += std::format("\"{}\"", laptop_powerctl::jsonEscape(function.filename().string()));
+    }
+    return text;
+}
+
+std::string powerStateJson(laptop_powerctl::GpuPowerState state) {
+    std::string name{laptop_powerctl::gpuPowerStateName(state)};
+    std::ranges::transform(name, name.begin(), [](char symbol) {
+        return static_cast<char>(std::tolower(static_cast<unsigned char>(symbol)));
+    });
+    return name;
+}
+
+std::string busyJson(const std::vector<pid_t>& busy) {
     std::string pids;
-    for (const auto pid : laptop_powerctl::gpuBusyPids(paths)) {
+    for (const auto pid : busy) {
         if (!pids.empty())
             pids += ',';
         pids += std::to_string(pid);
     }
-    std::println(
-        R"({{"state":"{}","vendor":"{}","mode":"{}","runtime":"{}","pinned":{},"busy":[{}]}})",
-        stateText(paths, device),
-        laptop_powerctl::gpuVendorName(device.vendor),
-        laptop_powerctl::gpuModeName(device.mode),
-        device.runtimeStatus,
-        laptop_powerctl::gpuPinned(paths),
-        pids);
+    return pids;
 }
 
-void printGpuHuman(const laptop_powerctl::GpuPaths& paths) {
-    const auto device = laptop_powerctl::gpuDetect(paths);
+void printGpuJson(const laptop_powerctl::GpuPaths& paths,
+                  const laptop_powerctl::GpuDevice& device,
+                  const std::vector<pid_t>& busy) {
+    std::println(
+        R"({{"state":"{}","vendor":"{}","mode":"{}","runtime":"{}","pinned":{},"busy":[{}],)"
+        R"("power_state":"{}","acpi_path":"{}","functions":[{}]}})",
+        stateText(paths, device),
+        laptop_powerctl::gpuVendorName(device.vendor),
+        laptop_powerctl::gpuMethodName(device.mode),
+        device.runtimeStatus,
+        laptop_powerctl::gpuPinned(paths),
+        busyJson(busy),
+        powerStateJson(device.power),
+        laptop_powerctl::jsonEscape(device.acpiPath),
+        functionsJson(device));
+}
+
+void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
+                   const laptop_powerctl::GpuDevice& device,
+                   const std::vector<pid_t>& busy) {
     const std::string state = stateText(paths, device);
     const bool idle = state == "unloaded" || state == "suspended" || state == "none";
     std::println("state: {} {}",
@@ -70,7 +103,11 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths) {
                  laptop_powerctl::paintOut(
                      state, idle ? laptop_powerctl::COLOR_GREEN : laptop_powerctl::COLOR_YELLOW));
     std::println("vendor: {}", laptop_powerctl::gpuVendorName(device.vendor));
-    std::println("mode: {}", laptop_powerctl::gpuModeName(device.mode));
+    std::println("mode: {}", laptop_powerctl::gpuMethodName(device.mode));
+    if (!device.pciPath.empty())
+        std::println("power: {}", laptop_powerctl::gpuPowerStateName(device.power));
+    if (!device.acpiPath.empty())
+        std::println("acpi: {}", device.acpiPath);
     if (!device.runtimeStatus.empty())
         std::println("runtime: {}", device.runtimeStatus);
     const bool pinned = laptop_powerctl::gpuPinned(paths);
@@ -78,7 +115,6 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths) {
                  laptop_powerctl::paintOut(pinned ? "yes" : "no",
                                            pinned ? laptop_powerctl::COLOR_YELLOW
                                                   : laptop_powerctl::COLOR_DIM));
-    const auto busy = laptop_powerctl::gpuBusyPids(paths);
     if (busy.empty()) {
         std::println("busy: 0");
     } else {
@@ -89,10 +125,20 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths) {
 }
 
 int gpuStatus(const laptop_powerctl::GpuPaths& paths, bool json) {
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    if (!detected && detected.error() != laptop_powerctl::Error::NotFound) {
+        return reportError(
+            detected.error(),
+            std::format("cannot detect the dGPU: {}", laptop_powerctl::describe(detected.error())));
+    }
+    const laptop_powerctl::GpuDevice device = detected ? *detected : laptop_powerctl::GpuDevice{};
+    const auto busy = laptop_powerctl::gpuBusyPids(paths);
+    if (!busy)
+        return reportError(busy.error(), "cannot scan the processes that use the dGPU");
     if (json)
-        printGpuJson(paths);
+        printGpuJson(paths, device, *busy);
     else
-        printGpuHuman(paths);
+        printGpuHuman(paths, device, *busy);
     return 0;
 }
 
