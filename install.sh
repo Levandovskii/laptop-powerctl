@@ -211,11 +211,6 @@ TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}
 if [ "$TARGET_USER" = "root" ]; then
     TARGET_USER=
 fi
-TARGET_HOME=
-if [ -n "$TARGET_USER" ]; then
-    TARGET_HOME=$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6)
-fi
-
 HELPER="$DESTDIR$PREFIX/bin/laptop-powerctl-helper"
 if [ -z "$DESTDIR" ]; then
     HELPER_GROUP=
@@ -274,37 +269,19 @@ fi
 echo
 echo "Installed laptop-powerctl in $PREFIX."
 
-if [ -z "$TARGET_HOME" ]; then
-    cat <<EOF
+if pgrep -f '[l]aptop-powerctl watch' >/dev/null 2>&1; then
+    echo
+    echo "laptop-powerctl watch is running; restart it to pick up the new binary."
+    exit 0
+fi
 
-As your desktop user:
-  add to ~/.config/niri/config.kdl if missing:
-    spawn-at-startup "laptop-powerctl" "watch"
-  restart niri so it reads the configuration
+cat <<EOF
+
+Last step, as your desktop user: start the daemon together with your session, for example
+
+  laptop-powerctl watch
+
+For niri:
+
+  spawn-at-startup "laptop-powerctl" "watch"
 EOF
-    exit 0
-fi
-
-CONFIG="$TARGET_HOME/.config/niri/config.kdl"
-NEED_SPAWN=0
-
-if [ -f "$CONFIG" ]; then
-    grep -Eq '^[[:space:]]*spawn-at-startup[[:space:]]+"laptop-powerctl"[[:space:]]+"watch"' "$CONFIG" || NEED_SPAWN=1
-else
-    NEED_SPAWN=1
-fi
-
-if [ "$NEED_SPAWN" -eq 0 ]; then
-    echo "No user configuration changes are needed."
-    exit 0
-fi
-
-echo
-echo "As your desktop user:"
-if [ -f "$CONFIG" ]; then
-    echo "  add to $CONFIG:"
-else
-    echo "  create $CONFIG with:"
-fi
-echo '    spawn-at-startup "laptop-powerctl" "watch"'
-echo "  restart niri so it reads the configuration"
