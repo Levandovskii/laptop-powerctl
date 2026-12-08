@@ -20,8 +20,10 @@ niri-powerctl \- power policy, display mode and dGPU control for niri laptops
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
-profile, the niri output mode and variable refresh rate, several sysfs power knobs, and, in an
-eco session, it unloads the NVIDIA kernel modules.
+profile, the niri output mode and variable refresh rate, several sysfs power knobs, and it
+powers the discrete GPU off on battery when
+.B GPU_ECO
+is enabled.
 .PP
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
@@ -66,25 +68,6 @@ Print the output name, current mode, refresh rate, VRR state and the list of ava
 .BI "display set [\-\-refresh " hz "] [\-\-vrr " "on|off" "] [\-\-dry-run]"
 Change the refresh rate and/or the variable refresh rate. At least one of the two options is
 required. The refresh rate is matched against the modes the output advertises.
-.TP
-.B session get [\-\-json]
-Print the niri session mode read from the generated include file.
-.TP
-.BI "session set " "eco|normal|auto"
-Rewrite
-.I ~/.config/niri/power-mode.kdl .
-In
-.B eco
-mode niri ignores the discrete GPU, which is what allows the modules to be unloaded;
-.B normal
-restores PRIME offload;
-.B auto
-selects eco when the machine is on battery and
-.B GPU_ECO
-is enabled. The DRM nodes come from the device whose PCI vendor identifies it as the discrete
-GPU; when the nodes are missing, the GPU is loaded once to read them, and a warning is printed
-if they still cannot be found. The change takes effect at the next login only and never changes
-the CPU profile, which always follows the power source.
 .TP
 .B gpu status [\-\-json]
 Print the vendor, the chosen power mode
@@ -235,9 +218,6 @@ standard error. Field names are stable:
 .B display get
 .IR output ", " mode ", " refresh_hz ", " vrr ", " vrr_supported ", " modes
 .TP
-.B session get
-.IR mode ", " include
-.TP
 .B gpu status
 .IR state ", " vendor ", " mode ", " runtime ", " pinned ", " busy
 .TP
@@ -269,7 +249,7 @@ and the mode closest to 60 Hz for battery.
 Variable refresh rate per source.
 .TP
 .B GPU_ECO\fR (1)
-Allow unloading the discrete GPU on battery in an eco session.
+Allow unloading the discrete GPU on battery.
 .TP
 .B TRICKLE_CHARGE\fR (auto)
 Enable, disable or leave untouched the
@@ -311,11 +291,6 @@ System configuration.
 .I ~/.config/niri-powerctl/config
 User configuration, overrides the system file.
 .TP
-.I ~/.config/niri/power-mode.kdl
-Session include written by
-.BR "session set" ,
-also included from the niri config.
-.TP
 .I $XDG_RUNTIME_DIR/niri-powerctl-watch.lock
 Holds the PID of the running daemon and its exclusive lock. When
 .B XDG_RUNTIME_DIR
@@ -343,8 +318,7 @@ binary, usable by the wheel or sudo group. Accepts
 .BI "usb-autosuspend " "auto|on" .
 The
 .B profile-set
-operation changes the PPD profile as root, which works even when polkit no longer tracks the
-session.
+operation changes the PPD profile as root, which works even when polkit refuses the change.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -377,17 +351,14 @@ Run one CUDA program and release the GPU afterwards:
 .RS 4
 niri-powerctl gpu run ./train \-\-epochs 3
 .RE
-.PP
-Prepare an eco session for the next login:
-.PP
-.RS 4
-niri-powerctl session set eco
-.RE
 .SH NOTES
 Whether a discrete GPU can be powered off at runtime depends on the platform: it needs ACPI
 power resources (D3cold) for the device. With them, runtime PM is used and the device stays
-available; without them, the NVIDIA modules are unloaded and the compositor must ignore the
-device, which is why eco mode needs a relogin. AMD support uses runtime PM and is experimental:
+available; without them, the NVIDIA modules are unloaded on battery when
+.B GPU_ECO
+is enabled and the device stays unavailable until
+.B "gpu on"
+loads them again. AMD support uses runtime PM and is experimental:
 it has not been verified on hardware.
 .PP
 Changing the PPD profile needs polkit action
@@ -395,9 +366,9 @@ Changing the PPD profile needs polkit action
 with
 .I allow_active
 permission, or root privileges. The helper performs the change as root, so the policy is applied
-even when polkit does not consider the session active; if both paths fail, check that
+even when polkit refuses the change; if both paths fail, check that
 .B niri-powerctl-helper
-is installed with the setuid bit and that the session is active.
+is installed with the setuid bit.
 .PP
 State values are highlighted with the sixteen basic ANSI colours, which follow the terminal
 theme: green for a healthy state, yellow for a state that costs power, cyan for the performance

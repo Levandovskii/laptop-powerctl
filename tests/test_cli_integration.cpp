@@ -133,7 +133,7 @@ struct CliEnv {
                   0755);
 
         std::filesystem::create_directories(dir.path / "run");
-        std::filesystem::create_directories(dir.path / "config" / "niri");
+        std::filesystem::create_directories(dir.path / "config");
         writeFile(config,
                   "AC_PROFILE = performance\n"
                   "BATTERY_PROFILE = power-saver\n"
@@ -247,29 +247,6 @@ TEST_CASE("display get and set use niri") {
     REQUIRE(vrr.has_value());
     REQUIRE(vrr->status == 0);
     REQUIRE(vrr->text.find("vrr on") != std::string::npos);
-}
-
-TEST_CASE("session set and get rewrite the include") {
-    const CliEnv env;
-    const auto normal = env.run({"session", "set", "normal"});
-    REQUIRE(normal.has_value());
-    REQUIRE(normal->status == 0);
-    const auto normalGet = env.run({"session", "get"});
-    REQUIRE(normalGet->text.find("normal") != std::string::npos);
-
-    const auto eco = env.run({"--root", env.sysType.string(), "session", "set", "eco"});
-    REQUIRE(eco.has_value());
-    REQUIRE(eco->status == 0);
-    const auto ecoGet = env.run({"session", "get"});
-    REQUIRE(ecoGet->text.find("eco") != std::string::npos);
-    REQUIRE(readFile(env.dir.path / "config" / "niri" / "power-mode.kdl")
-                .find("managed by niri-powerctl: eco") != std::string::npos);
-
-    const auto automatic = env.run({"--root", env.sysType.string(), "session", "set", "auto"});
-    REQUIRE(automatic.has_value());
-    REQUIRE(automatic->status == 0);
-    const auto automaticGet = env.run({"session", "get"});
-    REQUIRE(automaticGet->text.find("normal") != std::string::npos);
 }
 
 TEST_CASE("gpu status and dry run use the detected device") {

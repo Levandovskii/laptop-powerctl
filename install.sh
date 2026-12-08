@@ -278,51 +278,33 @@ if [ -z "$TARGET_HOME" ]; then
     cat <<EOF
 
 As your desktop user:
-  niri-powerctl session set auto
   add to ~/.config/niri/config.kdl if missing:
-    include "power-mode.kdl"
     spawn-at-startup "niri-powerctl" "watch"
-  relogin so niri reads the configuration
+  restart niri so it reads the configuration
 EOF
     exit 0
 fi
 
 CONFIG="$TARGET_HOME/.config/niri/config.kdl"
-SESSION="$TARGET_HOME/.config/niri/power-mode.kdl"
-NEED_SESSION=0
-NEED_INCLUDE=0
 NEED_SPAWN=0
 
-[ -f "$SESSION" ] || NEED_SESSION=1
 if [ -f "$CONFIG" ]; then
-    grep -Eq '^[[:space:]]*include[[:space:]]+"power-mode\.kdl"' "$CONFIG" || NEED_INCLUDE=1
     grep -Eq '^[[:space:]]*spawn-at-startup[[:space:]]+"niri-powerctl"[[:space:]]+"watch"' "$CONFIG" || NEED_SPAWN=1
 else
-    NEED_INCLUDE=1
     NEED_SPAWN=1
 fi
 
-if [ "$NEED_SESSION" -eq 0 ] && [ "$NEED_INCLUDE" -eq 0 ] && [ "$NEED_SPAWN" -eq 0 ]; then
+if [ "$NEED_SPAWN" -eq 0 ]; then
     echo "No user configuration changes are needed."
     exit 0
 fi
 
 echo
 echo "As your desktop user:"
-if [ "$NEED_SESSION" -ne 0 ]; then
-    echo "  niri-powerctl session set auto"
+if [ -f "$CONFIG" ]; then
+    echo "  add to $CONFIG:"
+else
+    echo "  create $CONFIG with:"
 fi
-if [ "$NEED_INCLUDE" -ne 0 ] || [ "$NEED_SPAWN" -ne 0 ]; then
-    if [ -f "$CONFIG" ]; then
-        echo "  add to $CONFIG:"
-    else
-        echo "  create $CONFIG with:"
-    fi
-    if [ "$NEED_INCLUDE" -ne 0 ]; then
-        echo '    include "power-mode.kdl"'
-    fi
-    if [ "$NEED_SPAWN" -ne 0 ]; then
-        echo '    spawn-at-startup "niri-powerctl" "watch"'
-    fi
-fi
-echo "  relogin so niri reads the configuration"
+echo '    spawn-at-startup "niri-powerctl" "watch"'
+echo "  restart niri so it reads the configuration"

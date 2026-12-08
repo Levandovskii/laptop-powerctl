@@ -99,12 +99,15 @@ TEST_CASE("missing powerprofilesctl is reported") {
     REQUIRE(result.error() == niri_powerctl::Error::Spawn);
 }
 
-TEST_CASE("eco session unloads the gpu regardless of the source") {
+TEST_CASE("gpu unloading follows GPU_ECO and the power source") {
     auto config = niri_powerctl::loadConfig({}).value();
-    REQUIRE(niri_powerctl::powerShouldUnloadGpu(config, true));
-    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, false));
+    REQUIRE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Battery));
+    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Ac));
+    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Unknown));
     config.gpuEco = false;
-    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, true));
+    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Battery));
+    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Ac));
+    REQUIRE_FALSE(niri_powerctl::powerShouldUnloadGpu(config, niri_powerctl::PowerSource::Unknown));
 }
 
 namespace {
@@ -117,9 +120,7 @@ struct TempHome {
         if (path.empty())
             path = std::filesystem::temp_directory_path() /
                    ("niri-powerctl-apply-order-" + std::to_string(::getpid()));
-        std::filesystem::create_directories(path / ".config" / "niri");
-        std::ofstream{path / ".config" / "niri" / "power-mode.kdl"}
-            << "debug {\n    ignore-drm-device \"/dev/dri/card1\"\n}\n";
+        std::filesystem::create_directories(path / ".config");
     }
 
     ~TempHome() {
@@ -233,7 +234,7 @@ std::string readText(const std::filesystem::path& path) {
 
 }
 
-TEST_CASE("normal session loads a partial nvidia stack") {
+TEST_CASE("unloading is not requested on ac so a partial nvidia stack is completed") {
     ApplyTree tree{true};
     setenv("NIRI_POWERCTL_HELPER", tree.helper.c_str(), 1);
     setenv("CALLS", tree.calls.c_str(), 1);

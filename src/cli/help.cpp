@@ -22,8 +22,7 @@ const std::vector<CommandHelp>& commandTable() {
                         "policy show [--json]",
             .description = "A policy is the whole set of settings for one power source: the PPD "
                            "profile, output "
-                           "mode and VRR, sysfs power knobs, and unloading the discrete GPU in an "
-                           "eco session. "
+                           "mode and VRR, sysfs power knobs, and the state of the discrete GPU. "
                            "policy show prints the resolved set, policy apply applies it now. A "
                            "profile changed "
                            "by "
@@ -42,18 +41,6 @@ const std::vector<CommandHelp>& commandTable() {
                            "This bypasses the "
                            "policy: the next power source change puts the mode back.",
             .examples = {"niri-powerctl display get", "niri-powerctl display set --refresh 60"},
-        },
-        {
-            .name = "session",
-            .synopsis = "session get [--json]\n"
-                        "session set eco|normal|auto",
-            .description =
-                "Choose the niri session mode by rewriting the power-mode.kdl include. eco makes "
-                "the compositor ignore the discrete GPU, which allows niri-powerctl to unload it; "
-                "normal restores PRIME offload; auto picks eco on battery. The DRM nodes are "
-                "detected by PCI vendor and the GPU is loaded first when they are missing. The "
-                "change needs a relogin and does not change the CPU profile.",
-            .examples = {"niri-powerctl session get", "niri-powerctl session set eco"},
         },
         {
             .name = "gpu",
@@ -204,8 +191,6 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  policy show [--json]         resolved policy for the current source");
     std::println(stream, "  display get [--json]         current output mode and VRR");
     std::println(stream, "  display set [--refresh <hz>] [--vrr <on|off>] [--dry-run]");
-    std::println(stream, "  session get [--json]         niri session mode");
-    std::println(stream, "  session set <eco|normal|auto>");
     std::println(stream,
                  "  gpu status [--json]          vendor, power mode, runtime state, pin, busy");
     std::println(stream, "  gpu on|off [--dry-run]       power the discrete GPU on or off");

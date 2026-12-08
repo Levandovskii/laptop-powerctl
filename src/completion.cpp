@@ -11,7 +11,6 @@ const std::vector<std::string_view>& commands() {
         "status",
         "policy",
         "display",
-        "session",
         "gpu",
         "gpu-run",
         "watch",
@@ -34,9 +33,6 @@ const std::vector<std::string_view>& subcommands() {
         "run",
         "reload",
         "status",
-        "eco",
-        "normal",
-        "auto",
         "path",
         "validate",
         "bash",
@@ -79,8 +75,6 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                ";;\n"
                "        display) COMPREPLY=( $(compgen -W \"get set --refresh --vrr --json "
                "--dry-run\" -- \"$cur\") ) ;;\n"
-               "        session) COMPREPLY=( $(compgen -W \"get set eco normal auto --json\" -- "
-               "\"$cur\") ) ;;\n"
                "        gpu)\n"
                "            if [[ ${COMP_WORDS[2]} == run ]]; then\n"
                "                COMPREPLY=( $(compgen -c -- \"$cur\") )\n"
@@ -108,7 +102,6 @@ _niri_powerctl_commands() {
         'status:power source, charge, PPD profile and dGPU'
         'policy:show or apply the policy for a source'
         'display:read or change the output mode'
-        'session:choose the niri eco or normal session'
         'gpu:inspect or control the discrete GPU'
         'gpu-run:run one command with the discrete GPU'
         'watch:follow the AC adapter in the foreground'
@@ -148,19 +141,6 @@ _niri_powerctl_display() {
                                '--vrr=[variable refresh rate]:state:(on off)' \
                                '--dry-run[print the actions without applying]'
                     ;;
-            esac
-            ;;
-    esac
-}
-
-_niri_powerctl_session() {
-    _arguments -C '1:session command:->command' '*:: :->args'
-    case $state in
-        command) _values 'session command' get set ;;
-        args)
-            case $words[1] in
-                get) _arguments '--json[print JSON]' ;;
-                set) _values 'session mode' eco normal auto ;;
             esac
             ;;
     esac
@@ -227,7 +207,6 @@ typeset -A opt_args
                 status) _arguments '--json[print JSON]' ;;
                 policy) _niri_powerctl_policy ;;
                 display) _niri_powerctl_display ;;
-                session) _niri_powerctl_session ;;
                 gpu) _niri_powerctl_gpu ;;
                 gpu-run)
                     if (( $#words == 2 )); then
@@ -246,7 +225,7 @@ typeset -A opt_args
 )ZSH"};
     if (shell == "fish")
         return std::string{R"FISH(# fish completion for niri-powerctl and its npctl symlink
-set -l niri_powerctl_commands status policy display session gpu gpu-run watch config completion version help
+set -l niri_powerctl_commands status policy display gpu gpu-run watch config completion version help
 
 for cmd in niri-powerctl npctl
     complete -c $cmd -f
@@ -261,7 +240,6 @@ for cmd in niri-powerctl npctl
     complete -c $cmd -n '__fish_use_subcommand' -a status -d 'power source, charge, PPD profile and dGPU'
     complete -c $cmd -n '__fish_use_subcommand' -a policy -d 'show or apply the policy for a source'
     complete -c $cmd -n '__fish_use_subcommand' -a display -d 'read or change the output mode'
-    complete -c $cmd -n '__fish_use_subcommand' -a session -d 'choose the niri eco or normal session'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu -d 'inspect or control the discrete GPU'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu-run -d 'run one command with the discrete GPU'
     complete -c $cmd -n '__fish_use_subcommand' -a watch -d 'follow the AC adapter in the foreground'
@@ -282,10 +260,6 @@ for cmd in niri-powerctl npctl
     complete -c $cmd -n '__fish_seen_subcommand_from display; and __fish_seen_subcommand_from set' -l refresh -r -d 'refresh rate in Hz'
     complete -c $cmd -n '__fish_seen_subcommand_from display; and __fish_seen_subcommand_from set' -l vrr -r -a 'on off' -d 'variable refresh rate'
     complete -c $cmd -n '__fish_seen_subcommand_from display; and __fish_seen_subcommand_from set' -l dry-run -d 'print the actions without applying'
-
-    complete -c $cmd -n '__fish_seen_subcommand_from session; and not __fish_seen_subcommand_from get set' -a 'get set' -d 'session command'
-    complete -c $cmd -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from get' -l json -d 'print JSON'
-    complete -c $cmd -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from set' -a 'eco normal auto' -d 'session mode'
 
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and not __fish_seen_subcommand_from status on off pin run' -a 'status on off pin run' -d 'gpu command'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from status' -l json -d 'print JSON'

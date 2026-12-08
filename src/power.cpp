@@ -15,7 +15,6 @@
 #include "niri-powerctl/notify.hpp"
 #include "niri-powerctl/paths.hpp"
 #include "niri-powerctl/pm.hpp"
-#include "niri-powerctl/session.hpp"
 #include "niri-powerctl/sysfs.hpp"
 
 namespace niri_powerctl {
@@ -98,17 +97,17 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
     return std::unexpected(Error::Spawn);
 }
 
-bool powerShouldUnloadGpu(const Config& config, bool sessionIsEco) {
-    return config.gpuEco && sessionIsEco;
+bool powerShouldUnloadGpu(const Config& config, PowerSource source) {
+    return config.gpuEco && source == PowerSource::Battery;
 }
 
 bool applyGpuStep(const Config& config,
                   const std::filesystem::path& sysfsRoot,
                   bool dryRun,
-                  bool sessionEco) {
+                  PowerSource source) {
     GpuPaths paths = gpuPathsDefault();
     paths.sysfsRoot = sysfsRoot;
-    if (!sessionEco) {
+    if (!powerShouldUnloadGpu(config, source)) {
         if (gpuStateOf(paths) != GpuState::Partial)
             return false;
         const auto loaded = gpuLoad(paths, dryRun);
@@ -117,8 +116,6 @@ bool applyGpuStep(const Config& config,
         logWarn("cannot finish loading the dGPU: {}", describe(loaded.error()));
         return !dryRun;
     }
-    if (!powerShouldUnloadGpu(config, sessionEco))
-        return false;
     const auto unloaded = gpuUnload(paths, dryRun);
     if (unloaded)
         return false;
@@ -162,8 +159,8 @@ void applyPpdTrickle(const Config& config, bool dryRun) {
         logWarn("failed to {} the trickle_charge action", enable ? "enable" : "disable");
 }
 
-void printAppliedSummary(const Config& config, PowerSource source, bool sessionEco) {
-    std::string_view gpuText = sessionEco ? "eco" : "session-normal";
+void printAppliedSummary(const Config& config, PowerSource source) {
+    std::string_view gpuText = powerShouldUnloadGpu(config, source) ? "unload" : "keep";
     std::println(stderr,
                  "applied: source={} profile={} mode={} gpu={}",
                  sourceName(source),
@@ -185,14 +182,13 @@ std::expected<void, Error> applyPolicy(const Config& config,
     if (const auto pmResult = pmApply(config, sysfsRoot, source, dryRun); !pmResult)
         logWarn("pm step failed: {}", describe(pmResult.error()));
 
-    const bool sessionEco = sessionIsEco(sessionIncludePath());
-    const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun, sessionEco);
+    const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun, source);
     applyPpdTrickle(config, dryRun);
 
     if (config.notify && !dryRun && !profileFailed && !gpuFailed)
         notifyApplied(config, source);
     if (!dryRun && !profileFailed && !gpuFailed)
-        printAppliedSummary(config, source, sessionEco);
+        printAppliedSummary(config, source);
 
     if (profileFailed || gpuFailed)
         return std::unexpected(Error::Spawn);

@@ -26,11 +26,10 @@ namespace {
 using niri_powerctl::cli::Globals;
 
 std::optional<std::string_view> suggestCommand(std::string_view name) {
-    static constexpr std::array<std::string_view, 10> COMMANDS{
+    static constexpr std::array<std::string_view, 9> COMMANDS{
         "status",
         "policy",
         "display",
-        "session",
         "gpu",
         "watch",
         "config",
@@ -252,8 +251,6 @@ int dispatch(const Invocation& invocation, std::string_view program) {
         return commandPolicy(invocation.globals, *config, arguments, program);
     if (invocation.command == "display")
         return commandDisplay(invocation.globals, *config, arguments, program);
-    if (invocation.command == "session")
-        return commandSession(invocation.globals, *config, arguments, program);
     if (invocation.command == "config")
         return commandConfig(*config, arguments, program);
     if (invocation.command == "completion")

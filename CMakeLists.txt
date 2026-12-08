@@ -42,7 +42,6 @@ add_library(niri-powerctl_core STATIC
     src/json.cpp
     src/niri.cpp
     src/display.cpp
-    src/session.cpp
     src/notify.cpp
     src/gpu.cpp
     src/pm.cpp
@@ -61,7 +60,6 @@ add_executable(niri-powerctl
     src/cli/common.cpp
     src/cli/policy.cpp
     src/cli/display.cpp
-    src/cli/session.cpp
     src/cli/gpu.cpp
     src/cli/config.cpp
     src/cli/watch.cpp
@@ -121,7 +119,6 @@ if(BUILD_TESTING)
         test_watch
         test_niri
         test_display
-        test_session
         test_gpu
         test_pm
         test_helper

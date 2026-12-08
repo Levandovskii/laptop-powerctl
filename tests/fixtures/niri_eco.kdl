@@ -1,4 +1,0 @@
-debug {
-    ignore-drm-device "/dev/dri/card1"
-    ignore-drm-device "/dev/dri/renderD129"
-}

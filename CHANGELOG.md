@@ -4,6 +4,19 @@ All notable changes to niri-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- GPU unloading is driven by `GPU_ECO` and the power source: with `GPU_ECO=1`
+  the policy powers the discrete GPU off on battery, and on AC it completes a
+  partial NVIDIA stack.
+
+### Removed
+
+- The `session` command and the generated `~/.config/niri/power-mode.kdl`
+  include with its `ignore-drm-device` entries.
+
 ## [0.3.1] - 2026-11-30
 
 ### Added

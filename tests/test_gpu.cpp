@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "niri-powerctl/gpu.hpp"
-#include "niri-powerctl/session.hpp"
 
 namespace {
 
@@ -367,14 +366,4 @@ TEST_CASE("integrated gpu is ignored") {
 
     const auto detected = niri_powerctl::gpuDetect(tree.paths());
     REQUIRE(detected.vendor == niri_powerctl::GpuVendor::None);
-}
-
-TEST_CASE("eco include uses detected nodes") {
-    const std::vector<std::string> nodes{"/dev/dri/card2", "/dev/dri/renderD130"};
-    REQUIRE(niri_powerctl::sessionContent(true, nodes) ==
-            "// managed by niri-powerctl: eco\n"
-            "debug {\n"
-            "    ignore-drm-device \"/dev/dri/card2\"\n"
-            "    ignore-drm-device \"/dev/dri/renderD130\"\n"
-            "}\n");
 }
