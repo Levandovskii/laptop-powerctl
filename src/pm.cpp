@@ -332,8 +332,10 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     const GpuDevice& device = *detected;
     if (device.power == GpuPowerState::D3cold)
         return {};
-    if (!acpiPathValid(device.acpiPath) || !acpiCallAvailable(paths))
+    if (!acpiPathValid(device.acpiPath))
         return std::unexpected(Error::Unsupported);
+    if (const auto ensured = acpiCallEnsure(paths); !ensured)
+        return ensured;
     const auto busy = gpuBusyPids(paths);
     if (!busy)
         return std::unexpected(busy.error());
@@ -394,8 +396,10 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
     const GpuDevice& device = *detected;
     if (device.power != GpuPowerState::D3cold)
         return {};
-    if (!acpiPathValid(device.acpiPath) || !acpiCallAvailable(paths))
+    if (!acpiPathValid(device.acpiPath))
         return std::unexpected(Error::Unsupported);
+    if (const auto ensured = acpiCallEnsure(paths); !ensured)
+        return ensured;
     const auto called = acpiCall(paths, device.acpiPath, "._ON");
     if (!called)
         return called;
@@ -512,8 +516,12 @@ std::expected<void, Error> helperUsbAutosuspend(const std::filesystem::path& sys
     for (const auto& entry : iterator) {
         const auto relative =
             std::filesystem::path{"bus/usb/devices"} / entry.path().filename() / "power/control";
-        if (!writeSysfs(sysfsRoot, relative.string(), value))
+        if (!sysfsExists(sysfsRoot, relative.string()))
+            continue;
+        if (!writeSysfs(sysfsRoot, relative.string(), value)) {
+            std::println(stderr, "cannot write {}", relative.string());
             failures = true;
+        }
     }
     return failures ? std::unexpected(Error::Io) : std::expected<void, Error>{};
 }

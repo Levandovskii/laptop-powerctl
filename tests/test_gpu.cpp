@@ -596,9 +596,8 @@ TEST_CASE("gpu method resolution follows the configuration") {
 
     std::filesystem::remove(tree.proc / "acpi/call");
     config.gpuOffMethod = "acpi";
-    const auto missingCall = laptop_powerctl::gpuResolveMethod(tree.paths(), config);
-    REQUIRE_FALSE(missingCall.has_value());
-    REQUIRE(missingCall.error() == laptop_powerctl::Error::Unsupported);
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), config) ==
+            laptop_powerctl::GpuOffMethod::Acpi);
 }
 
 TEST_CASE("runtime d3 is the only automatic method") {
@@ -665,11 +664,22 @@ TEST_CASE("readiness reports a missing power method") {
     readiness =
         laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
     REQUIRE(readiness.reason == "no-pr3");
+}
 
+TEST_CASE("acpi readiness does not need a loaded acpi_call module") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    const auto paths = tree.paths();
+    auto config = laptop_powerctl::Config{};
     config.gpuOffMethod = "acpi";
-    readiness =
+    REQUIRE_FALSE(std::filesystem::exists(tree.proc / "acpi/call"));
+
+    const auto readiness =
         laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
-    REQUIRE(readiness.reason == "acpi-call-missing");
+    REQUIRE(readiness.method == laptop_powerctl::GpuOffMethod::Acpi);
+    REQUIRE(readiness.safeToOff);
+    REQUIRE(readiness.reason.empty());
 }
 
 TEST_CASE("busy pids follow the device number") {

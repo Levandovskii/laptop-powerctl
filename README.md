@@ -55,11 +55,11 @@ user steps that are still missing.
 
 `install.sh` installs an OpenRC oneshot that applies the policy once at boot,
 before the display manager. The discrete GPU is then already off when a
-compositor starts, so its DRM nodes never appear. Add the service to the boot
-runlevel once:
+compositor starts, so its DRM nodes never appear. Add the service to the
+default runlevel once:
 
 ```sh
-rc-update add laptop-powerctl-boot boot
+rc-update add laptop-powerctl-boot default
 ```
 
 The oneshot covers boot only. The user session starts the watch, which follows

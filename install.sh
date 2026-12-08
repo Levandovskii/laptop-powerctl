@@ -63,14 +63,14 @@ init_script_installed() {
 report_boot_service() {
     init_script_installed || return 0
     command -v rc-update >/dev/null 2>&1 || return 0
-    if rc-update show boot 2>/dev/null | grep -q laptop-powerctl-boot; then
+    if rc-update show default 2>/dev/null | grep -q laptop-powerctl-boot; then
         return 0
     fi
     cat <<EOF
 
-To apply the power policy once at boot, add the oneshot to the boot runlevel:
+To apply the power policy once at boot, add the oneshot to the default runlevel:
 
-  rc-update add laptop-powerctl-boot boot
+  rc-update add laptop-powerctl-boot default
 EOF
 }
 

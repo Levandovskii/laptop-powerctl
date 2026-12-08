@@ -9,8 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - An OpenRC oneshot, `laptop-powerctl-boot`, applies the power policy once at
-  boot before the display manager starts, so the discrete GPU is already off
-  when a compositor starts. `install.sh` reports the missing `rc-update` step.
+  boot in the default runlevel before the display manager starts, so the
+  discrete GPU is already off when a compositor starts. It runs after
+  `power-profiles-daemon`, and `install.sh` reports the missing `rc-update`
+  step.
 - `HOOK_ON_AC` and `HOOK_ON_BATTERY` run a shell command after the built-in
   settings for the resolved power source; `HOOK_TIMEOUT` caps it at 10 seconds
   by default. Hooks are skipped as root, and a failing hook marks the policy
@@ -40,6 +42,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The helper loads `acpi_call` with modprobe when `/proc/acpi/call` is absent, so
+  `GPU_OFF_METHOD=acpi` works on a fresh boot.
+- `usb-autosuspend` skips USB devices that disappear during boot instead of
+  failing the whole policy, and names the device on a real write error.
+- `status` prints the GPU state, power and method on one line.
 - `install.sh --uninstall` also removes the last file listed in the install
   manifest; that entry was skipped when it had no trailing newline.
 

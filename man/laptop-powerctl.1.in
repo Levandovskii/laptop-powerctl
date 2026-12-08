@@ -83,7 +83,6 @@ no driver is bound to any function and no process holds a device node. reason is
 case, otherwise it is a short cause such as
 .BR no-pr3 ,
 .BR no-acpi-path ,
-.BR acpi-call-missing ,
 .BR busy ,
 .B driver-bound
 or
@@ -356,7 +355,7 @@ System configuration.
 .I /etc/init.d/laptop-powerctl-boot
 OpenRC oneshot that runs
 .B "laptop-powerctl policy apply --source auto"
-once at boot, before the display manager.
+once at boot in the default runlevel, before the display manager.
 .TP
 .I ~/.config/laptop-powerctl/config
 User configuration, overrides the system file.

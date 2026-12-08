@@ -147,6 +147,38 @@ TEST_CASE("acpi call availability follows the proc root") {
     REQUIRE_FALSE(laptop_powerctl::acpiCallAvailable(paths));
 }
 
+TEST_CASE("acpi call ensure does not load a present module") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_acpi";
+    paths.modprobePath = "tests/fixtures/no_such_modprobe";
+
+    REQUIRE(laptop_powerctl::acpiCallEnsure(paths).has_value());
+}
+
+TEST_CASE("acpi call ensure reports an unavailable module") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_empty";
+    paths.modprobePath = "tests/fixtures/no_such_modprobe";
+
+    const auto result = laptop_powerctl::acpiCallEnsure(paths);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+}
+
+TEST_CASE("acpi call ensure loads the module through modprobe") {
+    const TempDir dir;
+    const auto log = dir.path / "modprobe.log";
+    writeScript(dir.path / "modprobe", "printf '%s\\n' \"$*\" >> \"$MODPROBE_LOG\"\nexit 0\n");
+    std::filesystem::create_directories(dir.path / "proc");
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = dir.path / "proc";
+    paths.modprobePath = dir.path / "modprobe";
+    const EnvGuard logGuard{"MODPROBE_LOG", log.string()};
+
+    REQUIRE_FALSE(laptop_powerctl::acpiCallEnsure(paths).has_value());
+    REQUIRE(readFile(log) == "acpi_call\n");
+}
+
 TEST_CASE("acpi call accepts a successful result") {
     laptop_powerctl::GpuPaths paths;
     paths.procRoot = "tests/fixtures/proc_acpi";
@@ -352,4 +384,32 @@ TEST_CASE("helper usb autosuspend writes every usb control file") {
     value = laptop_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
     REQUIRE(value.has_value());
     REQUIRE(*value == "on");
+}
+
+TEST_CASE("helper usb autosuspend skips a device without a control file") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto control = root / "bus/usb/devices/1-1/power/control";
+    std::filesystem::create_directories(control.parent_path());
+    {
+        std::ofstream{control} << "on\n";
+    }
+    std::filesystem::create_directories(root / "bus/usb/devices/1-2");
+
+    REQUIRE(laptop_powerctl::helperUsbAutosuspend(root, true).has_value());
+    const auto value = laptop_powerctl::readSysfs(root, "bus/usb/devices/1-1/power/control");
+    REQUIRE(value.has_value());
+    REQUIRE(*value == "auto");
+}
+
+TEST_CASE("helper usb autosuspend reports a real write failure") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto control = root / "bus/usb/devices/1-1/power/control";
+    std::filesystem::create_directories(control.parent_path());
+    std::filesystem::create_symlink("/dev/full", control);
+
+    const auto result = laptop_powerctl::helperUsbAutosuspend(root, true);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Io);
 }

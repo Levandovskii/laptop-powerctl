@@ -37,6 +37,7 @@ struct GpuPaths {
     std::filesystem::path devRoot{"/dev"};
     std::filesystem::path pinPath;
     std::filesystem::path helperPath{helperExecutable()};
+    std::filesystem::path modprobePath{"/sbin/modprobe"};
 };
 
 struct GpuReadiness {

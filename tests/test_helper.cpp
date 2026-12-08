@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <sys/wait.h>
@@ -38,6 +39,35 @@ std::string readText(const std::filesystem::path& path) {
 void writeText(const std::filesystem::path& path, std::string_view text) {
     std::ofstream file{path, std::ios::binary | std::ios::trunc};
     file.write(text.data(), static_cast<std::streamsize>(text.size()));
+}
+
+std::filesystem::path makeTempDir(std::string_view prefix) {
+    const auto pattern =
+        (std::filesystem::temp_directory_path() / (std::string{prefix} + "-XXXXXX")).string();
+    std::vector<char> buffer(pattern.begin(), pattern.end());
+    buffer.push_back('\0');
+    const char* created = mkdtemp(buffer.data());
+    if (created == nullptr)
+        throw std::runtime_error("mkdtemp failed");
+    return std::filesystem::path{created};
+}
+
+struct TempDir {
+    std::filesystem::path path;
+
+    TempDir() : path{makeTempDir("laptop-powerctl-helper-test")} {
+    }
+
+    ~TempDir() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+};
+
+void writeScript(const std::filesystem::path& path, std::string_view body) {
+    std::filesystem::create_directories(path.parent_path());
+    writeText(path, body);
+    std::filesystem::permissions(path, std::filesystem::perms::owner_all);
 }
 
 struct SavedFile {
@@ -102,10 +132,28 @@ TEST_CASE("helper refuses to unload a busy gpu") {
 }
 
 TEST_CASE("helper gpu off needs an acpi call node") {
-    const auto paths = fixturePaths("sys_acpi_loaded", "proc_empty");
+    auto paths = fixturePaths("sys_acpi_loaded", "proc_empty");
+    paths.modprobePath = FIXTURES / "no_such_modprobe";
     const auto result = laptop_powerctl::helperGpuOff(paths);
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    REQUIRE(std::filesystem::exists(FIXTURES / "sys_acpi_loaded/module/nvidia_drm"));
+}
+
+TEST_CASE("helper gpu off loads acpi_call before touching modules") {
+    TempDir directory;
+    const auto log = directory.path / "modprobe.log";
+    const auto modprobe = directory.path / "modprobe";
+    writeScript(modprobe, "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$MODPROBE_LOG\"\nexit 1\n");
+    auto paths = fixturePaths("sys_acpi_loaded", "proc_empty");
+    paths.modprobePath = modprobe;
+    setenv("MODPROBE_LOG", log.string().c_str(), 1);
+
+    const auto result = laptop_powerctl::helperGpuOff(paths);
+    unsetenv("MODPROBE_LOG");
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    REQUIRE(readText(log) == "acpi_call\n");
     REQUIRE(std::filesystem::exists(FIXTURES / "sys_acpi_loaded/module/nvidia_drm"));
 }
 

@@ -13,7 +13,9 @@
 
 namespace {
 
-std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
+std::string captureStatus(const std::filesystem::path& sysfsRoot,
+                          const laptop_powerctl::Config& config,
+                          bool json) {
     const auto path = std::filesystem::temp_directory_path() /
                       ("laptop-powerctl-status-" + std::to_string(::getpid()) + ".json");
     std::fflush(stdout);
@@ -24,7 +26,7 @@ std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
         ::close(descriptor);
     }
     unsetenv("NIRI_SOCKET");
-    const auto result = laptop_powerctl::printStatus(sysfsRoot, laptop_powerctl::Config{}, true);
+    const auto result = laptop_powerctl::printStatus(sysfsRoot, config, json);
     std::fflush(stdout);
     if (saved >= 0) {
         ::dup2(saved, STDOUT_FILENO);
@@ -37,6 +39,10 @@ std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
     std::error_code error;
     std::filesystem::remove(path, error);
     return text;
+}
+
+std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
+    return captureStatus(sysfsRoot, laptop_powerctl::Config{}, true);
 }
 
 }
@@ -67,4 +73,14 @@ TEST_CASE("status reports the gpu power state and method") {
     REQUIRE(text.find("\"gpu\":\"none\"") != std::string::npos);
     REQUIRE(text.find("\"power_state\":\"unknown\"") != std::string::npos);
     REQUIRE(text.find("\"method\":\"none\"") != std::string::npos);
+}
+
+TEST_CASE("human status merges the gpu state, power and method") {
+    auto config = laptop_powerctl::Config{};
+    config.gpuOffMethod = "acpi";
+    const auto text = captureStatus("tests/fixtures/sys_gpu_unloaded", config, false);
+    REQUIRE(text.find("gpu: ") != std::string::npos);
+    REQUIRE(text.find("unloaded (D3cold, method acpi)") != std::string::npos);
+    REQUIRE(text.find("power_state:") == std::string::npos);
+    REQUIRE(text.find("\nmethod:") == std::string::npos);
 }

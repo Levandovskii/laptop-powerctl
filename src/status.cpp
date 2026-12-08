@@ -201,11 +201,11 @@ void printHumanStatus(const StatusReport& report) {
 
     const bool gpuActive =
         report.gpu == "loaded" || report.gpu == "partial" || report.gpu == "active";
-    std::println("gpu: {}",
+    std::println("gpu: {} ({}, method {})",
                  gpuActive ? paintOut(std::string{markerOn()} + " " + report.gpu, COLOR_YELLOW)
-                           : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN));
-    std::println("power_state: {}", gpuPowerStateName(report.gpuPower));
-    std::println("method: {}", gpuMethodName(report.gpuMethod));
+                           : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN),
+                 gpuPowerStateName(report.gpuPower),
+                 gpuMethodName(report.gpuMethod));
 
     if (!report.chargeTypes) {
         std::println("charge_type: absent");

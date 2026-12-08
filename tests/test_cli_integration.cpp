@@ -266,14 +266,10 @@ TEST_CASE("gpu status reports the resolved acpi method") {
     REQUIRE(status->text.find("\"acpi_path\":\"\\\\_SB_.PC00.PEG1.PEGP\"") != std::string::npos);
     REQUIRE(status->text.find("\"functions\":[\"0000:01:00.0\"]") != std::string::npos);
     const bool holders = status->text.find("\"busy\":[]") == std::string::npos;
-    if (std::filesystem::exists("/proc/acpi/call")) {
-        REQUIRE(status->text.find(holders ? "\"reason\":\"busy\"" : "\"reason\":\"\"") !=
-                std::string::npos);
-        REQUIRE(status->text.find(holders ? "\"safe_to_off\":false" : "\"safe_to_off\":true") !=
-                std::string::npos);
-    } else {
-        REQUIRE(status->text.find("\"reason\":\"acpi-call-missing\"") != std::string::npos);
-    }
+    REQUIRE(status->text.find(holders ? "\"reason\":\"busy\"" : "\"reason\":\"\"") !=
+            std::string::npos);
+    REQUIRE(status->text.find(holders ? "\"safe_to_off\":false" : "\"safe_to_off\":true") !=
+            std::string::npos);
 }
 
 TEST_CASE("gpu status reports device holders as busy") {
@@ -305,18 +301,24 @@ TEST_CASE("gpu status reports device holders as busy") {
 TEST_CASE("gpu power and module commands use the configured method") {
     const CliEnv env;
     const auto acpi = makeGpuSysfs(env.dir.path / "acpi", "0x10de", true, true, false);
-    if (hasGpuHolders(env, env.config, acpi)) {
-        const auto off = env.run(
-            {"--config", env.config.string(), "--root", acpi.string(), "gpu", "off", "--dry-run"});
-        REQUIRE(off.has_value());
-        REQUIRE(off->status == (std::filesystem::exists("/proc/acpi/call") ? 3 : 1));
-        const auto unload =
-            env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "unload"});
-        REQUIRE(unload.has_value());
-        REQUIRE(unload->status == 3);
-        return;
+    const bool holders = hasGpuHolders(env, env.config, acpi);
+
+    const auto off = env.run(
+        {"--config", env.config.string(), "--root", acpi.string(), "gpu", "off", "--dry-run"});
+    REQUIRE(off.has_value());
+    if (holders) {
+        REQUIRE(off->status == 3);
+    } else {
+        REQUIRE(off->status == 0);
+        REQUIRE(off->text.find("gpu-off") != std::string::npos);
     }
-    if (std::filesystem::exists("/proc/acpi/call")) {
+
+    const auto unload =
+        env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "unload"});
+    REQUIRE(unload.has_value());
+    REQUIRE(unload->status == (holders ? 3 : 0));
+
+    if (!holders) {
         const auto on = env.run(
             {"--config", env.config.string(), "--root", acpi.string(), "gpu", "on", "--dry-run"});
         REQUIRE(on.has_value());
@@ -324,24 +326,12 @@ TEST_CASE("gpu power and module commands use the configured method") {
         REQUIRE(on->text.find("gpu-on") != std::string::npos);
         REQUIRE(on->text.find(env.helper.string()) != std::string::npos);
 
-        const auto off = env.run(
-            {"--config", env.config.string(), "--root", acpi.string(), "gpu", "off", "--dry-run"});
-        REQUIRE(off.has_value());
-        REQUIRE(off->status == 0);
-        REQUIRE(off->text.find("gpu-off") != std::string::npos);
-
         const auto applied =
             env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "off"});
         REQUIRE(applied.has_value());
         REQUIRE(applied->status == 0);
         REQUIRE(env.log(env.helperLog).find("gpu-off") != std::string::npos);
     }
-
-    const auto unload =
-        env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "unload"});
-    REQUIRE(unload.has_value());
-    REQUIRE(unload->status == 0);
-    REQUIRE(env.log(env.helperLog).find("gpu-unload") != std::string::npos);
 
     const auto load =
         env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "load"});

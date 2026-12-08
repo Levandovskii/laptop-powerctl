@@ -313,8 +313,7 @@ bool runtimePmSupported(const GpuDevice& device) {
     return device.vendor == GpuVendor::Amd || device.runtimeD3;
 }
 
-std::expected<GpuOffMethod, Error>
-resolveMethod(const GpuPaths& paths, const Config& config, const GpuDevice& device) {
+std::expected<GpuOffMethod, Error> resolveMethod(const Config& config, const GpuDevice& device) {
     if (config.gpuOffMethod == "none")
         return GpuOffMethod::None;
     if (config.gpuOffMethod == "runtime-pm") {
@@ -323,7 +322,7 @@ resolveMethod(const GpuPaths& paths, const Config& config, const GpuDevice& devi
         return std::unexpected(Error::Unsupported);
     }
     if (config.gpuOffMethod == "acpi") {
-        if (!acpiPathValid(device.acpiPath) || !acpiCallAvailable(paths))
+        if (!acpiPathValid(device.acpiPath))
             return std::unexpected(Error::Unsupported);
         return GpuOffMethod::Acpi;
     }
@@ -332,16 +331,11 @@ resolveMethod(const GpuPaths& paths, const Config& config, const GpuDevice& devi
     return GpuOffMethod::None;
 }
 
-std::string
-offUnavailableReason(const GpuPaths& paths, const Config& config, const GpuDevice& device) {
+std::string offUnavailableReason(const Config& config, const GpuDevice& device) {
     if (config.gpuOffMethod == "none")
         return "method-none";
-    if (config.gpuOffMethod == "acpi") {
-        if (!acpiPathValid(device.acpiPath))
-            return "no-acpi-path";
-        if (!acpiCallAvailable(paths))
-            return "acpi-call-missing";
-    }
+    if (config.gpuOffMethod == "acpi" && !acpiPathValid(device.acpiPath))
+        return "no-acpi-path";
     if (config.gpuOffMethod == "runtime-pm")
         return "no-pr3";
     return "method-none";
@@ -365,17 +359,18 @@ std::expected<GpuOffMethod, Error> gpuResolveMethod(const GpuPaths& paths, const
         return std::unexpected(detected.error());
     if (detected->vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
-    return resolveMethod(paths, config, *detected);
+    return resolveMethod(config, *detected);
 }
 
 GpuReadiness gpuReadiness(const GpuPaths& paths,
                           const Config& config,
                           const GpuDevice& device,
                           std::span<const pid_t> busy) {
+    (void)paths;
     GpuReadiness readiness;
-    const auto method = resolveMethod(paths, config, device);
+    const auto method = resolveMethod(config, device);
     if (!method) {
-        readiness.reason = offUnavailableReason(paths, config, device);
+        readiness.reason = offUnavailableReason(config, device);
         return readiness;
     }
     readiness.method = *method;
@@ -691,9 +686,9 @@ gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ign
     const GpuDevice device = *detected;
     if (device.vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
-    const auto method = resolveMethod(paths, config, device);
+    const auto method = resolveMethod(config, device);
     if (!method || *method == GpuOffMethod::None) {
-        logWarn("cannot power off the dGPU: {}", offUnavailableReason(paths, config, device));
+        logWarn("cannot power off the dGPU: {}", offUnavailableReason(config, device));
         return std::unexpected(Error::Unsupported);
     }
     const auto busy = gpuBusyPids(paths);
@@ -751,9 +746,9 @@ std::expected<void, Error> gpuLoad(const GpuPaths& paths, const Config& config, 
     const GpuDevice device = *detected;
     if (device.vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
-    const auto method = resolveMethod(paths, config, device);
+    const auto method = resolveMethod(config, device);
     if (!method) {
-        logWarn("cannot power on the dGPU: {}", offUnavailableReason(paths, config, device));
+        logWarn("cannot power on the dGPU: {}", offUnavailableReason(config, device));
         return std::unexpected(Error::Unsupported);
     }
     if (*method == GpuOffMethod::Acpi)

@@ -5,6 +5,7 @@ description="Apply the laptop power policy once at boot"
 depend() {
     need localmount
     after udev udev-trigger modules
+    use power-profiles-daemon
     before display-manager
 }
 

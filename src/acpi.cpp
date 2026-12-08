@@ -5,8 +5,11 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <filesystem>
+#include <print>
 #include <string>
 #include <unistd.h>
+
+#include "laptop-powerctl/exec.hpp"
 
 namespace laptop_powerctl {
 namespace {
@@ -76,6 +79,17 @@ std::expected<std::string, Error> readResult(const std::filesystem::path& target
 bool acpiCallAvailable(const GpuPaths& paths) {
     std::error_code error;
     return std::filesystem::exists(paths.procRoot / "acpi/call", error);
+}
+
+std::expected<void, Error> acpiCallEnsure(const GpuPaths& paths) {
+    if (acpiCallAvailable(paths))
+        return {};
+    const std::array<std::string, 2> command{paths.modprobePath.string(), "acpi_call"};
+    const auto status = runCommandStatus(command);
+    if (status && *status == 0 && acpiCallAvailable(paths))
+        return {};
+    std::println(stderr, "cannot load acpi_call; install sys-power/acpi_call");
+    return std::unexpected(Error::Unsupported);
 }
 
 bool acpiPathValid(std::string_view path) {
