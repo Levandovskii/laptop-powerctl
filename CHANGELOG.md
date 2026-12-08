@@ -8,6 +8,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- An OpenRC oneshot, `laptop-powerctl-boot`, applies the power policy once at
+  boot before the display manager starts, so the discrete GPU is already off
+  when a compositor starts. `install.sh` reports the missing `rc-update` step.
 - `HOOK_ON_AC` and `HOOK_ON_BATTERY` run a shell command after the built-in
   settings for the resolved power source; `HOOK_TIMEOUT` caps it at 10 seconds
   by default. Hooks are skipped as root, and a failing hook marks the policy

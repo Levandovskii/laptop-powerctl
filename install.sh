@@ -53,6 +53,27 @@ run() {
     "$@"
 }
 
+init_script_installed() {
+    init_dir=$(sed -n 's/^LAPTOP_POWERCTL_SYSCONFDIR:PATH=//p' \
+        "$BUILD_DIR/CMakeCache.txt" 2>/dev/null || :)
+    [ -n "$init_dir" ] || init_dir=/etc
+    [ -f "$init_dir/init.d/laptop-powerctl-boot" ]
+}
+
+report_boot_service() {
+    init_script_installed || return 0
+    command -v rc-update >/dev/null 2>&1 || return 0
+    if rc-update show boot 2>/dev/null | grep -q laptop-powerctl-boot; then
+        return 0
+    fi
+    cat <<EOF
+
+To apply the power policy once at boot, add the oneshot to the boot runlevel:
+
+  rc-update add laptop-powerctl-boot boot
+EOF
+}
+
 while [ $# -gt 0 ]; do
     case $1 in
         --prefix)
@@ -268,6 +289,8 @@ fi
 
 echo
 echo "Installed laptop-powerctl in $PREFIX."
+
+report_boot_service
 
 if pgrep -f '[l]aptop-powerctl watch' >/dev/null 2>&1; then
     echo

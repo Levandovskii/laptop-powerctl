@@ -353,6 +353,11 @@ Watch polling interval, clamped to at least 200.
 .I /etc/laptop-powerctl.conf
 System configuration.
 .TP
+.I /etc/init.d/laptop-powerctl-boot
+OpenRC oneshot that runs
+.B "laptop-powerctl policy apply --source auto"
+once at boot, before the display manager.
+.TP
 .I ~/.config/laptop-powerctl/config
 User configuration, overrides the system file.
 .TP

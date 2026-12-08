@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+
+description="Apply the laptop power policy once at boot"
+
+depend() {
+    need localmount
+    after udev udev-trigger modules
+    before display-manager
+}
+
+start() {
+    ebegin "Applying the laptop power policy"
+    @CMAKE_INSTALL_FULL_BINDIR@/laptop-powerctl policy apply --source auto
+    eend $?
+}

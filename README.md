@@ -47,12 +47,24 @@ doas ./install.sh
 
 `install.sh` accepts `--prefix`, `--destdir`, `--build-dir`, `--uninstall`,
 `--purge`, `--dry-run` and `--help`. It installs the binaries, the setuid
-helper, the man page, completions, the hook example and
+helper, the man page, completions, the hook example, the OpenRC oneshot and
 `/etc/laptop-powerctl.conf`. It does not edit `~/.config`; it reports only the
 user steps that are still missing.
 
-The daemon is started by the compositor or by a service of your choice. For
-niri, add this line to `~/.config/niri/config.kdl` if it is missing:
+### Boot
+
+`install.sh` installs an OpenRC oneshot that applies the policy once at boot,
+before the display manager. The discrete GPU is then already off when a
+compositor starts, so its DRM nodes never appear. Add the service to the boot
+runlevel once:
+
+```sh
+rc-update add laptop-powerctl-boot boot
+```
+
+The oneshot covers boot only. The user session starts the watch, which follows
+AC and battery changes afterwards. For niri, add this line to
+`~/.config/niri/config.kdl` if it is missing:
 
 ```kdl
 spawn-at-startup "laptop-powerctl" "watch"

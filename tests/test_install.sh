@@ -27,6 +27,14 @@ test -x "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 sh -n "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 test -f "$STAGE/etc/laptop-powerctl.conf"
 
+CMAKE_PREFIX=$(sed -n 's/^CMAKE_INSTALL_PREFIX:PATH=//p' "$BUILD_DIR/CMakeCache.txt")
+test -n "$CMAKE_PREFIX"
+INIT_SCRIPT="$STAGE/etc/init.d/laptop-powerctl-boot"
+test -x "$INIT_SCRIPT"
+sh -n "$INIT_SCRIPT"
+test -x "$STAGE$CMAKE_PREFIX/bin/laptop-powerctl"
+grep -qF "$CMAKE_PREFIX/bin/laptop-powerctl policy apply --source auto" "$INIT_SCRIPT"
+
 printf 'SENTINEL\n' >> "$STAGE/etc/laptop-powerctl.conf"
 install_stage
 grep -q '^SENTINEL$' "$STAGE/etc/laptop-powerctl.conf"
@@ -36,6 +44,7 @@ test ! -e "$STAGE/usr/local/bin/laptop-powerctl"
 test ! -e "$STAGE/usr/local/bin/laptop-powerctl-helper"
 test ! -e "$STAGE/usr/local/bin/lpctl"
 test ! -e "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
+test ! -e "$STAGE/etc/init.d/laptop-powerctl-boot"
 test -f "$STAGE/etc/laptop-powerctl.conf"
 
 sh "$SRC_DIR/install.sh" --uninstall --purge --destdir "$STAGE" --build-dir "$BUILD_DIR" >/dev/null

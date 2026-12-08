@@ -33,6 +33,12 @@ configure_file(
     @ONLY
 )
 
+configure_file(
+    etc/init.d/laptop-powerctl-boot.in
+    ${CMAKE_BINARY_DIR}/init.d/laptop-powerctl-boot
+    @ONLY
+)
+
 add_library(laptop-powerctl_core STATIC
     src/error.cpp
     src/config.cpp
@@ -155,6 +161,12 @@ install(TARGETS laptop-powerctl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS laptop-powerctl-helper RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES "${CMAKE_BINARY_DIR}/man/laptop-powerctl.1"
         DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+install(FILES "${CMAKE_BINARY_DIR}/init.d/laptop-powerctl-boot"
+        DESTINATION ${LAPTOP_POWERCTL_SYSCONFDIR}/init.d
+        PERMISSIONS
+            OWNER_READ OWNER_WRITE OWNER_EXECUTE
+            GROUP_READ GROUP_EXECUTE
+            WORLD_READ WORLD_EXECUTE)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"
