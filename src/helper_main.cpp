@@ -16,14 +16,16 @@ int exitCodeFor(laptop_powerctl::Error error) {
         return 3;
     if (error == laptop_powerctl::Error::Invalid)
         return 2;
+    if (error == laptop_powerctl::Error::Unsupported)
+        return 4;
     return 1;
 }
 
 void printUsage(std::string_view program) {
     std::println(
         stderr,
-        "usage: {} gpu-off|gpu-on|gpu-pm <auto|on>|pm-set <key> <value>|profile-set <name>|"
-        "ppd-action <name> <on|off>|usb-autosuspend <auto|on>",
+        "usage: {} gpu-off|gpu-on|gpu-unload|gpu-load|gpu-pm <auto|on>|pm-set <key> <value>|"
+        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>",
         program);
 }
 
@@ -38,6 +40,18 @@ int handleGpuOff(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
 int handleGpuOn(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     (void)arguments;
     const auto result = laptop_powerctl::helperGpuOn(paths);
+    return result ? 0 : exitCodeFor(result.error());
+}
+
+int handleGpuUnload(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    (void)arguments;
+    const auto result = laptop_powerctl::helperGpuUnload(paths);
+    return result ? 0 : exitCodeFor(result.error());
+}
+
+int handleGpuLoad(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    (void)arguments;
+    const auto result = laptop_powerctl::helperGpuLoad(paths);
     return result ? 0 : exitCodeFor(result.error());
 }
 
@@ -90,6 +104,16 @@ constexpr Operation OP_GPU_ON{
     .argumentCount = 0,
     .run = handleGpuOn,
 };
+constexpr Operation OP_GPU_UNLOAD{
+    .name = "gpu-unload",
+    .argumentCount = 0,
+    .run = handleGpuUnload,
+};
+constexpr Operation OP_GPU_LOAD{
+    .name = "gpu-load",
+    .argumentCount = 0,
+    .run = handleGpuLoad,
+};
 constexpr Operation OP_PM_SET{
     .name = "pm-set",
     .argumentCount = 2,
@@ -118,6 +142,8 @@ constexpr Operation OP_USB_AUTOSUSPEND{
 constexpr std::array OPERATIONS{
     OP_GPU_OFF,
     OP_GPU_ON,
+    OP_GPU_UNLOAD,
+    OP_GPU_LOAD,
     OP_PM_SET,
     OP_GPU_PM,
     OP_PROFILE_SET,

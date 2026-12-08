@@ -89,33 +89,51 @@ std::expected<void, Error> applyProfile(const Config& config, PowerSource source
     return std::unexpected(Error::Spawn);
 }
 
-bool powerShouldUnloadGpu(const Config& config, PowerSource source) {
-    return config.gpuEco && source == PowerSource::Battery;
+GpuAction gpuActionFor(const Config& config, PowerSource source) {
+    std::string_view value;
+    switch (source) {
+    case PowerSource::Ac:
+        value = config.acGpu;
+        break;
+    case PowerSource::Battery:
+        value = config.batteryGpu;
+        break;
+    case PowerSource::Unknown:
+        return GpuAction::Keep;
+    }
+    if (value == "on")
+        return GpuAction::On;
+    if (value == "off")
+        return GpuAction::Off;
+    return GpuAction::Keep;
+}
+
+std::string_view gpuActionName(GpuAction action) {
+    switch (action) {
+    case GpuAction::On:
+        return "on";
+    case GpuAction::Off:
+        return "off";
+    case GpuAction::Keep:
+        return "keep";
+    }
+    return "keep";
 }
 
 bool applyGpuStep(const Config& config,
                   const std::filesystem::path& sysfsRoot,
                   bool dryRun,
                   PowerSource source) {
+    const GpuAction action = gpuActionFor(config, source);
+    if (action == GpuAction::Keep)
+        return false;
     GpuPaths paths = gpuPathsDefault();
     paths.sysfsRoot = sysfsRoot;
-    if (!powerShouldUnloadGpu(config, source)) {
-        if (gpuStateOf(paths) != GpuState::Partial)
-            return false;
-        const auto loaded = gpuLoad(paths, dryRun);
-        if (loaded)
-            return false;
-        logWarn("cannot finish loading the dGPU: {}", describe(loaded.error()));
-        return !dryRun;
-    }
-    const auto unloaded = gpuUnload(paths, dryRun);
-    if (unloaded)
+    const auto applied =
+        action == GpuAction::On ? gpuLoad(paths, config, dryRun) : gpuUnload(paths, config, dryRun);
+    if (applied)
         return false;
-    if (unloaded.error() == Error::Busy) {
-        logInfo("dGPU stays loaded: {}", describe(unloaded.error()));
-        return false;
-    }
-    logWarn("cannot unload the dGPU: {}", describe(unloaded.error()));
+    logWarn("cannot power the dGPU {}: {}", gpuActionName(action), describe(applied.error()));
     return !dryRun;
 }
 
@@ -187,7 +205,7 @@ applyHook(const Config& config, PowerSource source, bool dryRun, uid_t effective
 }
 
 void printAppliedSummary(const Config& config, PowerSource source, uid_t effectiveUid) {
-    std::string_view gpuText = powerShouldUnloadGpu(config, source) ? "unload" : "keep";
+    const std::string_view gpuText = gpuActionName(gpuActionFor(config, source));
     std::string_view hookText{"none"};
     if (!hookCommandFor(config, source).empty())
         hookText = hookRunsAsUser(effectiveUid) ? "ran" : "skipped (root)";
@@ -236,11 +254,14 @@ std::expected<void, Error> applyPolicy(const Config& config,
 void printPolicy(const Config& config, PowerSource source, bool json) {
     const std::string profile{profileFor(config, source)};
     if (json) {
-        std::println(R"({{"source":"{}","profile":"{}","gpu_eco":{},"hook_on_ac":"{}",)"
-                     R"("hook_on_battery":"{}","hook_timeout":{}}})",
+        std::println(R"({{"source":"{}","profile":"{}","gpu":"{}","ac_gpu":"{}",)"
+                     R"("battery_gpu":"{}","hook_on_ac":"{}","hook_on_battery":"{}",)"
+                     R"("hook_timeout":{}}})",
                      sourceName(source),
                      jsonEscape(profile),
-                     config.gpuEco,
+                     gpuActionName(gpuActionFor(config, source)),
+                     jsonEscape(config.acGpu),
+                     jsonEscape(config.batteryGpu),
                      jsonEscape(config.hookOnAc),
                      jsonEscape(config.hookOnBattery),
                      config.hookTimeout);
@@ -255,8 +276,10 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
         profileColor = COLOR_GREEN;
     }
     std::println("profile: {}", paintOut(profile, profileColor));
-    std::println("gpu_eco: {}",
-                 paintOut(config.gpuEco ? "on" : "off", config.gpuEco ? COLOR_GREEN : COLOR_DIM));
+    const std::string_view gpuAction = gpuActionName(gpuActionFor(config, source));
+    std::println("gpu: {}", paintOut(gpuAction, gpuAction == "keep" ? COLOR_DIM : COLOR_GREEN));
+    std::println("ac_gpu: {}", config.acGpu);
+    std::println("battery_gpu: {}", config.batteryGpu);
     std::println("hook_on_ac: {}", config.hookOnAc.empty() ? "none" : config.hookOnAc);
     std::println("hook_on_battery: {}",
                  config.hookOnBattery.empty() ? "none" : config.hookOnBattery);

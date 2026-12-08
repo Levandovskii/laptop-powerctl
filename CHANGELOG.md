@@ -15,12 +15,22 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `contrib/display-niri.sh`, installed as
   `share/laptop-powerctl/examples/display-niri.sh`, sets the refresh rate and VRR
   of the niri output from a hook.
+- `AC_GPU` and `BATTERY_GPU` (`on`, `off`, `keep`, default `keep`) choose the
+  GPU power action per source, and `GPU_OFF_METHOD` (`auto`, `runtime-pm`,
+  `acpi`, `none`, default `auto`) chooses how power is cut. `auto` never falls
+  back to ACPI.
+- `gpu load` and `gpu unload` load or unload the NVIDIA modules independently
+  of the power settings.
+- `gpu status` reports the resolved `method`, `safe_to_off` and a short
+  `reason`; `status` and `status --json` report the GPU `power_state` and
+  `method`.
 
 ### Changed
 
-- GPU unloading is driven by `GPU_ECO` and the power source: with `GPU_ECO=1`
-  the policy powers the discrete GPU off on battery, and on AC it completes a
-  partial NVIDIA stack.
+- GPU power is driven by `AC_GPU`, `BATTERY_GPU` and `GPU_OFF_METHOD` instead
+  of `GPU_ECO`. `gpu on` and `gpu off` cut or restore power; module loading and
+  unloading moved to `gpu load` and `gpu unload`. `gpu run` powers the device
+  on and off when a method resolves and falls back to modules otherwise.
 - The project is renamed to `laptop-powerctl`. The short symlink is now `lpctl`
   and the system configuration file is `/etc/laptop-powerctl.conf`; the niri
   compositor is no longer a requirement.
@@ -32,6 +42,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- `GPU_ECO`; an existing configuration that sets it now reports an unknown key
+  in `config validate`.
 - The `session` command and the generated `~/.config/niri/power-mode.kdl`
   include with its `ignore-drm-device` entries.
 - The `display` command and the niri output handling behind it; user hooks

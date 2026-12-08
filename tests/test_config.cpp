@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
+#include <fstream>
+#include <string>
+#include <unistd.h>
 
 #include "laptop-powerctl/config.hpp"
 
@@ -19,7 +22,53 @@ TEST_CASE("config defaults") {
     REQUIRE(config->hookOnBattery.empty());
     REQUIRE(config->hookTimeout == 10);
     REQUIRE(config->pollIntervalMs == 2000);
-    REQUIRE(config->gpuEco);
+    REQUIRE(config->acGpu == "keep");
+    REQUIRE(config->batteryGpu == "keep");
+    REQUIRE(config->gpuOffMethod == "auto");
+}
+
+TEST_CASE("gpu keys are parsed") {
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "gpu.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->acGpu == "on");
+    REQUIRE(config->batteryGpu == "off");
+    REQUIRE(config->gpuOffMethod == "acpi");
+    REQUIRE(config->origins.at("AC_GPU") == (FIXTURES / "gpu.conf").string());
+    REQUIRE(config->origins.at("GPU_OFF_METHOD") == (FIXTURES / "gpu.conf").string());
+}
+
+TEST_CASE("every gpu setting value is accepted") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-gpu-keys-" + std::to_string(::getpid()) + ".conf");
+    const auto load = [&path](const std::string& text) {
+        std::ofstream file{path};
+        file << text;
+        file.close();
+        return laptop_powerctl::loadConfig({path});
+    };
+    for (const std::string value : {"on", "off", "keep"}) {
+        const auto config = load("AC_GPU = " + value + "\n");
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys.empty());
+        REQUIRE(config->acGpu == value);
+    }
+    for (const std::string value : {"auto", "runtime-pm", "acpi", "none"}) {
+        const auto config = load("GPU_OFF_METHOD = " + value + "\n");
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys.empty());
+        REQUIRE(config->gpuOffMethod == value);
+    }
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("invalid gpu values are reported and keep the defaults") {
+    const auto config = laptop_powerctl::loadConfig({FIXTURES / "gpu_invalid.conf"});
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.size() == 2);
+    REQUIRE(config->invalidKeys.at(0) == "AC_GPU");
+    REQUIRE(config->invalidKeys.at(1) == "GPU_OFF_METHOD");
+    REQUIRE(config->acGpu == "keep");
+    REQUIRE(config->gpuOffMethod == "auto");
 }
 
 TEST_CASE("user layer overrides system layer") {
@@ -98,7 +147,6 @@ TEST_CASE("invalid profile values are reported") {
 TEST_CASE("booleans accept words") {
     const auto config = laptop_powerctl::loadConfig({FIXTURES / "booleans.conf"});
     REQUIRE(config.has_value());
-    REQUIRE_FALSE(config->gpuEco);
     REQUIRE(config->wifiPowerSave);
     REQUIRE(config->usbAutosuspend);
 }
@@ -113,4 +161,7 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->hookOnAc.empty());
     REQUIRE(config->hookOnBattery.empty());
     REQUIRE(config->hookTimeout == 10);
+    REQUIRE(config->acGpu == "keep");
+    REQUIRE(config->batteryGpu == "off");
+    REQUIRE(config->gpuOffMethod == "acpi");
 }

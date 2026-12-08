@@ -24,7 +24,7 @@ std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
         ::close(descriptor);
     }
     unsetenv("NIRI_SOCKET");
-    const auto result = laptop_powerctl::printStatus(sysfsRoot, true);
+    const auto result = laptop_powerctl::printStatus(sysfsRoot, laptop_powerctl::Config{}, true);
     std::fflush(stdout);
     if (saved >= 0) {
         ::dup2(saved, STDOUT_FILENO);
@@ -60,4 +60,11 @@ TEST_CASE("status finds a battery source through the supply type") {
     const auto text = captureStatusJson("tests/fixtures/sys_type_bat");
     REQUIRE(text.find("\"source\":\"battery\"") != std::string::npos);
     REQUIRE(text.find("\"capacity\":42") != std::string::npos);
+}
+
+TEST_CASE("status reports the gpu power state and method") {
+    const auto text = captureStatusJson("tests/fixtures/sys_type");
+    REQUIRE(text.find("\"gpu\":\"none\"") != std::string::npos);
+    REQUIRE(text.find("\"power_state\":\"unknown\"") != std::string::npos);
+    REQUIRE(text.find("\"method\":\"none\"") != std::string::npos);
 }

@@ -80,6 +80,28 @@ std::string readFile(const std::filesystem::path& path) {
     return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
 }
 
+std::filesystem::path makeGpuSysfs(const std::filesystem::path& root,
+                                   std::string_view vendor,
+                                   bool acpiPath,
+                                   bool modules,
+                                   bool driver) {
+    const auto sysfs = root / "sys";
+    const auto device = sysfs / "bus/pci/devices/0000:01:00.0";
+    writeFile(device / "vendor", std::string{vendor} + "\n");
+    writeFile(device / "class", "0x030000\n");
+    writeFile(device / "boot_vga", "0\n");
+    if (acpiPath)
+        writeFile(device / "firmware_node/path", "\\_SB_.PC00.PEG1.PEGP\n");
+    std::filesystem::create_directories(sysfs / "class/drm");
+    if (modules)
+        std::filesystem::create_directories(sysfs / "module/nvidia_drm");
+    if (driver) {
+        std::filesystem::create_directories(root / "drivers/nvidia");
+        std::filesystem::create_directory_symlink(root / "drivers/nvidia", device / "driver");
+    }
+    return sysfs;
+}
+
 struct CliEnv {
     TempDir dir;
     std::vector<std::unique_ptr<EnvGuard>> guards;
@@ -133,6 +155,7 @@ struct CliEnv {
                               "HOOK_ON_BATTERY = {}\n"
                               "HOOK_TIMEOUT = 5\n"
                               "TRICKLE_CHARGE = on\n"
+                              "GPU_OFF_METHOD = acpi\n"
                               "NOTIFY = 1\n"
                               "POLL_INTERVAL_MS = 2000\n",
                               hookOnAc,
@@ -215,35 +238,154 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(config->text.find("\"BATTERY_PROFILE\"") != std::string::npos);
     REQUIRE(config->text.find("\"HOOK_ON_AC\"") != std::string::npos);
     REQUIRE(config->text.find("\"HOOK_TIMEOUT\"") != std::string::npos);
+    REQUIRE(config->text.find("\"AC_GPU\"") != std::string::npos);
+    REQUIRE(config->text.find("\"BATTERY_GPU\"") != std::string::npos);
+    REQUIRE(config->text.find("\"GPU_OFF_METHOD\"") != std::string::npos);
+    REQUIRE(config->text.find("\"GPU_ECO\"") == std::string::npos);
 }
 
-TEST_CASE("gpu status and dry run use the detected device") {
+TEST_CASE("gpu status reports the resolved acpi method") {
     const CliEnv env;
-    const auto status = env.run({"--root", env.sysGpu.string(), "gpu", "status", "--json"});
+    const auto sysfs = makeGpuSysfs(env.dir.path / "acpi", "0x10de", true, true, false);
+    const auto status = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
     REQUIRE(status.has_value());
     REQUIRE(status->status == 0);
-    REQUIRE(status->text.find("\"state\":\"unloaded\"") != std::string::npos);
+    REQUIRE(status->text.find("\"state\":\"loaded\"") != std::string::npos);
     REQUIRE(status->text.find("\"vendor\":\"nvidia\"") != std::string::npos);
-    REQUIRE(status->text.find("\"mode\":\"acpi\"") != std::string::npos);
-    REQUIRE(status->text.find("\"power_state\":\"d3cold\"") != std::string::npos);
+    REQUIRE(status->text.find("\"method\":\"acpi\"") != std::string::npos);
     REQUIRE(status->text.find("\"acpi_path\":\"\\\\_SB_.PC00.PEG1.PEGP\"") != std::string::npos);
-    REQUIRE(status->text.find("\"functions\":[\"0000:01:00.0\",\"0000:01:00.1\"]") !=
-            std::string::npos);
+    REQUIRE(status->text.find("\"functions\":[\"0000:01:00.0\"]") != std::string::npos);
+    if (std::filesystem::exists("/proc/acpi/call")) {
+        REQUIRE(status->text.find("\"safe_to_off\":true") != std::string::npos);
+        REQUIRE(status->text.find("\"reason\":\"\"") != std::string::npos);
+    } else {
+        REQUIRE(status->text.find("\"reason\":\"acpi-call-missing\"") != std::string::npos);
+    }
+}
 
-    const auto on = env.run({"--root", env.sysGpu.string(), "gpu", "on", "--dry-run"});
-    REQUIRE(on.has_value());
-    REQUIRE(on->status == 0);
-    REQUIRE(on->text.find("gpu-on") != std::string::npos);
-    REQUIRE(on->text.find(env.helper.string()) != std::string::npos);
+TEST_CASE("gpu power and module commands use the configured method") {
+    const CliEnv env;
+    const auto acpi = makeGpuSysfs(env.dir.path / "acpi", "0x10de", true, true, false);
+    if (std::filesystem::exists("/proc/acpi/call")) {
+        const auto on = env.run(
+            {"--config", env.config.string(), "--root", acpi.string(), "gpu", "on", "--dry-run"});
+        REQUIRE(on.has_value());
+        REQUIRE(on->status == 0);
+        REQUIRE(on->text.find("gpu-on") != std::string::npos);
+        REQUIRE(on->text.find(env.helper.string()) != std::string::npos);
 
-    const auto off = env.run({"--root", env.sysGpu.string(), "gpu", "off", "--dry-run"});
+        const auto off = env.run(
+            {"--config", env.config.string(), "--root", acpi.string(), "gpu", "off", "--dry-run"});
+        REQUIRE(off.has_value());
+        REQUIRE(off->status == 0);
+        REQUIRE(off->text.find("gpu-off") != std::string::npos);
+
+        const auto applied =
+            env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "off"});
+        REQUIRE(applied.has_value());
+        REQUIRE(applied->status == 0);
+        REQUIRE(env.log(env.helperLog).find("gpu-off") != std::string::npos);
+    }
+
+    const auto unload =
+        env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "unload"});
+    REQUIRE(unload.has_value());
+    REQUIRE(unload->status == 0);
+    REQUIRE(env.log(env.helperLog).find("gpu-unload") != std::string::npos);
+
+    const auto load =
+        env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "load"});
+    REQUIRE(load.has_value());
+    REQUIRE(load->status == 0);
+    REQUIRE(env.log(env.helperLog).find("gpu-load") != std::string::npos);
+}
+
+TEST_CASE("gpu power follows runtime pm when configured") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "runtime", "0x1002", false, false, false);
+    const auto runtime = env.dir.path / "runtime.conf";
+    writeFile(runtime, "GPU_OFF_METHOD = runtime-pm\n");
+
+    const auto off = env.run(
+        {"--config", runtime.string(), "--root", sysfs.string(), "gpu", "off", "--dry-run"});
     REQUIRE(off.has_value());
     REQUIRE(off->status == 0);
+    REQUIRE(off->text.find("gpu-pm auto") != std::string::npos);
 
-    const auto run = env.run({"--root", env.sysGpu.string(), "gpu", "run", "true"});
+    const auto on =
+        env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "on", "--dry-run"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("gpu-pm on") != std::string::npos);
+
+    const auto applied =
+        env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "off"});
+    REQUIRE(applied.has_value());
+    REQUIRE(applied->status == 0);
+    REQUIRE(env.log(env.helperLog).find("gpu-pm auto") != std::string::npos);
+
+    const auto status = env.run(
+        {"--config", runtime.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(status->text.find("\"method\":\"runtime-pm\"") != std::string::npos);
+    REQUIRE(status->text.find("\"safe_to_off\":true") != std::string::npos);
+}
+
+TEST_CASE("gpu run powers on, runs and powers off") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "runtime", "0x1002", false, false, false);
+    const auto runtime = env.dir.path / "runtime.conf";
+    writeFile(runtime, "GPU_OFF_METHOD = runtime-pm\n");
+
+    const auto run = env.run({"--config",
+                              runtime.string(),
+                              "--root",
+                              sysfs.string(),
+                              "gpu",
+                              "run",
+                              "sh",
+                              "-c",
+                              "exit 7"});
     REQUIRE(run.has_value());
-    REQUIRE(run->status == 0);
-    REQUIRE(env.log(env.helperLog).find("gpu-on") != std::string::npos);
+    REQUIRE(run->status == 7);
+    const auto calls = env.log(env.helperLog);
+    const auto on = calls.find("gpu-pm on");
+    const auto off = calls.find("gpu-pm auto");
+    REQUIRE(on != std::string::npos);
+    REQUIRE(off != std::string::npos);
+    REQUIRE(on < off);
+}
+
+TEST_CASE("gpu status reports a missing method") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "plain", "0x10de", false, false, false);
+    const auto automatic = env.dir.path / "auto.conf";
+    writeFile(automatic, "GPU_OFF_METHOD = auto\n");
+    const auto status = env.run(
+        {"--config", automatic.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(status->text.find("\"method\":\"none\"") != std::string::npos);
+    REQUIRE(status->text.find("\"safe_to_off\":false") != std::string::npos);
+    REQUIRE(status->text.find("\"reason\":\"method-none\"") != std::string::npos);
+
+    const auto missingPath = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(missingPath.has_value());
+    REQUIRE(missingPath->status == 0);
+    REQUIRE(missingPath->text.find("\"reason\":\"no-acpi-path\"") != std::string::npos);
+
+    const auto bound = makeGpuSysfs(env.dir.path / "bound", "0x1002", false, false, true);
+    const auto runtime = env.dir.path / "runtime.conf";
+    writeFile(runtime, "GPU_OFF_METHOD = runtime-pm\n");
+    const auto boundStatus = env.run(
+        {"--config", runtime.string(), "--root", bound.string(), "gpu", "status", "--json"});
+    REQUIRE(boundStatus.has_value());
+    REQUIRE(boundStatus->status == 0);
+    REQUIRE(boundStatus->text.find("\"safe_to_off\":false") != std::string::npos);
+    REQUIRE(boundStatus->text.find("\"reason\":\"driver-bound\"") != std::string::npos);
 }
 
 TEST_CASE("an ambiguous gpu setup is an error") {

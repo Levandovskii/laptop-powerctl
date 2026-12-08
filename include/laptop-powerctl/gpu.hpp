@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "laptop-powerctl/config.hpp"
 #include "laptop-powerctl/error.hpp"
 #include "laptop-powerctl/paths.hpp"
 
@@ -15,12 +16,11 @@ namespace laptop_powerctl {
 
 enum class GpuState : std::uint8_t { Loaded, Partial, Unloaded, Unknown };
 enum class GpuVendor : std::uint8_t { None, Nvidia, Amd };
-enum class GpuOffMethod : std::uint8_t { Auto, RuntimePm, Acpi, None };
+enum class GpuOffMethod : std::uint8_t { RuntimePm, Acpi, None };
 enum class GpuPowerState : std::uint8_t { D0, D1, D2, D3hot, D3cold, Unknown };
 
 struct GpuDevice {
     GpuVendor vendor{GpuVendor::None};
-    GpuOffMethod mode{GpuOffMethod::None};
     GpuPowerState power{GpuPowerState::Unknown};
     std::filesystem::path pciPath;
     std::vector<std::filesystem::path> functions;
@@ -38,6 +38,12 @@ struct GpuPaths {
     std::filesystem::path helperPath{helperExecutable()};
 };
 
+struct GpuReadiness {
+    GpuOffMethod method{GpuOffMethod::None};
+    bool safeToOff{false};
+    std::string reason;
+};
+
 GpuPaths gpuPathsDefault();
 std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths);
 std::string_view gpuVendorName(GpuVendor vendor);
@@ -47,11 +53,19 @@ std::vector<std::string> gpuDrmNodes(const GpuDevice& device);
 GpuState gpuStateOf(const GpuPaths& paths);
 std::string_view gpuStateName(GpuState state);
 std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths);
+std::expected<GpuOffMethod, Error> gpuResolveMethod(const GpuPaths& paths, const Config& config);
+GpuReadiness gpuReadiness(const GpuPaths& paths,
+                          const Config& config,
+                          const GpuDevice& device,
+                          std::span<const pid_t> busy);
 bool gpuPinned(const GpuPaths& paths);
 std::expected<void, Error> gpuPinWrite(const GpuPaths& paths, bool pinned);
-std::expected<void, Error> gpuUnload(const GpuPaths& paths, bool dryRun);
-std::expected<void, Error> gpuLoad(const GpuPaths& paths, bool dryRun);
-std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::string> command);
+std::expected<void, Error> gpuUnload(const GpuPaths& paths, const Config& config, bool dryRun);
+std::expected<void, Error> gpuLoad(const GpuPaths& paths, const Config& config, bool dryRun);
+std::expected<void, Error> gpuUnloadModules(const GpuPaths& paths, bool dryRun);
+std::expected<void, Error> gpuLoadModules(const GpuPaths& paths, bool dryRun);
+std::expected<int, Error>
+gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string> command);
 std::vector<std::string> unloadOrder();
 std::vector<std::string> loadOrder();
 

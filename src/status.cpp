@@ -1,6 +1,8 @@
 #include "laptop-powerctl/status.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <format>
 #include <optional>
@@ -97,6 +99,8 @@ struct StatusReport {
     std::optional<std::string> profile;
     std::optional<std::string> chargeTypes;
     std::string gpu;
+    GpuOffMethod gpuMethod{GpuOffMethod::None};
+    GpuPowerState gpuPower{GpuPowerState::Unknown};
 };
 
 namespace {
@@ -109,7 +113,8 @@ std::optional<std::string> trimLine(std::string text) {
     return text;
 }
 
-std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sysfsRoot) {
+std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sysfsRoot,
+                                                 const Config& config) {
     StatusReport report;
     if (const auto mains = findPowerSupply(sysfsRoot, "Mains"))
         report.online = readOr(sysfsRoot, (*mains / "online").string());
@@ -138,17 +143,31 @@ std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sy
     } else {
         report.gpu = device->runtimeStatus.empty() ? "unknown" : device->runtimeStatus;
     }
+    report.gpuPower = device->power;
+    if (const auto method = gpuResolveMethod(gpuPaths, config))
+        report.gpuMethod = *method;
     return report;
+}
+
+std::string powerStateKey(GpuPowerState state) {
+    std::string name{gpuPowerStateName(state)};
+    std::ranges::transform(name, name.begin(), [](char symbol) {
+        return static_cast<char>(std::tolower(static_cast<unsigned char>(symbol)));
+    });
+    return name;
 }
 
 void printJsonStatus(const StatusReport& report) {
     std::println("{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},\"gpu\":\"{}\","
-                 "\"charge_types\":{},\"charge_type\":{}}}",
+                 "\"power_state\":\"{}\",\"method\":\"{}\",\"charge_types\":{},"
+                 "\"charge_type\":{}}}",
                  report.online ? sourceName(*report.online == "1") : "unknown",
                  report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
                  optionalString(report.state),
                  optionalString(report.profile),
                  report.gpu,
+                 powerStateKey(report.gpuPower),
+                 gpuMethodName(report.gpuMethod),
                  optionalString(report.chargeTypes),
                  report.chargeTypes ? optionalString(activeChargeType(*report.chargeTypes))
                                     : "null");
@@ -185,6 +204,8 @@ void printHumanStatus(const StatusReport& report) {
     std::println("gpu: {}",
                  gpuActive ? paintOut(std::string{markerOn()} + " " + report.gpu, COLOR_YELLOW)
                            : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN));
+    std::println("power_state: {}", gpuPowerStateName(report.gpuPower));
+    std::println("method: {}", gpuMethodName(report.gpuMethod));
 
     if (!report.chargeTypes) {
         std::println("charge_type: absent");
@@ -197,8 +218,9 @@ void printHumanStatus(const StatusReport& report) {
 
 }
 
-std::expected<void, Error> printStatus(const std::filesystem::path& sysfsRoot, bool json) {
-    const auto report = collectStatus(sysfsRoot);
+std::expected<void, Error>
+printStatus(const std::filesystem::path& sysfsRoot, const Config& config, bool json) {
+    const auto report = collectStatus(sysfsRoot, config);
     if (!report) {
         logError("cannot detect the dGPU: {}", describe(report.error()));
         return std::unexpected(report.error());

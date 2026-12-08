@@ -170,6 +170,7 @@ int parseCommandLine(int argc, char** argv, int startIndex, Invocation& invocati
 }
 
 int statusCommand(const Globals& globals,
+                  const laptop_powerctl::Config& config,
                   std::span<const std::string_view> arguments,
                   std::string_view program) {
     bool json{false};
@@ -182,7 +183,7 @@ int statusCommand(const Globals& globals,
             return 2;
         }
     }
-    const auto result = laptop_powerctl::printStatus(globals.sysfsRoot, json);
+    const auto result = laptop_powerctl::printStatus(globals.sysfsRoot, config, json);
     return result ? 0 : 1;
 }
 
@@ -200,14 +201,16 @@ int helpCommand(std::span<const std::string_view> arguments, std::string_view pr
     return 2;
 }
 
-int gpuRunAlias(const Globals& globals, std::span<const std::string_view> arguments) {
+int gpuRunAlias(const Globals& globals,
+                const laptop_powerctl::Config& config,
+                std::span<const std::string_view> arguments) {
     std::vector<std::string> child;
     child.reserve(arguments.size());
     for (const auto& argument : arguments)
         child.emplace_back(argument);
     laptop_powerctl::GpuPaths paths = laptop_powerctl::gpuPathsDefault();
     paths.sysfsRoot = globals.sysfsRoot;
-    const auto result = laptop_powerctl::gpuRun(paths, child);
+    const auto result = laptop_powerctl::gpuRun(paths, config, child);
     if (!result)
         return laptop_powerctl::cli::reportError(result.error(), "gpu-run failed");
     return *result;
@@ -244,7 +247,7 @@ int dispatch(const Invocation& invocation, std::string_view program) {
     laptop_powerctl::initColor(colorMode, isatty(STDOUT_FILENO) != 0, isatty(STDERR_FILENO) != 0);
 
     if (invocation.command == "status")
-        return statusCommand(invocation.globals, arguments, program);
+        return statusCommand(invocation.globals, *config, arguments, program);
     if (invocation.command == "policy")
         return commandPolicy(invocation.globals, *config, arguments, program);
     if (invocation.command == "config")
@@ -252,9 +255,9 @@ int dispatch(const Invocation& invocation, std::string_view program) {
     if (invocation.command == "completion")
         return commandCompletion(arguments, program);
     if (invocation.command == "gpu")
-        return commandGpu(invocation.globals, arguments, program);
+        return commandGpu(invocation.globals, *config, arguments, program);
     if (invocation.command == "gpu-run")
-        return gpuRunAlias(invocation.globals, arguments);
+        return gpuRunAlias(invocation.globals, *config, arguments);
     if (invocation.command == "watch")
         return commandWatch(invocation.globals, *config, arguments, program);
 

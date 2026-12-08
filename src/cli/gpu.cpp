@@ -78,24 +78,28 @@ std::string busyJson(const std::vector<pid_t>& busy) {
 
 void printGpuJson(const laptop_powerctl::GpuPaths& paths,
                   const laptop_powerctl::GpuDevice& device,
-                  const std::vector<pid_t>& busy) {
+                  const std::vector<pid_t>& busy,
+                  const laptop_powerctl::GpuReadiness& readiness) {
     std::println(
-        R"({{"state":"{}","vendor":"{}","mode":"{}","runtime":"{}","pinned":{},"busy":[{}],)"
-        R"("power_state":"{}","acpi_path":"{}","functions":[{}]}})",
+        R"({{"state":"{}","vendor":"{}","method":"{}","runtime":"{}","pinned":{},"busy":[{}],)"
+        R"("power_state":"{}","acpi_path":"{}","functions":[{}],"safe_to_off":{},"reason":"{}"}})",
         stateText(paths, device),
         laptop_powerctl::gpuVendorName(device.vendor),
-        laptop_powerctl::gpuMethodName(device.mode),
+        laptop_powerctl::gpuMethodName(readiness.method),
         device.runtimeStatus,
         laptop_powerctl::gpuPinned(paths),
         busyJson(busy),
         powerStateJson(device.power),
         laptop_powerctl::jsonEscape(device.acpiPath),
-        functionsJson(device));
+        functionsJson(device),
+        readiness.safeToOff,
+        laptop_powerctl::jsonEscape(readiness.reason));
 }
 
 void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                    const laptop_powerctl::GpuDevice& device,
-                   const std::vector<pid_t>& busy) {
+                   const std::vector<pid_t>& busy,
+                   const laptop_powerctl::GpuReadiness& readiness) {
     const std::string state = stateText(paths, device);
     const bool idle = state == "unloaded" || state == "suspended" || state == "none";
     std::println("state: {} {}",
@@ -103,7 +107,7 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                  laptop_powerctl::paintOut(
                      state, idle ? laptop_powerctl::COLOR_GREEN : laptop_powerctl::COLOR_YELLOW));
     std::println("vendor: {}", laptop_powerctl::gpuVendorName(device.vendor));
-    std::println("mode: {}", laptop_powerctl::gpuMethodName(device.mode));
+    std::println("method: {}", laptop_powerctl::gpuMethodName(readiness.method));
     if (!device.pciPath.empty())
         std::println("power: {}", laptop_powerctl::gpuPowerStateName(device.power));
     if (!device.acpiPath.empty())
@@ -124,7 +128,9 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
     }
 }
 
-int gpuStatus(const laptop_powerctl::GpuPaths& paths, bool json) {
+int gpuStatus(const laptop_powerctl::GpuPaths& paths,
+              const laptop_powerctl::Config& config,
+              bool json) {
     const auto detected = laptop_powerctl::gpuDetect(paths);
     if (!detected && detected.error() != laptop_powerctl::Error::NotFound) {
         return reportError(
@@ -135,20 +141,35 @@ int gpuStatus(const laptop_powerctl::GpuPaths& paths, bool json) {
     const auto busy = laptop_powerctl::gpuBusyPids(paths);
     if (!busy)
         return reportError(busy.error(), "cannot scan the processes that use the dGPU");
+    const auto readiness = laptop_powerctl::gpuReadiness(paths, config, device, *busy);
     if (json)
-        printGpuJson(paths, device, *busy);
+        printGpuJson(paths, device, *busy, readiness);
     else
-        printGpuHuman(paths, device, *busy);
+        printGpuHuman(paths, device, *busy, readiness);
     return 0;
 }
 
-int gpuPower(const laptop_powerctl::GpuPaths& paths, std::string_view action, bool dryRun) {
-    const bool load = action == "on";
-    const auto result =
-        load ? laptop_powerctl::gpuLoad(paths, dryRun) : laptop_powerctl::gpuUnload(paths, dryRun);
+int gpuPower(const laptop_powerctl::GpuPaths& paths,
+             const laptop_powerctl::Config& config,
+             std::string_view action,
+             bool dryRun) {
+    const bool powerOn = action == "on";
+    const auto result = powerOn ? laptop_powerctl::gpuLoad(paths, config, dryRun)
+                                : laptop_powerctl::gpuUnload(paths, config, dryRun);
     if (!result)
         return reportError(result.error(),
-                           load ? "cannot load the dGPU" : "cannot unload the dGPU");
+                           powerOn ? "cannot power on the dGPU" : "cannot power off the dGPU");
+    return 0;
+}
+
+int gpuModules(const laptop_powerctl::GpuPaths& paths, std::string_view action, bool dryRun) {
+    const bool load = action == "load";
+    const auto result = load ? laptop_powerctl::gpuLoadModules(paths, dryRun)
+                             : laptop_powerctl::gpuUnloadModules(paths, dryRun);
+    if (!result)
+        return reportError(result.error(),
+                           load ? "cannot load the dGPU modules"
+                                : "cannot unload the dGPU modules");
     return 0;
 }
 
@@ -166,12 +187,13 @@ int gpuPin(const laptop_powerctl::GpuPaths& paths,
 }
 
 int gpuRunCommand(const laptop_powerctl::GpuPaths& paths,
+                  const laptop_powerctl::Config& config,
                   std::span<const std::string_view> arguments) {
     std::vector<std::string> command;
     command.reserve(arguments.size());
     for (std::size_t index = 1; index < arguments.size(); ++index)
         command.emplace_back(arguments[index]);
-    const auto result = laptop_powerctl::gpuRun(paths, command);
+    const auto result = laptop_powerctl::gpuRun(paths, config, command);
     if (!result)
         return reportError(result.error(), "gpu run failed");
     return *result;
@@ -180,11 +202,13 @@ int gpuRunCommand(const laptop_powerctl::GpuPaths& paths,
 }
 
 int commandGpu(const Globals& globals,
+               const Config& config,
                std::span<const std::string_view> arguments,
                std::string_view program) {
     if (arguments.empty()) {
         std::println(stderr, "laptop-powerctl: error: missing gpu subcommand");
-        std::println(stderr, "usage: {} gpu <status|on|off|pin|run> [options]", program);
+        std::println(
+            stderr, "usage: {} gpu <status|on|off|load|unload|pin|run> [options]", program);
         return 2;
     }
     const std::string_view subcommand = arguments.front();
@@ -192,15 +216,17 @@ int commandGpu(const Globals& globals,
     paths.sysfsRoot = globals.sysfsRoot;
 
     if (subcommand == "run")
-        return gpuRunCommand(paths, arguments);
+        return gpuRunCommand(paths, config, arguments);
 
     GpuOptions options;
     if (const int code = parseGpuOptions(arguments, subcommand, options); code != 0)
         return code;
     if (subcommand == "status")
-        return gpuStatus(paths, options.json);
+        return gpuStatus(paths, config, options.json);
     if (subcommand == "on" || subcommand == "off")
-        return gpuPower(paths, subcommand, options.dryRun);
+        return gpuPower(paths, config, subcommand, options.dryRun);
+    if (subcommand == "load" || subcommand == "unload")
+        return gpuModules(paths, subcommand, options.dryRun);
     if (subcommand == "pin") {
         if (options.dryRun) {
             std::println(stderr, "laptop-powerctl: error: --dry-run is not supported for gpu pin");

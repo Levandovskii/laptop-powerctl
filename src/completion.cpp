@@ -26,6 +26,8 @@ const std::vector<std::string_view>& subcommands() {
         "show",
         "on",
         "off",
+        "load",
+        "unload",
         "pin",
         "run",
         "reload",
@@ -74,7 +76,8 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "            if [[ ${COMP_WORDS[2]} == run ]]; then\n"
                "                COMPREPLY=( $(compgen -c -- \"$cur\") )\n"
                "            else\n"
-               "                COMPREPLY=( $(compgen -W \"status on off pin run --json "
+               "                COMPREPLY=( $(compgen -W \"status on off load unload pin run "
+               "--json "
                "--dry-run\" "
                "-- \"$cur\") )\n"
                "            fi ;;\n"
@@ -126,11 +129,11 @@ _laptop_powerctl_policy() {
 _laptop_powerctl_gpu() {
     _arguments -C '1:gpu command:->command' '*:: :->args'
     case $state in
-        command) _values 'gpu command' status on off pin run ;;
+        command) _values 'gpu command' status on off load unload pin run ;;
         args)
             case $words[1] in
                 status) _arguments '--json[print JSON]' ;;
-                on|off) _arguments '--dry-run[print the actions without applying]' ;;
+                on|off|load|unload) _arguments '--dry-run[print the actions without applying]' ;;
                 pin) _values 'pin state' on off ;;
                 run)
                     if (( $#words == 2 )); then
@@ -230,9 +233,9 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from apply' -l dry-run -d 'print the actions without applying'
     complete -c $cmd -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from show' -l json -d 'print JSON'
 
-    complete -c $cmd -n '__fish_seen_subcommand_from gpu; and not __fish_seen_subcommand_from status on off pin run' -a 'status on off pin run' -d 'gpu command'
+    complete -c $cmd -n '__fish_seen_subcommand_from gpu; and not __fish_seen_subcommand_from status on off load unload pin run' -a 'status on off load unload pin run' -d 'gpu command'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from status' -l json -d 'print JSON'
-    complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from on off' -l dry-run -d 'print the actions without applying'
+    complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from on off load unload' -l dry-run -d 'print the actions without applying'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from pin' -a 'on off' -d 'pin state'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from run' -a '(__fish_complete_command)'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from run' -F

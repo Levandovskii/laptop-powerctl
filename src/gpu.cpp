@@ -19,6 +19,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "laptop-powerctl/acpi.hpp"
 #include "laptop-powerctl/exec.hpp"
 #include "laptop-powerctl/log.hpp"
 #include "laptop-powerctl/sysfs.hpp"
@@ -166,6 +167,8 @@ callHelper(const GpuPaths& paths, std::span<const std::string> operations, bool 
         return {};
     if (status == 3)
         return std::unexpected(Error::Busy);
+    if (status == 4)
+        return std::unexpected(Error::Unsupported);
     if (status == 2)
         return std::unexpected(Error::Invalid);
     return std::unexpected(Error::Spawn);
@@ -237,6 +240,8 @@ std::expected<GpuDevice, Error> detectPciDevice(const GpuPaths& paths) {
         device.acpiPath = *acpiPath;
     if (const auto powerState = readSysfs(device.pciPath, "power_state"))
         device.power = powerStateFrom(*powerState);
+    if (device.vendor == GpuVendor::Nvidia)
+        device.runtimeD3 = nvidiaRuntimeD3(paths, device.pciPath);
     const auto name = device.pciPath.filename().string();
     device.functions = pciFunctions(devices, name.substr(0, name.rfind('.')));
     return device;
@@ -262,29 +267,101 @@ void findDrmNodes(const GpuPaths& paths, GpuDevice& device) {
     }
 }
 
-void resolveOffMethod(const GpuPaths& paths, GpuDevice& device) {
-    if (device.vendor == GpuVendor::Amd) {
-        device.mode = GpuOffMethod::RuntimePm;
-        return;
-    }
-    device.runtimeD3 = nvidiaRuntimeD3(paths, device.pciPath);
-    if (device.runtimeD3) {
-        device.mode = GpuOffMethod::RuntimePm;
-    } else if (!device.acpiPath.empty()) {
-        device.mode = GpuOffMethod::Acpi;
-    } else {
-        device.mode = GpuOffMethod::None;
-    }
-}
-
 std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths) {
     const auto detected = detectPciDevice(paths);
     if (!detected)
         return std::unexpected(detected.error());
     GpuDevice device = *detected;
     findDrmNodes(paths, device);
-    resolveOffMethod(paths, device);
     return device;
+}
+
+namespace {
+
+bool runtimePmSupported(const GpuDevice& device) {
+    return device.vendor == GpuVendor::Amd || device.runtimeD3;
+}
+
+std::expected<GpuOffMethod, Error>
+resolveMethod(const GpuPaths& paths, const Config& config, const GpuDevice& device) {
+    if (config.gpuOffMethod == "none")
+        return GpuOffMethod::None;
+    if (config.gpuOffMethod == "runtime-pm") {
+        if (runtimePmSupported(device))
+            return GpuOffMethod::RuntimePm;
+        return std::unexpected(Error::Unsupported);
+    }
+    if (config.gpuOffMethod == "acpi") {
+        if (!acpiPathValid(device.acpiPath) || !acpiCallAvailable(paths))
+            return std::unexpected(Error::Unsupported);
+        return GpuOffMethod::Acpi;
+    }
+    if (runtimePmSupported(device))
+        return GpuOffMethod::RuntimePm;
+    return GpuOffMethod::None;
+}
+
+std::string
+offUnavailableReason(const GpuPaths& paths, const Config& config, const GpuDevice& device) {
+    if (config.gpuOffMethod == "none")
+        return "method-none";
+    if (config.gpuOffMethod == "acpi") {
+        if (!acpiPathValid(device.acpiPath))
+            return "no-acpi-path";
+        if (!acpiCallAvailable(paths))
+            return "acpi-call-missing";
+    }
+    if (config.gpuOffMethod == "runtime-pm")
+        return "no-pr3";
+    return "method-none";
+}
+
+bool driverBound(const GpuDevice& device) {
+    return std::ranges::any_of(device.functions, [](const auto& function) {
+        std::error_code error;
+        const auto target = std::filesystem::read_symlink(function / "driver", error);
+        return !error && !target.empty();
+    });
+}
+
+}
+
+std::expected<GpuOffMethod, Error> gpuResolveMethod(const GpuPaths& paths, const Config& config) {
+    if (config.gpuOffMethod == "none")
+        return GpuOffMethod::None;
+    const auto detected = gpuDetect(paths);
+    if (!detected)
+        return std::unexpected(detected.error());
+    if (detected->vendor == GpuVendor::None)
+        return std::unexpected(Error::Unsupported);
+    return resolveMethod(paths, config, *detected);
+}
+
+GpuReadiness gpuReadiness(const GpuPaths& paths,
+                          const Config& config,
+                          const GpuDevice& device,
+                          std::span<const pid_t> busy) {
+    GpuReadiness readiness;
+    const auto method = resolveMethod(paths, config, device);
+    if (!method) {
+        readiness.reason = offUnavailableReason(paths, config, device);
+        return readiness;
+    }
+    readiness.method = *method;
+    if (readiness.method == GpuOffMethod::None) {
+        readiness.reason = "method-none";
+        return readiness;
+    }
+    if (!busy.empty()) {
+        readiness.reason = "busy";
+        return readiness;
+    }
+    if (driverBound(device)) {
+        readiness.reason = "driver-bound";
+        return readiness;
+    }
+    readiness.safeToOff = true;
+    return readiness;
 }
 
 std::string_view gpuVendorName(GpuVendor vendor) {
@@ -297,8 +374,6 @@ std::string_view gpuVendorName(GpuVendor vendor) {
 
 std::string_view gpuMethodName(GpuOffMethod method) {
     switch (method) {
-    case GpuOffMethod::Auto:
-        return "auto";
     case GpuOffMethod::RuntimePm:
         return "runtime-pm";
     case GpuOffMethod::Acpi:
@@ -559,7 +634,50 @@ std::expected<void, Error> gpuPinWrite(const GpuPaths& paths, bool pinned) {
 
 namespace {
 
-std::expected<void, Error> gpuUnloadImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
+std::string pidText(const std::vector<pid_t>& pids) {
+    std::string text;
+    for (const auto pid : pids) {
+        if (!text.empty())
+            text += ' ';
+        text += std::to_string(pid);
+    }
+    return text;
+}
+
+std::expected<void, Error>
+gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ignorePin) {
+    if (!ignorePin && gpuPinned(paths)) {
+        logWarn("dGPU is pinned by a running gpu-run session");
+        return std::unexpected(Error::Busy);
+    }
+    const auto detected = gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() == Error::NotFound)
+            return std::unexpected(Error::Unsupported);
+        return std::unexpected(detected.error());
+    }
+    const GpuDevice device = *detected;
+    if (device.vendor == GpuVendor::None)
+        return std::unexpected(Error::Unsupported);
+    const auto method = resolveMethod(paths, config, device);
+    if (!method || *method == GpuOffMethod::None) {
+        logWarn("cannot power off the dGPU: {}", offUnavailableReason(paths, config, device));
+        return std::unexpected(Error::Unsupported);
+    }
+    const auto busy = gpuBusyPids(paths);
+    if (!busy)
+        return std::unexpected(busy.error());
+    if (!busy->empty()) {
+        logWarn("dGPU is busy, pids: {}", pidText(*busy));
+        return std::unexpected(Error::Busy);
+    }
+    if (*method == GpuOffMethod::Acpi)
+        return callHelper(paths, std::array<std::string, 1>{"gpu-off"}, dryRun);
+    return callHelper(paths, std::array<std::string, 2>{"gpu-pm", "auto"}, dryRun);
+}
+
+std::expected<void, Error>
+gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
     if (!ignorePin && gpuPinned(paths)) {
         logWarn("dGPU is pinned by a running gpu-run session");
         return std::unexpected(Error::Busy);
@@ -579,29 +697,19 @@ std::expected<void, Error> gpuUnloadImpl(const GpuPaths& paths, bool dryRun, boo
     if (!busy)
         return std::unexpected(busy.error());
     if (!busy->empty()) {
-        std::string pids;
-        for (const auto pid : *busy) {
-            if (!pids.empty())
-                pids += ' ';
-            pids += std::to_string(pid);
-        }
-        logWarn("dGPU is busy, pids: {}", pids);
+        logWarn("dGPU is busy, pids: {}", pidText(*busy));
         return std::unexpected(Error::Busy);
     }
-    if (device.mode == GpuOffMethod::Acpi)
-        return callHelper(paths, std::array<std::string, 1>{"gpu-off"}, dryRun);
-    if (device.mode == GpuOffMethod::RuntimePm)
-        return callHelper(paths, std::array<std::string, 2>{"gpu-pm", "auto"}, dryRun);
-    return std::unexpected(Error::Unsupported);
+    return callHelper(paths, std::array<std::string, 1>{"gpu-unload"}, dryRun);
 }
 
 }
 
-std::expected<void, Error> gpuUnload(const GpuPaths& paths, bool dryRun) {
-    return gpuUnloadImpl(paths, dryRun, false);
+std::expected<void, Error> gpuUnload(const GpuPaths& paths, const Config& config, bool dryRun) {
+    return gpuUnloadImpl(paths, config, dryRun, false);
 }
 
-std::expected<void, Error> gpuLoad(const GpuPaths& paths, bool dryRun) {
+std::expected<void, Error> gpuLoad(const GpuPaths& paths, const Config& config, bool dryRun) {
     const auto detected = gpuDetect(paths);
     if (!detected) {
         if (detected.error() == Error::NotFound)
@@ -611,17 +719,37 @@ std::expected<void, Error> gpuLoad(const GpuPaths& paths, bool dryRun) {
     const GpuDevice device = *detected;
     if (device.vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
-    if (device.mode == GpuOffMethod::Acpi) {
-        if (gpuStateOf(paths) == GpuState::Loaded)
-            return {};
-        return callHelper(paths, std::array<std::string, 1>{"gpu-on"}, dryRun);
+    const auto method = resolveMethod(paths, config, device);
+    if (!method) {
+        logWarn("cannot power on the dGPU: {}", offUnavailableReason(paths, config, device));
+        return std::unexpected(Error::Unsupported);
     }
-    if (device.mode == GpuOffMethod::RuntimePm)
+    if (*method == GpuOffMethod::Acpi)
+        return callHelper(paths, std::array<std::string, 1>{"gpu-on"}, dryRun);
+    if (*method == GpuOffMethod::RuntimePm)
         return callHelper(paths, std::array<std::string, 2>{"gpu-pm", "on"}, dryRun);
+    logWarn("cannot power on the dGPU: method-none");
     return std::unexpected(Error::Unsupported);
 }
 
-std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::string> command) {
+std::expected<void, Error> gpuUnloadModules(const GpuPaths& paths, bool dryRun) {
+    return gpuUnloadModulesImpl(paths, dryRun, false);
+}
+
+std::expected<void, Error> gpuLoadModules(const GpuPaths& paths, bool dryRun) {
+    const auto detected = gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() == Error::NotFound)
+            return std::unexpected(Error::Unsupported);
+        return std::unexpected(detected.error());
+    }
+    if (detected->vendor == GpuVendor::None)
+        return std::unexpected(Error::Unsupported);
+    return callHelper(paths, std::array<std::string, 1>{"gpu-load"}, dryRun);
+}
+
+std::expected<int, Error>
+gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string> command) {
     if (command.empty())
         return std::unexpected(Error::Usage);
     const std::string owner = std::to_string(getpid());
@@ -650,14 +778,18 @@ std::expected<int, Error> gpuRun(const GpuPaths& paths, std::span<const std::str
         return std::unexpected(Error::Io);
     }
 
-    const auto loaded = gpuLoad(paths, false);
+    const auto method = gpuResolveMethod(paths, config);
+    const bool powered = method.has_value() && *method != GpuOffMethod::None;
+    const auto loaded = powered ? gpuLoad(paths, config, false) : gpuLoadModules(paths, false);
     if (!loaded) {
         closePin(descriptor, paths.pinPath, owner);
         return std::unexpected(loaded.error());
     }
     const auto status = runCommandStatus(command);
-    if (const auto unloaded = gpuUnloadImpl(paths, false, true); !unloaded)
-        logWarn("dGPU left loaded: {}", describe(unloaded.error()));
+    const auto unloaded = powered ? gpuUnloadImpl(paths, config, false, true)
+                                  : gpuUnloadModulesImpl(paths, false, true);
+    if (!unloaded)
+        logWarn("dGPU cleanup failed: {}", describe(unloaded.error()));
     closePin(descriptor, paths.pinPath, owner);
     if (!status)
         return std::unexpected(status.error());

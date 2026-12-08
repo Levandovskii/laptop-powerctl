@@ -332,8 +332,6 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     const GpuDevice& device = *detected;
     if (device.power == GpuPowerState::D3cold)
         return {};
-    if (device.mode != GpuOffMethod::Acpi)
-        return std::unexpected(Error::Unsupported);
     if (!acpiPathValid(device.acpiPath) || !acpiCallAvailable(paths))
         return std::unexpected(Error::Unsupported);
     const auto busy = gpuBusyPids(paths);
@@ -396,8 +394,7 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
     const GpuDevice& device = *detected;
     if (device.power != GpuPowerState::D3cold)
         return {};
-    if (device.mode != GpuOffMethod::Acpi || !acpiPathValid(device.acpiPath) ||
-        !acpiCallAvailable(paths))
+    if (!acpiPathValid(device.acpiPath) || !acpiCallAvailable(paths))
         return std::unexpected(Error::Unsupported);
     const auto called = acpiCall(paths, device.acpiPath, "._ON");
     if (!called)
@@ -431,6 +428,50 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
         })) {
         std::println(stderr, "the device did not return to D0 with a driver bound");
         return std::unexpected(Error::Io);
+    }
+    return {};
+}
+
+std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
+    const auto detected = gpuDetect(paths);
+    if (!detected)
+        return std::unexpected(detected.error());
+    if (detected->vendor == GpuVendor::None)
+        return std::unexpected(Error::Unsupported);
+    if (detected->vendor == GpuVendor::Nvidia && gpuStateOf(paths) == GpuState::Unloaded)
+        return {};
+    const auto busy = gpuBusyPids(paths);
+    if (!busy)
+        return std::unexpected(busy.error());
+    if (!busy->empty()) {
+        std::println(stderr, "dGPU busy, pids: {}", pidList(*busy));
+        return std::unexpected(Error::Busy);
+    }
+    std::vector<std::string> failures;
+    for (const auto& name : unloadOrder()) {
+        if (auto failure = removeModule(paths.sysfsRoot, name))
+            failures.push_back(*failure);
+    }
+    if (!failures.empty()) {
+        for (const auto& failure : failures)
+            std::println(stderr, "cannot unload {}", failure);
+        std::println(stderr,
+                     "hint: check `laptop-powerctl gpu status` for holders; if no process is "
+                     "listed, the driver is stuck and a reboot is required");
+        return std::unexpected(Error::Busy);
+    }
+    return {};
+}
+
+std::expected<void, Error> helperGpuLoad(const GpuPaths& paths) {
+    for (const auto& name : loadOrder()) {
+        if (sysfsExists(paths.sysfsRoot, "module/" + name))
+            continue;
+        const auto result = modprobeRun({std::string{MODPROBE}, name});
+        if (!result) {
+            std::println(stderr, "cannot load {}", name);
+            return result;
+        }
     }
     return {};
 }

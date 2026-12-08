@@ -62,6 +62,17 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
         if (!parseColorMode(value))
             return KeyResult::Invalid;
         config.color = value;
+    } else if (key == "AC_GPU" || key == "BATTERY_GPU") {
+        if (value != "on" && value != "off" && value != "keep")
+            return KeyResult::Invalid;
+        if (key == "AC_GPU")
+            config.acGpu = value;
+        else
+            config.batteryGpu = value;
+    } else if (key == "GPU_OFF_METHOD") {
+        if (value != "auto" && value != "runtime-pm" && value != "acpi" && value != "none")
+            return KeyResult::Invalid;
+        config.gpuOffMethod = value;
     } else if (key == "TRICKLE_CHARGE") {
         if (value != "auto" && value != "on" && value != "off")
             return KeyResult::Invalid;
@@ -74,9 +85,7 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
 
 KeyResult applyFlagKey(Config& config, std::string_view key, std::string_view value) {
     bool* target = nullptr;
-    if (key == "GPU_ECO")
-        target = &config.gpuEco;
-    else if (key == "AUDIO_POWER_SAVE")
+    if (key == "AUDIO_POWER_SAVE")
         target = &config.audioPowerSave;
     else if (key == "WIFI_POWER_SAVE")
         target = &config.wifiPowerSave;
@@ -125,7 +134,9 @@ std::vector<std::pair<std::string_view, std::string>> configValues(const Config&
         {"HOOK_ON_AC", config.hookOnAc},
         {"HOOK_ON_BATTERY", config.hookOnBattery},
         {"HOOK_TIMEOUT", std::to_string(config.hookTimeout)},
-        {"GPU_ECO", config.gpuEco ? "1" : "0"},
+        {"AC_GPU", config.acGpu},
+        {"BATTERY_GPU", config.batteryGpu},
+        {"GPU_OFF_METHOD", config.gpuOffMethod},
         {"AUDIO_POWER_SAVE", config.audioPowerSave ? "1" : "0"},
         {"WIFI_POWER_SAVE", config.wifiPowerSave ? "1" : "0"},
         {"USB_AUTOSUSPEND", config.usbAutosuspend ? "1" : "0"},

@@ -32,20 +32,22 @@ const std::vector<CommandHelp>& commandTable() {
         },
         {
             .name = "gpu",
-            .synopsis =
-                "gpu status [--json] | gpu on|off [--dry-run] | gpu pin on|off | gpu run <command>",
+            .synopsis = "gpu status [--json] | gpu on|off [--dry-run] |\n"
+                        "gpu load|unload [--dry-run] | gpu pin on|off | gpu run <command>",
             .description =
-                "Inspect and control the discrete GPU. The power mode is chosen per device: "
-                "runtime PM when the firmware supports D3cold, otherwise unloading the NVIDIA "
-                "modules. gpu on and gpu off act immediately; gpu pin on only prevents a later "
-                "unload, it does not power the GPU on, and it does not expire, so remove it with "
-                "gpu pin off when the job is done; gpu run loads the device, pins it for one "
-                "command and releases it afterwards, returning the command exit status "
-                "unchanged. Unloading is refused with exit code 3 while the GPU is pinned or a "
-                "process holds its device nodes.",
+                "Inspect and control the discrete GPU. Power and modules are separate: gpu on "
+                "and gpu off cut or restore power with the method resolved from GPU_OFF_METHOD "
+                "(runtime PM, ACPI _OFF/_ON, or nothing), while gpu load and gpu unload only "
+                "load or unload the NVIDIA modules. gpu pin on only prevents a later power-off, "
+                "it does not power the GPU on, and it does not expire, so remove it with gpu pin "
+                "off when the job is done; gpu run powers the device on, pins it for one command "
+                "and releases it afterwards, returning the command exit status unchanged. "
+                "Powering off is refused with exit code 3 while the GPU is pinned or a process "
+                "holds its device nodes.",
             .examples =
                 {
                     "laptop-powerctl gpu status",
+                    "laptop-powerctl gpu off --dry-run",
                     "laptop-powerctl gpu pin on",
                     "laptop-powerctl gpu run ./train --epochs 3",
                 },
@@ -178,9 +180,9 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  status [--json]              power source, charge, PPD profile, dGPU");
     std::println(stream, "  policy apply [--source <ac|battery|auto>] [--dry-run]");
     std::println(stream, "  policy show [--json]         resolved policy for the current source");
-    std::println(stream,
-                 "  gpu status [--json]          vendor, power mode, runtime state, pin, busy");
+    std::println(stream, "  gpu status [--json]          vendor, method, runtime state, pin, busy");
     std::println(stream, "  gpu on|off [--dry-run]       power the discrete GPU on or off");
+    std::println(stream, "  gpu load|unload [--dry-run]  load or unload the NVIDIA modules");
     std::println(stream, "  gpu pin <on|off>             prevent the dGPU from being powered off");
     std::println(stream,
                  "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");

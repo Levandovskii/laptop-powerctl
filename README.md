@@ -11,10 +11,11 @@ performs the privileged steps.
 
 - AC/battery policy with a manual profile override until the source changes.
 - User hooks per power source, run after the built-in settings.
-- Runtime power management for D3cold-capable GPUs, NVIDIA module unloading
-  otherwise; AMD support is experimental.
-- `gpu on`, `gpu off`, `gpu pin` and `gpu run` for the discrete GPU.
-- Automatic discrete GPU power-off on battery when `GPU_ECO` is enabled.
+- Power for the discrete GPU per source: runtime PM with D3cold support, the
+  legacy ACPI `_OFF`/`_ON` path, or nothing; AMD support is experimental.
+- `gpu on`, `gpu off`, `gpu load`, `gpu unload`, `gpu pin` and `gpu run`.
+- Separate per-source power (`AC_GPU`, `BATTERY_GPU`) and method
+  (`GPU_OFF_METHOD`) settings.
 - Configuration layers, `config show`/`validate`, a man page and shell
   completions for bash, zsh and fish.
 
@@ -74,10 +75,11 @@ laptop-powerctl policy show
 | `status [--json]` | source, charge, PPD profile, GPU state |
 | `policy apply [--source ac\|battery\|auto] [--dry-run]` | apply the policy |
 | `policy show [--json]` | resolved policy for the current source |
-| `gpu status [--json]` | vendor, power mode, runtime state, pin, busy |
-| `gpu on\|off [--dry-run]` | power the discrete GPU now |
-| `gpu pin on\|off` | prevent or allow unloading; does not power on |
-| `gpu run <command> [args...]` | load, run, unload (alias: `gpu-run`) |
+| `gpu status [--json]` | vendor, resolved method, runtime state, pin, busy |
+| `gpu on\|off [--dry-run]` | cut or restore discrete GPU power now |
+| `gpu load\|unload [--dry-run]` | load or unload the NVIDIA modules |
+| `gpu pin on\|off` | prevent or allow power-off; does not power on |
+| `gpu run <command> [args...]` | power on, run, power off (alias: `gpu-run`) |
 | `watch [--once]`, `watch status`, `watch reload` | follow AC/battery |
 | `config show\|path\|validate` | inspect the configuration |
 | `completion bash\|zsh\|fish` | print a completion script |
@@ -121,13 +123,37 @@ HOOK_ON_BATTERY = /usr/local/share/laptop-powerctl/examples/display-niri.sh 60 o
 Adjust the refresh rates to your panel. The script accepts `on`, `off` or
 `keep` as the second argument and `--dry-run` as the third.
 
-## GPU control
+## Discrete GPU
 
-`gpu status` reports `loaded`, `partial` or `unloaded`. On battery, when
-`GPU_ECO` is enabled, the policy powers the discrete GPU off; on AC a partial
-NVIDIA stack is completed so PRIME works. `gpu pin on` is a latch for a job you
-start yourself; `gpu run` does both around one command. See `man laptop-powerctl`
-for details.
+Two independent axes control the discrete GPU:
+
+- `gpu on` and `gpu off` cut or restore power; `AC_GPU` and `BATTERY_GPU`
+  choose the same action per source with `on`, `off` or `keep` (default
+  `keep`).
+- `gpu load` and `gpu unload` only load or unload the NVIDIA modules, for
+  example to repair a partial stack or to prepare PRIME. They stay available
+  whatever the power settings say.
+
+`GPU_OFF_METHOD` selects how power is cut:
+
+- `auto` (default) uses runtime PM only when the device reports runtime D3
+  support, and otherwise does nothing. It never guesses ACPI.
+- `runtime-pm` forces runtime PM and fails when the device does not support it.
+- `acpi` forces the legacy ACPI `_OFF`/`_ON` path and fails when the firmware
+  path or `acpi_call` is missing.
+- `none` never touches GPU power; combining it with `AC_GPU` or `BATTERY_GPU`
+  set to `on` or `off` makes the policy fail with an unsupported error.
+
+`auto` does not fall back to ACPI because the firmware method is invasive: it
+unbinds the driver and the device leaves the bus until `_ON` runs. Requiring
+`GPU_OFF_METHOD = acpi` keeps that choice explicit.
+
+`gpu status` reports `loaded`, `partial` or `unloaded`, the resolved method,
+whether the GPU is safe to power off, and a short reason when it is not. A
+partial NVIDIA stack is left alone by `keep`; run `gpu load` to finish it.
+`gpu pin on` is a latch for a job you start yourself; `gpu run` does power-on,
+pin, command and power-off around one command. See `man laptop-powerctl` for
+details.
 
 ## Shell completion
 

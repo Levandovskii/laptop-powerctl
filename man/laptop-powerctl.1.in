@@ -20,9 +20,12 @@ laptop-powerctl \- power policy and dGPU control for laptops
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
-profile, several sysfs power knobs, it powers the discrete GPU off on battery when
-.B GPU_ECO
-is enabled, and it runs the hook for the source.
+profile, several sysfs power knobs, it powers the discrete GPU on, off or leaves it alone
+according to
+.B AC_GPU
+and
+.BR BATTERY_GPU ,
+and it runs the hook for the source.
 .PP
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
@@ -37,7 +40,7 @@ because any NVML query wakes the discrete GPU and defeats the saving.
 .TP
 .B status [\-\-json]
 Print the power source, battery capacity as a percentage and its state, the active PPD profile,
-the discrete GPU state and the active charge type.
+the discrete GPU state, power state and method, and the active charge type.
 The capacity is coloured by level (red below 15 percent, yellow below 30) and the charge type
 warns about rapid charging.
 .TP
@@ -57,16 +60,35 @@ and the profile cannot be applied; disable CPU frequency control in that tool.
 
 .TP
 .B policy show [\-\-json]
-Print the resolved policy: source, profile, whether the GPU may be unloaded, and the hooks for
-both sources.
+Print the resolved policy: source, profile, the GPU action for the source, the GPU power settings,
+and the hooks for both sources.
 .TP
 .B gpu status [\-\-json]
-Print the vendor, the chosen power mode
-.RB ( acpi
+Print the vendor, the resolved power method
+.RB ( acpi ,
+.B runtime-pm
 or
-.BR runtime-pm ),
+.BR none ),
 the runtime power status, whether a pin is held and which processes keep the device nodes
-open. For an NVIDIA device the state is
+open. With
+.B \-\-json
+the object also carries
+.BR method ,
+.B safe_to_off
+and
+.BR reason ;
+safe_to_off is true only when the method is not
+.BR none ,
+no driver is bound to any function and no process holds a device node. reason is empty in that
+case, otherwise it is a short cause such as
+.BR no-pr3 ,
+.BR no-acpi-path ,
+.BR acpi-call-missing ,
+.BR busy ,
+.B driver-bound
+or
+.BR method-none .
+For an NVIDIA device the state is
 .B loaded
 (the DRM module is present),
 .B partial
@@ -78,18 +100,33 @@ or
 .B gpu on | gpu off [\-\-dry-run]
 Power the discrete GPU on or off through
 .BR laptop-powerctl-helper .
-The method depends on the platform: with D3cold support the helper switches PCI runtime power
-management, otherwise it loads the missing NVIDIA modules or unloads them. Loading a partial
-stack finishes it, so a module left behind by an interrupted unload does not block the DRM
-device. Unloading is refused with exit code 3 while the GPU is pinned or in use, and the
-holding processes are printed. A module that the driver itself refuses to release is reported
-with the kernel error; if no process holds the device, reboot to clear the driver state.
+The method comes from
+.BR GPU_OFF_METHOD :
+.B runtime-pm
+switches PCI runtime power management,
+.B acpi
+calls the firmware
+.B _OFF
+or
+.B _ON
+method, and
+.B none
+makes the command fail with an unsupported error. Powering off is refused with exit code 3
+while the GPU is pinned or in use, and the holding processes are printed.
+.TP
+.B gpu load | gpu unload [\-\-dry-run]
+Load or unload the NVIDIA modules only, independently of the power settings and of
+.BR GPU_OFF_METHOD .
+.B gpu unload
+is refused with exit code 3 while the GPU is pinned or in use. A module that the driver itself
+refuses to release is reported with the kernel error; if no process holds the device, reboot
+to clear the driver state.
 .TP
 .B gpu pin on | off
 Create or remove a manual pin. A pin is a latch, not a power action: it does not load the
 GPU, it only prevents
 .B "gpu off"
-and the automatic policy from unloading it. Use
+and the automatic policy from powering it off. Use
 .B gpu on
 to power it now and
 .B gpu pin on
@@ -100,11 +137,14 @@ does both around a single command. A manual pin does not expire; remove it with
 when the job is done.
 .TP
 .BI "gpu run " "command " [ arguments ...]
-Load the modules, write a process pin, run the command with inherited standard streams,
-release the pin and unload the modules. The exit status of the command is propagated.
+Resolve the power method, power the GPU on, write a process pin, run the command with inherited
+standard streams, release the pin and power the GPU off again. When no method resolves, the
+command falls back to loading the modules and unloading them afterwards. A cleanup failure is
+printed as a warning and does not change the command exit status. The exit status of the command
+is propagated.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
-started, or the modules cannot be loaded or released, laptop-powerctl exits with 1.
+started or the GPU cannot be prepared, laptop-powerctl exits with 1.
 .TP
 .B watch [\-\-once]
 Follow the power source in the foreground. Only one instance may run; the second exits with
@@ -201,13 +241,13 @@ every read command prints exactly one object on standard output and nothing else
 standard error. Field names are stable:
 .TP
 .B status
-.IR source ", " capacity ", " state ", " profile ", " gpu ", " charge_types ", " charge_type
+.IR source ", " capacity ", " state ", " profile ", " gpu ", " power_state ", " method ", " charge_types ", " charge_type
 .TP
 .B policy show
-.IR source ", " profile ", " gpu_eco ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
+.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
 .TP
 .B gpu status
-.IR state ", " vendor ", " mode ", " runtime ", " pinned ", " busy
+.IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason
 .TP
 .B config show
 one object per key with
@@ -241,8 +281,40 @@ application as failed; the built-in settings stay applied. Hooks do not run as r
 .B HOOK_TIMEOUT\fR (10)
 Timeout for one hook in seconds, clamped to 1..600.
 .TP
-.B GPU_ECO\fR (1)
-Allow unloading the discrete GPU on battery.
+.B AC_GPU\fR (keep), .B BATTERY_GPU\fR (keep)
+Power the discrete GPU on, off or leave it untouched for that source. Values:
+.BR on ,
+.BR off ,
+.BR keep .
+.TP
+.B GPU_OFF_METHOD\fR (auto)
+How
+.B gpu off
+and
+.B gpu on
+cut or restore power. Values:
+.BR auto
+uses runtime PM when the device reports runtime D3 support and otherwise does nothing; it never
+falls back to ACPI.
+.B runtime-pm
+forces runtime PM and fails when the device does not support it.
+.B acpi
+forces the legacy
+.B _OFF
+and
+.B _ON
+firmware path and fails when the firmware path or
+.B acpi_call
+is missing.
+.B none
+never touches GPU power and fails the policy when
+.B AC_GPU
+or
+.B BATTERY_GPU
+asks for
+.B on
+or
+.BR off .
 .TP
 .B TRICKLE_CHARGE\fR (auto)
 Enable, disable or leave untouched the
@@ -306,6 +378,9 @@ Setuid root helper, installed next to the
 binary, usable by the wheel or sudo group. Accepts
 .BR gpu-on ,
 .BR gpu-off ,
+.BR gpu-unload ,
+.BR gpu-load ,
+.BI "gpu-pm " "auto|on" ,
 .BI "pm-set " "key value" ,
 .BI "profile-set " "name" ,
 .BI "usb-autosuspend " "auto|on" .
@@ -355,11 +430,17 @@ laptop-powerctl gpu run ./train \-\-epochs 3
 .SH NOTES
 Whether a discrete GPU can be powered off at runtime depends on the platform: it needs ACPI
 power resources (D3cold) for the device. With them, runtime PM is used and the device stays
-available; without them, the NVIDIA modules are unloaded on battery when
-.B GPU_ECO
-is enabled and the device stays unavailable until
+available. Without them
+.B auto
+does nothing; set
+.B "GPU_OFF_METHOD = acpi"
+to cut power through the firmware, or use
+.B "gpu unload"
+for the module-only variant, after which the device stays unavailable until
+.B "gpu load"
+or
 .B "gpu on"
-loads them again. AMD support uses runtime PM and is experimental:
+restores it. AMD support uses runtime PM and is experimental:
 it has not been verified on hardware.
 .PP
 Changing the PPD profile needs polkit action

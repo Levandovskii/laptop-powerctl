@@ -105,18 +105,41 @@ TEST_CASE("missing powerprofilesctl is reported") {
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
 }
 
-TEST_CASE("gpu unloading follows GPU_ECO and the power source") {
+TEST_CASE("gpu action follows the configuration and the power source") {
     auto config = laptop_powerctl::loadConfig({}).value();
-    REQUIRE(laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Battery));
-    REQUIRE_FALSE(laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Ac));
-    REQUIRE_FALSE(
-        laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Unknown));
-    config.gpuEco = false;
-    REQUIRE_FALSE(
-        laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Battery));
-    REQUIRE_FALSE(laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Ac));
-    REQUIRE_FALSE(
-        laptop_powerctl::powerShouldUnloadGpu(config, laptop_powerctl::PowerSource::Unknown));
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Ac) ==
+            laptop_powerctl::GpuAction::Keep);
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Battery) ==
+            laptop_powerctl::GpuAction::Keep);
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Unknown) ==
+            laptop_powerctl::GpuAction::Keep);
+
+    config.acGpu = "on";
+    config.batteryGpu = "off";
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Ac) ==
+            laptop_powerctl::GpuAction::On);
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Battery) ==
+            laptop_powerctl::GpuAction::Off);
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Unknown) ==
+            laptop_powerctl::GpuAction::Keep);
+
+    config.acGpu = "off";
+    config.batteryGpu = "on";
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Ac) ==
+            laptop_powerctl::GpuAction::Off);
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Battery) ==
+            laptop_powerctl::GpuAction::On);
+
+    config.acGpu = "keep";
+    config.batteryGpu = "keep";
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Ac) ==
+            laptop_powerctl::GpuAction::Keep);
+    REQUIRE(laptop_powerctl::gpuActionFor(config, laptop_powerctl::PowerSource::Battery) ==
+            laptop_powerctl::GpuAction::Keep);
+
+    REQUIRE(laptop_powerctl::gpuActionName(laptop_powerctl::GpuAction::On) == "on");
+    REQUIRE(laptop_powerctl::gpuActionName(laptop_powerctl::GpuAction::Off) == "off");
+    REQUIRE(laptop_powerctl::gpuActionName(laptop_powerctl::GpuAction::Keep) == "keep");
 }
 
 namespace {
@@ -249,7 +272,7 @@ std::string readText(const std::filesystem::path& path) {
 
 }
 
-TEST_CASE("unloading is not requested on ac so a partial nvidia stack is completed") {
+TEST_CASE("keep leaves the gpu untouched") {
     ApplyTree tree{true};
     setenv("LAPTOP_POWERCTL_HELPER", tree.helper.c_str(), 1);
     setenv("CALLS", tree.calls.c_str(), 1);
@@ -267,8 +290,9 @@ TEST_CASE("unloading is not requested on ac so a partial nvidia stack is complet
     unsetenv("XDG_CONFIG_HOME");
 
     REQUIRE(result.has_value());
-    REQUIRE(readText(tree.calls).find("gpu-on") != std::string::npos);
-    REQUIRE(std::filesystem::exists(tree.sysfs / "module/nvidia_drm"));
+    REQUIRE(readText(tree.calls).find("gpu-") == std::string::npos);
+    REQUIRE(std::filesystem::exists(tree.sysfs / "module/nvidia"));
+    REQUIRE_FALSE(std::filesystem::exists(tree.sysfs / "module/nvidia_drm"));
 }
 
 TEST_CASE("gpu failure suppresses the success notification") {
@@ -283,9 +307,9 @@ TEST_CASE("gpu failure suppresses the success notification") {
 
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = true;
+    config.acGpu = "on";
     const auto result =
         laptop_powerctl::applyPolicy(config, tree.sysfs, laptop_powerctl::PowerSource::Ac, false);
-    const auto calls = readText(tree.calls);
     const bool notified = std::filesystem::exists(tree.notifyLog);
     unsetenv("LAPTOP_POWERCTL_HELPER");
     unsetenv("CALLS");
@@ -294,7 +318,6 @@ TEST_CASE("gpu failure suppresses the success notification") {
     unsetenv("XDG_CONFIG_HOME");
 
     REQUIRE_FALSE(result.has_value());
-    REQUIRE(calls.find("gpu-on") != std::string::npos);
     REQUIRE_FALSE(notified);
 }
 
@@ -383,6 +406,18 @@ struct HookTree {
     HookTree& operator=(const HookTree&) = delete;
 };
 
+}
+
+TEST_CASE("a failing gpu off marks the apply failed") {
+    const HookTree tree;
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.batteryGpu = "off";
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Battery, false, ::getuid());
+
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
 }
 
 TEST_CASE("the hook runs after the knobs") {

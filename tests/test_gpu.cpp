@@ -193,39 +193,60 @@ TEST_CASE("a symlink pin path is never followed") {
     REQUIRE(std::filesystem::is_symlink(paths.pinPath));
 }
 
-TEST_CASE("unload is refused when pinned") {
+TEST_CASE("module unload is refused when pinned") {
     TempDir directory;
     auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
     REQUIRE(laptop_powerctl::gpuPinWrite(paths, true).has_value());
-    const auto result = laptop_powerctl::gpuUnload(paths, true);
+    const auto result = laptop_powerctl::gpuUnloadModules(paths, true);
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Busy);
 }
 
-TEST_CASE("unload is refused when busy") {
+TEST_CASE("module unload is refused when busy") {
     auto paths = fixturePaths("sys_mod_loaded", "proc_busy");
-    const auto result = laptop_powerctl::gpuUnload(paths, true);
+    const auto result = laptop_powerctl::gpuUnloadModules(paths, true);
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Busy);
 }
 
-TEST_CASE("unload dry run prints the plan") {
+TEST_CASE("module unload dry run prints the plan") {
     TempDir directory;
     auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
-    REQUIRE(laptop_powerctl::gpuUnload(paths, true).has_value());
+    REQUIRE(laptop_powerctl::gpuUnloadModules(paths, true).has_value());
 }
 
-TEST_CASE("already unloaded is a no-op") {
+TEST_CASE("an unloaded module stack is a no-op") {
     TempDir directory;
     auto paths = fixturePaths("sys_gpu_unloaded", "proc_busy", directory.path / "gpu.pin");
-    REQUIRE(laptop_powerctl::gpuUnload(paths, true).has_value());
+    REQUIRE(laptop_powerctl::gpuUnloadModules(paths, true).has_value());
 }
 
-TEST_CASE("gpu run restores the eco state") {
+TEST_CASE("power off follows the configured method") {
+    TempDir directory;
+    auto config = laptop_powerctl::Config{};
+    auto acpi = fixturePaths("sys_gpu_unloaded", "proc_acpi", directory.path / "gpu.pin");
+    config.gpuOffMethod = "acpi";
+    REQUIRE(laptop_powerctl::gpuUnload(acpi, config, true).has_value());
+
+    auto automatic = fixturePaths("sys_gpu_unloaded", "proc_acpi", directory.path / "gpu.pin");
+    const auto result = laptop_powerctl::gpuUnload(automatic, laptop_powerctl::Config{}, true);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+}
+
+TEST_CASE("power on refuses an unsupported method") {
+    TempDir directory;
+    auto paths = fixturePaths("sys_gpu_unloaded", "proc_acpi", directory.path / "gpu.pin");
+    const auto result = laptop_powerctl::gpuLoad(paths, laptop_powerctl::Config{}, true);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+}
+
+TEST_CASE("gpu run falls back to modules without a power method") {
     TempDir directory;
     const auto systemDir = directory.path / "sys";
-    const auto moduleDir = systemDir / "module";
-    std::filesystem::create_directories(moduleDir);
+    std::filesystem::create_directories(systemDir / "module");
+    std::filesystem::create_directories(systemDir / "class/drm");
     const auto device = systemDir / "bus/pci/devices/0000:01:00.0";
     std::filesystem::create_directories(device / "firmware_node");
     {
@@ -234,16 +255,13 @@ TEST_CASE("gpu run restores the eco state") {
         std::ofstream{device / "boot_vga"} << "0\n";
         std::ofstream{device / "firmware_node/path"} << "\\_SB_.PC00.PEG1.PEGP\n";
     }
-    const auto card = systemDir / "class/drm/card1";
-    std::filesystem::create_directories(card);
-    std::filesystem::create_symlink(device, card / "device");
     const auto helper = directory.path / "helper";
     {
         std::ofstream file{helper};
         file << "#!/bin/sh\n"
                 "case \"$1\" in\n"
-                "  gpu-on) mkdir -p \"$SYSDIR/module/nvidia_drm\" ;;\n"
-                "  gpu-off) rm -rf \"$SYSDIR/module/nvidia_drm\" ;;\n"
+                "  gpu-load) mkdir -p \"$SYSDIR/module/nvidia_drm\" ;;\n"
+                "  gpu-unload) rm -rf \"$SYSDIR/module/nvidia_drm\" ;;\n"
                 "esac\n";
     }
     std::filesystem::permissions(helper,
@@ -257,11 +275,58 @@ TEST_CASE("gpu run restores the eco state") {
     paths.pinPath = directory.path / "gpu.pin";
     paths.helperPath = helper;
     const std::vector<std::string> command{"true"};
-    const auto result = laptop_powerctl::gpuRun(paths, command);
+    const auto result = laptop_powerctl::gpuRun(paths, laptop_powerctl::Config{}, command);
     unsetenv("SYSDIR");
     REQUIRE(result.has_value());
     REQUIRE(*result == 0);
     REQUIRE(laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Unloaded);
+    REQUIRE_FALSE(laptop_powerctl::gpuPinned(paths));
+}
+
+TEST_CASE("gpu run powers on, runs and powers off") {
+    TempDir directory;
+    const auto systemDir = directory.path / "sys";
+    std::filesystem::create_directories(systemDir / "module");
+    std::filesystem::create_directories(systemDir / "class/drm");
+    const auto device = systemDir / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device);
+    {
+        std::ofstream{device / "vendor"} << "0x1002\n";
+        std::ofstream{device / "class"} << "0x030000\n";
+        std::ofstream{device / "boot_vga"} << "0\n";
+    }
+    const auto helper = directory.path / "helper";
+    const auto calls = directory.path / "calls.log";
+    {
+        std::ofstream file{helper};
+        file << "#!/bin/sh\n"
+                "printf '%s\\n' \"$*\" >> \"$CALLS\"\n";
+    }
+    std::filesystem::permissions(helper,
+                                 std::filesystem::perms::owner_exec |
+                                     std::filesystem::perms::owner_read |
+                                     std::filesystem::perms::owner_write);
+    setenv("CALLS", calls.c_str(), 1);
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = systemDir;
+    paths.procRoot = FIXTURES / "proc_empty";
+    paths.pinPath = directory.path / "gpu.pin";
+    paths.helperPath = helper;
+    const std::vector<std::string> command{"sh", "-c", "exit 7"};
+    const auto result = laptop_powerctl::gpuRun(paths, laptop_powerctl::Config{}, command);
+    unsetenv("CALLS");
+    std::ifstream file{calls};
+    std::string line;
+    std::string everything;
+    while (std::getline(file, line))
+        everything += line + "\n";
+    REQUIRE(result.has_value());
+    REQUIRE(*result == 7);
+    const auto on = everything.find("gpu-pm on");
+    const auto off = everything.find("gpu-pm auto");
+    REQUIRE(on != std::string::npos);
+    REQUIRE(off != std::string::npos);
+    REQUIRE(on < off);
     REQUIRE_FALSE(laptop_powerctl::gpuPinned(paths));
 }
 
@@ -364,7 +429,6 @@ TEST_CASE("nvidia device is detected through pci and drm links") {
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
     REQUIRE(detected.has_value());
     REQUIRE(detected->vendor == laptop_powerctl::GpuVendor::Nvidia);
-    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::Acpi);
     REQUIRE(detected->power == laptop_powerctl::GpuPowerState::D3cold);
     REQUIRE(detected->acpiPath == "\\_SB_.PC00.PEG1.PEGP");
     REQUIRE(detected->cardNode == "/dev/dri/card1");
@@ -387,8 +451,9 @@ TEST_CASE("runtime d3 switches nvidia to runtime pm") {
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
     REQUIRE(detected.has_value());
     REQUIRE(detected->runtimeD3);
-    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::RuntimePm);
     REQUIRE(detected->runtimeStatus == "suspended");
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), laptop_powerctl::Config{}) ==
+            laptop_powerctl::GpuOffMethod::RuntimePm);
 }
 
 TEST_CASE("amd device uses runtime pm") {
@@ -399,7 +464,8 @@ TEST_CASE("amd device uses runtime pm") {
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
     REQUIRE(detected.has_value());
     REQUIRE(detected->vendor == laptop_powerctl::GpuVendor::Amd);
-    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::RuntimePm);
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), laptop_powerctl::Config{}) ==
+            laptop_powerctl::GpuOffMethod::RuntimePm);
 }
 
 TEST_CASE("a slot collects all of its functions") {
@@ -473,8 +539,111 @@ TEST_CASE("missing firmware node leaves the method unset") {
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
     REQUIRE(detected.has_value());
     REQUIRE(detected->acpiPath.empty());
-    REQUIRE(detected->mode == laptop_powerctl::GpuOffMethod::None);
     REQUIRE(detected->power == laptop_powerctl::GpuPowerState::Unknown);
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), laptop_powerctl::Config{}) ==
+            laptop_powerctl::GpuOffMethod::None);
+    auto config = laptop_powerctl::Config{};
+    config.gpuOffMethod = "acpi";
+    const auto forced = laptop_powerctl::gpuResolveMethod(tree.paths(), config);
+    REQUIRE_FALSE(forced.has_value());
+    REQUIRE(forced.error() == laptop_powerctl::Error::Unsupported);
+}
+
+TEST_CASE("gpu method resolution follows the configuration") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    std::filesystem::create_directories(tree.proc / "acpi");
+    std::ofstream{tree.proc / "acpi/call"} << "0x0\n";
+    auto config = laptop_powerctl::Config{};
+
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), config) ==
+            laptop_powerctl::GpuOffMethod::None);
+
+    config.gpuOffMethod = "runtime-pm";
+    const auto forcedPm = laptop_powerctl::gpuResolveMethod(tree.paths(), config);
+    REQUIRE_FALSE(forcedPm.has_value());
+    REQUIRE(forcedPm.error() == laptop_powerctl::Error::Unsupported);
+
+    config.gpuOffMethod = "acpi";
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), config) ==
+            laptop_powerctl::GpuOffMethod::Acpi);
+
+    config.gpuOffMethod = "none";
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), config) ==
+            laptop_powerctl::GpuOffMethod::None);
+
+    std::filesystem::remove(tree.proc / "acpi/call");
+    config.gpuOffMethod = "acpi";
+    const auto missingCall = laptop_powerctl::gpuResolveMethod(tree.paths(), config);
+    REQUIRE_FALSE(missingCall.has_value());
+    REQUIRE(missingCall.error() == laptop_powerctl::Error::Unsupported);
+}
+
+TEST_CASE("runtime d3 is the only automatic method") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    std::filesystem::create_directories(tree.proc / "driver/nvidia/gpus/0000:01:00.0");
+    std::ofstream{tree.proc / "driver/nvidia/gpus/0000:01:00.0/power"}
+        << "Runtime D3 status:          Enabled\n";
+    auto config = laptop_powerctl::Config{};
+
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), config) ==
+            laptop_powerctl::GpuOffMethod::RuntimePm);
+    config.gpuOffMethod = "runtime-pm";
+    REQUIRE(laptop_powerctl::gpuResolveMethod(tree.paths(), config) ==
+            laptop_powerctl::GpuOffMethod::RuntimePm);
+}
+
+TEST_CASE("readiness reports busy and bound devices") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x1002");
+    const auto paths = tree.paths();
+    const auto config = laptop_powerctl::Config{};
+
+    auto readiness =
+        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
+    REQUIRE(readiness.method == laptop_powerctl::GpuOffMethod::RuntimePm);
+    REQUIRE(readiness.safeToOff);
+    REQUIRE(readiness.reason.empty());
+
+    const std::vector<pid_t> busy{42};
+    readiness =
+        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), busy);
+    REQUIRE_FALSE(readiness.safeToOff);
+    REQUIRE(readiness.reason == "busy");
+
+    std::filesystem::create_directories(tree.root / "drivers/nvidia");
+    std::filesystem::create_directory_symlink(tree.root / "drivers/nvidia", device / "driver");
+    readiness =
+        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
+    REQUIRE_FALSE(readiness.safeToOff);
+    REQUIRE(readiness.reason == "driver-bound");
+}
+
+TEST_CASE("readiness reports a missing power method") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    const auto paths = tree.paths();
+    auto config = laptop_powerctl::Config{};
+
+    auto readiness =
+        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
+    REQUIRE(readiness.method == laptop_powerctl::GpuOffMethod::None);
+    REQUIRE_FALSE(readiness.safeToOff);
+    REQUIRE(readiness.reason == "method-none");
+
+    config.gpuOffMethod = "runtime-pm";
+    readiness =
+        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
+    REQUIRE(readiness.reason == "no-pr3");
+
+    config.gpuOffMethod = "acpi";
+    readiness =
+        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
+    REQUIRE(readiness.reason == "acpi-call-missing");
 }
 
 TEST_CASE("busy pids follow the device number") {

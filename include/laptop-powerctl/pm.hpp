@@ -37,6 +37,8 @@ void sanitizeEnvironment();
 bool callerAllowed();
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths);
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths);
+std::expected<void, Error> helperGpuUnload(const GpuPaths& paths);
+std::expected<void, Error> helperGpuLoad(const GpuPaths& paths);
 std::expected<void, Error>
 helperPmSet(const std::filesystem::path& sysfsRoot, std::string_view key, std::string_view value);
 std::expected<void, Error> helperUsbAutosuspend(const std::filesystem::path& sysfsRoot,
