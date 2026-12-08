@@ -42,6 +42,7 @@ add_library(laptop-powerctl_core STATIC
     src/json.cpp
     src/hook.cpp
     src/notify.cpp
+    src/acpi.cpp
     src/gpu.cpp
     src/pm.cpp
     src/completion.cpp
@@ -69,6 +70,7 @@ add_library(laptop-powerctl_helper_core STATIC
     src/sysfs.cpp
     src/exec.cpp
     src/log.cpp
+    src/acpi.cpp
     src/gpu.cpp
     src/pm.cpp
     src/color.cpp

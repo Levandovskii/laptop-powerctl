@@ -16,9 +16,11 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <thread>
+#include <tuple>
 #include <unistd.h>
 #include <vector>
 
+#include "laptop-powerctl/acpi.hpp"
 #include "laptop-powerctl/exec.hpp"
 #include "laptop-powerctl/log.hpp"
 #include "laptop-powerctl/paths.hpp"
@@ -243,6 +245,8 @@ namespace {
 
 constexpr int UNLOAD_ATTEMPTS{15};
 constexpr auto UNLOAD_PAUSE = std::chrono::milliseconds{200};
+constexpr auto POWER_POLL = std::chrono::milliseconds{50};
+constexpr auto POWER_TIMEOUT = std::chrono::milliseconds{3000};
 
 std::optional<std::string> removeModule(const std::filesystem::path& sysfsRoot,
                                         const std::string& name) {
@@ -262,22 +266,81 @@ std::optional<std::string> removeModule(const std::filesystem::path& sysfsRoot,
     return std::format("{}: {}", name, std::strerror(lastError));
 }
 
+std::string pidList(const std::vector<pid_t>& pids) {
+    std::string text;
+    for (const auto pid : pids) {
+        if (!text.empty())
+            text += ' ';
+        text += std::to_string(pid);
+    }
+    return text;
+}
+
+bool nvidiaModulePresent(const std::filesystem::path& sysfsRoot) {
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{sysfsRoot / "module", error};
+    if (error)
+        return false;
+    return std::ranges::any_of(iterator, [](const auto& entry) {
+        return entry.path().filename().string().starts_with("nvidia");
+    });
+}
+
+std::optional<std::string> boundDriver(const std::filesystem::path& function) {
+    std::error_code error;
+    const auto target = std::filesystem::read_symlink(function / "driver", error);
+    if (error)
+        return std::nullopt;
+    auto name = target.filename().string();
+    if (name.empty())
+        return std::nullopt;
+    return name;
+}
+
+bool anyDriverBound(const GpuDevice& device) {
+    return std::ranges::any_of(
+        device.functions, [](const auto& function) { return boundDriver(function).has_value(); });
+}
+
+bool powerStateIs(const GpuDevice& device, std::string_view state) {
+    const auto text = readSysfs(device.pciPath, "power_state");
+    return text.has_value() && *text == state;
+}
+
+bool deviceGone(const GpuDevice& device) {
+    std::error_code error;
+    return !std::filesystem::exists(device.pciPath, error);
+}
+
+template <typename Predicate> bool waitFor(std::chrono::milliseconds timeout, Predicate ready) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (true) {
+        if (ready())
+            return true;
+        if (std::chrono::steady_clock::now() >= deadline)
+            return false;
+        std::this_thread::sleep_for(POWER_POLL);
+    }
+}
+
 }
 
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
-    if (gpuStateOf(paths) == GpuState::Unloaded)
+    const auto detected = gpuDetect(paths);
+    if (!detected)
+        return std::unexpected(detected.error());
+    const GpuDevice& device = *detected;
+    if (device.power == GpuPowerState::D3cold)
         return {};
+    if (device.mode != GpuOffMethod::Acpi)
+        return std::unexpected(Error::Unsupported);
+    if (!acpiPathValid(device.acpiPath) || !acpiCallAvailable(paths))
+        return std::unexpected(Error::Unsupported);
     const auto busy = gpuBusyPids(paths);
     if (!busy)
         return std::unexpected(busy.error());
     if (!busy->empty()) {
-        std::string pids;
-        for (const auto pid : *busy) {
-            if (!pids.empty())
-                pids += ' ';
-            pids += std::to_string(pid);
-        }
-        std::println(stderr, "dGPU busy, pids: {}", pids);
+        std::println(stderr, "dGPU busy, pids: {}", pidList(*busy));
         return std::unexpected(Error::Busy);
     }
     std::vector<std::string> failures;
@@ -285,17 +348,75 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         if (auto failure = removeModule(paths.sysfsRoot, name))
             failures.push_back(*failure);
     }
-    if (failures.empty())
-        return {};
-    for (const auto& failure : failures)
-        std::println(stderr, "cannot unload {}", failure);
-    std::println(stderr,
-                 "hint: check `laptop-powerctl gpu status` for holders; if no process is listed, "
-                 "the driver is stuck and a reboot is required");
-    return std::unexpected(Error::Busy);
+    if (!failures.empty()) {
+        for (const auto& failure : failures)
+            std::println(stderr, "cannot unload {}", failure);
+        std::println(stderr,
+                     "hint: check `laptop-powerctl gpu status` for holders; if no process is "
+                     "listed, the driver is stuck and a reboot is required");
+        return std::unexpected(Error::Busy);
+    }
+    for (const auto& function : device.functions) {
+        const auto driver = boundDriver(function);
+        if (!driver)
+            continue;
+        const auto relative = std::filesystem::path{"bus/pci/drivers"} / *driver / "unbind";
+        const auto name = function.filename().string();
+        if (!writeSysfs(paths.sysfsRoot, relative.string(), name)) {
+            std::println(stderr, "cannot unbind {} from {}", name, *driver);
+            return std::unexpected(Error::Io);
+        }
+    }
+    if (nvidiaModulePresent(paths.sysfsRoot) || anyDriverBound(device)) {
+        std::println(stderr, "devices are still bound before the acpi call");
+        return std::unexpected(Error::Busy);
+    }
+    const auto recheck = gpuBusyPids(paths);
+    if (!recheck)
+        return std::unexpected(Error::Busy);
+    if (!recheck->empty()) {
+        std::println(stderr, "dGPU busy, pids: {}", pidList(*recheck));
+        return std::unexpected(Error::Busy);
+    }
+    const auto called = acpiCall(paths, device.acpiPath, "._OFF");
+    if (!called)
+        return called;
+    if (!waitFor(POWER_TIMEOUT,
+                 [&device] { return powerStateIs(device, "D3cold") || deviceGone(device); })) {
+        std::println(stderr, "firmware accepted _OFF but the device stayed powered");
+        return std::unexpected(Error::Unsupported);
+    }
+    return {};
 }
 
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
+    const auto detected = gpuDetect(paths);
+    if (!detected)
+        return std::unexpected(detected.error());
+    const GpuDevice& device = *detected;
+    if (device.power != GpuPowerState::D3cold)
+        return {};
+    if (device.mode != GpuOffMethod::Acpi || !acpiPathValid(device.acpiPath) ||
+        !acpiCallAvailable(paths))
+        return std::unexpected(Error::Unsupported);
+    const auto called = acpiCall(paths, device.acpiPath, "._ON");
+    if (!called)
+        return called;
+    if (!waitFor(POWER_TIMEOUT, [&device] {
+            const auto text = readSysfs(device.pciPath, "power_state");
+            return text.has_value() && *text != "D3cold";
+        })) {
+        std::println(stderr, "firmware accepted _ON but the device stayed off");
+        return std::unexpected(Error::Unsupported);
+    }
+    if (const auto rescanned = writeSysfs(paths.sysfsRoot, "bus/pci/rescan", "1");
+        !rescanned && rescanned.error() != Error::NotFound) {
+        return std::unexpected(rescanned.error());
+    }
+    for (const auto& function : device.functions) {
+        std::ignore =
+            writeSysfs(paths.sysfsRoot, "bus/pci/drivers_probe", function.filename().string());
+    }
     for (const auto& name : loadOrder()) {
         if (sysfsExists(paths.sysfsRoot, "module/" + name))
             continue;
@@ -304,6 +425,12 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
             std::println(stderr, "cannot load {}", name);
             return result;
         }
+    }
+    if (!waitFor(POWER_TIMEOUT, [&device] {
+            return boundDriver(device.pciPath).has_value() && powerStateIs(device, "D0");
+        })) {
+        std::println(stderr, "the device did not return to D0 with a driver bound");
+        return std::unexpected(Error::Io);
     }
     return {};
 }

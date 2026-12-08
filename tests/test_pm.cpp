@@ -7,10 +7,12 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
+#include "laptop-powerctl/acpi.hpp"
 #include "laptop-powerctl/paths.hpp"
 #include "laptop-powerctl/pm.hpp"
 #include "laptop-powerctl/sysfs.hpp"
@@ -98,6 +100,104 @@ std::string readFile(const std::filesystem::path& path) {
     return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
 }
 
+void writeFile(const std::filesystem::path& path, std::string_view text) {
+    std::ofstream file{path, std::ios::binary | std::ios::trunc};
+    file.write(text.data(), static_cast<std::streamsize>(text.size()));
+}
+
+struct SavedFile {
+    std::filesystem::path path;
+    std::string original;
+
+    SavedFile(std::filesystem::path target, std::string_view initial)
+        : path{std::move(target)}, original{readFile(path)} {
+        writeFile(path, initial);
+    }
+
+    ~SavedFile() {
+        writeFile(path, original);
+    }
+
+    SavedFile(const SavedFile&) = delete;
+    SavedFile& operator=(const SavedFile&) = delete;
+};
+
+}
+
+TEST_CASE("acpi path grammar") {
+    REQUIRE(laptop_powerctl::acpiPathValid("\\_SB_.PC00.PEG1.PEGP"));
+    REQUIRE(laptop_powerctl::acpiPathValid("\\_SB_.PCI0"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("_SB_.PC00.PEG1.PEGP"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\_SB_.PC000.PEGP"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid(""));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\_SB_.PC00.PEG1.PE GP"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\_SB_.PC00.PEG1.PEGP._OFF()"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\_SB_.PC00.PEG1.PEGP)"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\_SB_.PC00,PEGP"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\_SB_.PC00..PEGP"));
+    REQUIRE_FALSE(laptop_powerctl::acpiPathValid("\\" + std::string(65, 'A')));
+}
+
+TEST_CASE("acpi call availability follows the proc root") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_acpi";
+    REQUIRE(laptop_powerctl::acpiCallAvailable(paths));
+    paths.procRoot = "tests/fixtures/proc_empty";
+    REQUIRE_FALSE(laptop_powerctl::acpiCallAvailable(paths));
+}
+
+TEST_CASE("acpi call accepts a successful result") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_acpi";
+    const auto call = paths.procRoot / "acpi/call";
+    const SavedFile file{call, "0x0\n"};
+
+    REQUIRE(laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF").has_value());
+    REQUIRE(readFile(call) == "0x0\n\\_SB_.PC00.PEG1.PEGP._OFF");
+}
+
+TEST_CASE("acpi call reports firmware failures") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_acpi";
+    const auto call = paths.procRoot / "acpi/call";
+
+    {
+        const SavedFile file{call, "Error: AE_NOT_FOUND\n"};
+        const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    }
+    {
+        const SavedFile file{call, "0x1 the cat walked on the keyboard\n"};
+        const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    }
+    {
+        const SavedFile file{call, "0x0\nError: mixed result\n"};
+        const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    }
+}
+
+TEST_CASE("acpi call appends the request verbatim") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_acpi";
+    const auto call = paths.procRoot / "acpi/call";
+    const SavedFile file{call, ""};
+
+    (void)laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
+    REQUIRE(readFile(call) == "\\_SB_.PC00.PEG1.PEGP._OFF");
+}
+
+TEST_CASE("acpi call without the proc node is an io error") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_empty";
+    const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Io);
 }
 
 TEST_CASE("pm values per source") {
