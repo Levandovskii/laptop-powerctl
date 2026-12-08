@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <expected>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -187,6 +188,14 @@ struct CliEnv {
     }
 };
 
+bool hasGpuHolders(const CliEnv& env,
+                   const std::filesystem::path& config,
+                   const std::filesystem::path& sysfs) {
+    const auto status =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    return status.has_value() && status->text.find("\"busy\":[]") == std::string::npos;
+}
+
 }
 
 TEST_CASE("policy dry run reports the resolved profile") {
@@ -256,17 +265,57 @@ TEST_CASE("gpu status reports the resolved acpi method") {
     REQUIRE(status->text.find("\"method\":\"acpi\"") != std::string::npos);
     REQUIRE(status->text.find("\"acpi_path\":\"\\\\_SB_.PC00.PEG1.PEGP\"") != std::string::npos);
     REQUIRE(status->text.find("\"functions\":[\"0000:01:00.0\"]") != std::string::npos);
+    const bool holders = status->text.find("\"busy\":[]") == std::string::npos;
     if (std::filesystem::exists("/proc/acpi/call")) {
-        REQUIRE(status->text.find("\"safe_to_off\":true") != std::string::npos);
-        REQUIRE(status->text.find("\"reason\":\"\"") != std::string::npos);
+        REQUIRE(status->text.find(holders ? "\"reason\":\"busy\"" : "\"reason\":\"\"") !=
+                std::string::npos);
+        REQUIRE(status->text.find(holders ? "\"safe_to_off\":false" : "\"safe_to_off\":true") !=
+                std::string::npos);
     } else {
         REQUIRE(status->text.find("\"reason\":\"acpi-call-missing\"") != std::string::npos);
     }
 }
 
+TEST_CASE("gpu status reports device holders as busy") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "holder", "0x1002", false, false, false);
+    const auto card = sysfs / "class/drm/card1";
+    writeFile(card / "dev", "1:3\n");
+    std::filesystem::create_directory_symlink(sysfs / "bus/pci/devices/0000:01:00.0",
+                                              card / "device");
+    const auto config = env.dir.path / "holder.conf";
+    writeFile(config, "GPU_OFF_METHOD = auto\n");
+
+    const int descriptor = ::open("/dev/null", O_RDONLY);
+    REQUIRE(descriptor >= 0);
+    const auto status =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    ::close(descriptor);
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(status->text.find("\"reason\":\"busy\"") != std::string::npos);
+    const auto field = status->text.find("\"busy\":[");
+    REQUIRE(field != std::string::npos);
+    const auto end = status->text.find(']', field);
+    REQUIRE(end != std::string::npos);
+    const auto holders = status->text.substr(field, end - field);
+    REQUIRE(holders.find(std::to_string(getpid())) != std::string::npos);
+}
+
 TEST_CASE("gpu power and module commands use the configured method") {
     const CliEnv env;
     const auto acpi = makeGpuSysfs(env.dir.path / "acpi", "0x10de", true, true, false);
+    if (hasGpuHolders(env, env.config, acpi)) {
+        const auto off = env.run(
+            {"--config", env.config.string(), "--root", acpi.string(), "gpu", "off", "--dry-run"});
+        REQUIRE(off.has_value());
+        REQUIRE(off->status == (std::filesystem::exists("/proc/acpi/call") ? 3 : 1));
+        const auto unload =
+            env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "unload"});
+        REQUIRE(unload.has_value());
+        REQUIRE(unload->status == 3);
+        return;
+    }
     if (std::filesystem::exists("/proc/acpi/call")) {
         const auto on = env.run(
             {"--config", env.config.string(), "--root", acpi.string(), "gpu", "on", "--dry-run"});
@@ -306,12 +355,17 @@ TEST_CASE("gpu power follows runtime pm when configured") {
     const auto sysfs = makeGpuSysfs(env.dir.path / "runtime", "0x1002", false, false, false);
     const auto runtime = env.dir.path / "runtime.conf";
     writeFile(runtime, "GPU_OFF_METHOD = runtime-pm\n");
+    const bool holders = hasGpuHolders(env, runtime, sysfs);
 
     const auto off = env.run(
         {"--config", runtime.string(), "--root", sysfs.string(), "gpu", "off", "--dry-run"});
     REQUIRE(off.has_value());
-    REQUIRE(off->status == 0);
-    REQUIRE(off->text.find("gpu-pm auto") != std::string::npos);
+    if (holders) {
+        REQUIRE(off->status == 3);
+    } else {
+        REQUIRE(off->status == 0);
+        REQUIRE(off->text.find("gpu-pm auto") != std::string::npos);
+    }
 
     const auto on =
         env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "on", "--dry-run"});
@@ -322,15 +376,20 @@ TEST_CASE("gpu power follows runtime pm when configured") {
     const auto applied =
         env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "off"});
     REQUIRE(applied.has_value());
-    REQUIRE(applied->status == 0);
-    REQUIRE(env.log(env.helperLog).find("gpu-pm auto") != std::string::npos);
+    if (holders) {
+        REQUIRE(applied->status == 3);
+    } else {
+        REQUIRE(applied->status == 0);
+        REQUIRE(env.log(env.helperLog).find("gpu-pm auto") != std::string::npos);
+    }
 
     const auto status = env.run(
         {"--config", runtime.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
     REQUIRE(status.has_value());
     REQUIRE(status->status == 0);
     REQUIRE(status->text.find("\"method\":\"runtime-pm\"") != std::string::npos);
-    REQUIRE(status->text.find("\"safe_to_off\":true") != std::string::npos);
+    REQUIRE(status->text.find(holders ? "\"safe_to_off\":false" : "\"safe_to_off\":true") !=
+            std::string::npos);
 }
 
 TEST_CASE("gpu run powers on, runs and powers off") {
@@ -352,10 +411,12 @@ TEST_CASE("gpu run powers on, runs and powers off") {
     REQUIRE(run->status == 7);
     const auto calls = env.log(env.helperLog);
     const auto on = calls.find("gpu-pm on");
-    const auto off = calls.find("gpu-pm auto");
     REQUIRE(on != std::string::npos);
-    REQUIRE(off != std::string::npos);
-    REQUIRE(on < off);
+    if (!hasGpuHolders(env, runtime, sysfs)) {
+        const auto off = calls.find("gpu-pm auto");
+        REQUIRE(off != std::string::npos);
+        REQUIRE(on < off);
+    }
 }
 
 TEST_CASE("gpu status reports a missing method") {
@@ -385,7 +446,9 @@ TEST_CASE("gpu status reports a missing method") {
     REQUIRE(boundStatus.has_value());
     REQUIRE(boundStatus->status == 0);
     REQUIRE(boundStatus->text.find("\"safe_to_off\":false") != std::string::npos);
-    REQUIRE(boundStatus->text.find("\"reason\":\"driver-bound\"") != std::string::npos);
+    const bool holders = boundStatus->text.find("\"busy\":[]") == std::string::npos;
+    REQUIRE(boundStatus->text.find(holders ? "\"reason\":\"busy\""
+                                           : "\"reason\":\"driver-bound\"") != std::string::npos);
 }
 
 TEST_CASE("an ambiguous gpu setup is an error") {

@@ -34,6 +34,7 @@ struct GpuDevice {
 struct GpuPaths {
     std::filesystem::path sysfsRoot{"/sys"};
     std::filesystem::path procRoot{"/proc"};
+    std::filesystem::path devRoot{"/dev"};
     std::filesystem::path pinPath;
     std::filesystem::path helperPath{helperExecutable()};
 };

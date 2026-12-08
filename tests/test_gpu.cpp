@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
@@ -35,12 +36,15 @@ std::filesystem::path defaultPin() {
 
 laptop_powerctl::GpuPaths fixturePaths(std::string_view sysfs,
                                        std::string_view proc,
-                                       std::filesystem::path pin = defaultPin()) {
+                                       std::filesystem::path pin = defaultPin(),
+                                       std::filesystem::path dev = {}) {
     laptop_powerctl::GpuPaths paths;
     paths.sysfsRoot = FIXTURES / sysfs;
     paths.procRoot = FIXTURES / proc;
     paths.pinPath = std::move(pin);
     paths.helperPath = "/bin/true";
+    if (!dev.empty())
+        paths.devRoot = std::move(dev);
     return paths;
 }
 
@@ -97,6 +101,22 @@ TEST_CASE("a card10 descriptor does not mark card1 busy") {
     const auto busy = laptop_powerctl::gpuBusyPids(fixturePaths("sys_gpu_card1", "proc_card10"));
     REQUIRE(busy.has_value());
     REQUIRE(busy->empty());
+}
+
+TEST_CASE("nvidia device holders are busy") {
+    const auto busy = laptop_powerctl::gpuBusyPids(
+        fixturePaths("sys_gpu_card1", "proc_busy", defaultPin(), FIXTURES / "dev_nvidia"));
+    REQUIRE(busy.has_value());
+    auto sorted = *busy;
+    std::ranges::sort(sorted);
+    REQUIRE(sorted == std::vector<pid_t>{1234, 5678});
+}
+
+TEST_CASE("a process holding only the drm node is busy") {
+    const auto busy = laptop_powerctl::gpuBusyPids(
+        fixturePaths("sys_mod_loaded", "proc_busy", defaultPin(), FIXTURES / "no_such_dev"));
+    REQUIRE(busy.has_value());
+    REQUIRE(*busy == std::vector<pid_t>{1234});
 }
 
 TEST_CASE("module order respects dependencies") {
@@ -406,6 +426,7 @@ struct GpuTree {
         laptop_powerctl::GpuPaths value;
         value.sysfsRoot = sysfs;
         value.procRoot = proc;
+        value.devRoot = root / "dev";
         value.pinPath = root / "pin";
         value.helperPath = "/bin/true";
         return value;
@@ -620,6 +641,11 @@ TEST_CASE("readiness reports busy and bound devices") {
         laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
     REQUIRE_FALSE(readiness.safeToOff);
     REQUIRE(readiness.reason == "driver-bound");
+
+    readiness =
+        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), busy);
+    REQUIRE_FALSE(readiness.safeToOff);
+    REQUIRE(readiness.reason == "busy");
 }
 
 TEST_CASE("readiness reports a missing power method") {

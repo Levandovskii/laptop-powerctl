@@ -350,8 +350,8 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         for (const auto& failure : failures)
             std::println(stderr, "cannot unload {}", failure);
         std::println(stderr,
-                     "hint: check `laptop-powerctl gpu status` for holders; if no process is "
-                     "listed, the driver is stuck and a reboot is required");
+                     "hint: check `laptop-powerctl gpu status` for holders; the driver is stuck "
+                     "and a reboot is required");
         return std::unexpected(Error::Busy);
     }
     for (const auto& function : device.functions) {
@@ -456,8 +456,8 @@ std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
         for (const auto& failure : failures)
             std::println(stderr, "cannot unload {}", failure);
         std::println(stderr,
-                     "hint: check `laptop-powerctl gpu status` for holders; if no process is "
-                     "listed, the driver is stuck and a reboot is required");
+                     "hint: check `laptop-powerctl gpu status` for holders; the driver is stuck "
+                     "and a reboot is required");
         return std::unexpected(Error::Busy);
     }
     return {};

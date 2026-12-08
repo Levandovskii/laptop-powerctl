@@ -81,7 +81,7 @@ bool nvidiaRuntimeD3(const GpuPaths& paths, const std::filesystem::path& pciPath
     return rest.contains("Enabled") && !rest.contains("Not supported");
 }
 
-std::optional<dev_t> drmDeviceNumber(const std::filesystem::path& node) {
+std::optional<dev_t> drmDeviceNumber(const GpuPaths& paths, const std::filesystem::path& node) {
     if (const auto text = readSysfs(node, "dev")) {
         const auto colon = text->find(':');
         if (colon != std::string::npos) {
@@ -100,7 +100,7 @@ std::optional<dev_t> drmDeviceNumber(const std::filesystem::path& node) {
         }
     }
     struct stat info{};
-    const auto device = std::filesystem::path{"/dev/dri"} / node.filename();
+    const auto device = paths.devRoot / "dri" / node.filename();
     if (::stat(device.c_str(), &info) == 0)
         return info.st_rdev;
     return std::nullopt;
@@ -120,10 +120,41 @@ std::expected<std::set<dev_t>, Error> drmDeviceNumbers(const GpuPaths& paths,
         const auto target = std::filesystem::weakly_canonical(entry.path() / "device", linkError);
         if (linkError || target != device.pciPath)
             continue;
-        if (const auto number = drmDeviceNumber(entry.path()))
+        if (const auto number = drmDeviceNumber(paths, entry.path()))
             numbers.insert(*number);
     }
     return numbers;
+}
+
+std::optional<dev_t> characterDeviceNumber(const std::filesystem::path& node) {
+    struct stat info{};
+    if (::stat(node.c_str(), &info) != 0 || !S_ISCHR(info.st_mode))
+        return std::nullopt;
+    return info.st_rdev;
+}
+
+void nvidiaDeviceNumbers(const GpuPaths& paths, std::set<dev_t>& numbers) {
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{paths.devRoot, error};
+    if (error)
+        return;
+    for (const auto& entry : iterator) {
+        if (!entry.path().filename().string().starts_with("nvidia"))
+            continue;
+        if (const auto number = characterDeviceNumber(entry.path()))
+            numbers.insert(*number);
+        std::error_code typeError;
+        if (!entry.is_directory(typeError) || typeError)
+            continue;
+        std::error_code nestedError;
+        std::filesystem::directory_iterator nested{entry.path(), nestedError};
+        if (nestedError)
+            continue;
+        for (const auto& child : nested) {
+            if (const auto number = characterDeviceNumber(child.path()))
+                numbers.insert(*number);
+        }
+    }
 }
 
 bool pidHoldsGpuDevice(const std::filesystem::path& fdDirectory, const std::set<dev_t>& numbers) {
@@ -466,9 +497,10 @@ std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths) {
             return std::vector<pid_t>{};
         return std::unexpected(device.error());
     }
-    const auto numbers = drmDeviceNumbers(paths, *device);
+    auto numbers = drmDeviceNumbers(paths, *device);
     if (!numbers)
         return std::unexpected(numbers.error());
+    nvidiaDeviceNumbers(paths, *numbers);
     std::error_code error;
     std::filesystem::directory_iterator iterator{paths.procRoot, error};
     if (error)
