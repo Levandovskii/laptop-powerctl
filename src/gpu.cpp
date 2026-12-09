@@ -873,13 +873,14 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
     struct sigaction ignore{};
     ignore.sa_handler = ignoreSignal;
     sigemptyset(&ignore.sa_mask);
-    struct sigaction previousInterrupt{};
-    struct sigaction previousTerminate{};
-    sigaction(SIGINT, &ignore, &previousInterrupt);
-    sigaction(SIGTERM, &ignore, &previousTerminate);
+    sigaction(SIGINT, &ignore, nullptr);
+    sigaction(SIGTERM, &ignore, nullptr);
     const auto status = runCommandStatus(command);
-    sigaction(SIGINT, &previousInterrupt, nullptr);
-    sigaction(SIGTERM, &previousTerminate, nullptr);
+    struct sigaction restore{};
+    restore.sa_handler = SIG_DFL;
+    sigemptyset(&restore.sa_mask);
+    sigaction(SIGINT, &restore, nullptr);
+    sigaction(SIGTERM, &restore, nullptr);
     const auto unloaded = powered ? gpuUnloadImpl(paths, config, false, true)
                                   : gpuUnloadModulesImpl(paths, false, true);
     if (!unloaded)
