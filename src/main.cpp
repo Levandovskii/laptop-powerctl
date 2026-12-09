@@ -270,6 +270,7 @@ int dispatch(const Invocation& invocation, std::string_view program) {
 }
 
 int run(int argc, char** argv) {
+    laptop_powerctl::setProgramName(std::filesystem::path{argv[0]}.filename().string());
     Invocation invocation;
     const auto global = parseGlobalOptions(argc, argv, invocation);
     if (global.earlyCode >= 0)

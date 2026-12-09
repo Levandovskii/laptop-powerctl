@@ -51,16 +51,6 @@ constexpr std::array KNOBS{KNOB_AUDIO, KNOB_WIFI, KNOB_USB_CHARGING};
 constexpr std::string_view MODPROBE{"/sbin/modprobe"};
 constexpr auto MODPROBE_TIMEOUT = std::chrono::milliseconds{30000};
 
-std::string join(const std::vector<std::string>& args) {
-    std::string line;
-    for (const auto& argument : args) {
-        if (!line.empty())
-            line += ' ';
-        line += argument;
-    }
-    return line;
-}
-
 std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {
     if (runCommandInherit(args, MODPROBE_TIMEOUT) != 0)
         return std::unexpected(Error::Spawn);
@@ -141,7 +131,12 @@ std::expected<void, Error> pmApply(const Config& config,
         }
         const std::vector<std::string> args{helper, "pm-set", std::string{knob.key}, *value};
         if (dryRun) {
-            std::println("would run: {}", join(args));
+            if (knob.key == KEY_AUDIO)
+                std::println("would set audio power saving {}", *value == "1" ? "on" : "off");
+            else if (knob.key == KEY_WIFI)
+                std::println("would set wifi power saving {}", *value == "Y" ? "on" : "off");
+            else
+                std::println("would set usb charging {}", *value == "1" ? "on" : "off");
             continue;
         }
         if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
@@ -151,7 +146,7 @@ std::expected<void, Error> pmApply(const Config& config,
     if (usbValue && pmKnobAvailable(sysfsRoot, KEY_USB_AUTOSUSPEND)) {
         const std::vector<std::string> args{helper, "usb-autosuspend", *usbValue};
         if (dryRun) {
-            std::println("would run: {}", join(args));
+            std::println("would set usb autosuspend {}", *usbValue);
         } else if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0) {
             logWarn("failed to set usb autosuspend={}", *usbValue);
         }

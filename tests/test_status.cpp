@@ -70,9 +70,9 @@ TEST_CASE("status finds a battery source through the supply type") {
 
 TEST_CASE("status reports the gpu power state and method") {
     const auto text = captureStatusJson("tests/fixtures/sys_type");
-    REQUIRE(text.find("\"gpu\":\"none\"") != std::string::npos);
-    REQUIRE(text.find("\"power_state\":\"unknown\"") != std::string::npos);
-    REQUIRE(text.find("\"method\":\"none\"") != std::string::npos);
+    REQUIRE(text.find("\"gpu\":{\"state\":\"none\",\"power\":\"unknown\",\"method\":\"none\"}") !=
+            std::string::npos);
+    REQUIRE(text.find("\"power_state\"") == std::string::npos);
 }
 
 TEST_CASE("human status merges the gpu state, power and method") {

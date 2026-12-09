@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cerrno>
 #include <cstdlib>
 #include <expected>
 #include <fcntl.h>
@@ -10,13 +12,17 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <sys/prctl.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <utility>
 #include <vector>
 
 #include "laptop-powerctl/exec.hpp"
+#include "laptop-powerctl/power.hpp"
 #include "laptop-powerctl/version.hpp"
+#include "laptop-powerctl/watch.hpp"
 
 namespace {
 
@@ -196,6 +202,73 @@ bool hasGpuHolders(const CliEnv& env,
     return status.has_value() && status->text.find("\"busy\":[]") == std::string::npos;
 }
 
+struct Holder {
+    pid_t pid{-1};
+    int release{-1};
+
+    Holder() = default;
+    Holder(pid_t child, int descriptor) : pid{child}, release{descriptor} {
+    }
+    Holder(const Holder&) = delete;
+    Holder& operator=(const Holder&) = delete;
+    Holder(Holder&& other) noexcept
+        : pid{std::exchange(other.pid, -1)}, release{std::exchange(other.release, -1)} {
+    }
+    Holder& operator=(Holder&& other) noexcept {
+        if (this != &other) {
+            stop();
+            pid = std::exchange(other.pid, -1);
+            release = std::exchange(other.release, -1);
+        }
+        return *this;
+    }
+    ~Holder() {
+        stop();
+    }
+
+    void stop() {
+        if (release >= 0) {
+            const char byte = 'x';
+            (void)!::write(release, &byte, 1);
+            ::close(release);
+            release = -1;
+        }
+        if (pid > 0) {
+            int status = 0;
+            while (::waitpid(pid, &status, 0) == -1 && errno == EINTR) {
+            }
+            pid = -1;
+        }
+    }
+};
+
+Holder startHolder() {
+    int ready[2]{};
+    int release[2]{};
+    REQUIRE(::pipe(ready) == 0);
+    REQUIRE(::pipe(release) == 0);
+    const pid_t child = ::fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        ::close(ready[0]);
+        ::close(release[1]);
+        ::prctl(PR_SET_NAME, "holder", 0, 0, 0);
+        const int descriptor = ::open("/dev/full", O_RDONLY);
+        (void)descriptor;
+        const char byte = '1';
+        (void)!::write(ready[1], &byte, 1);
+        char buffer = 0;
+        (void)!::read(release[0], &buffer, 1);
+        _exit(0);
+    }
+    ::close(ready[1]);
+    ::close(release[0]);
+    char byte = 0;
+    (void)!::read(ready[0], &byte, 1);
+    ::close(ready[0]);
+    return Holder{child, release[1]};
+}
+
 }
 
 TEST_CASE("policy dry run reports the resolved profile") {
@@ -211,8 +284,10 @@ TEST_CASE("policy dry run reports the resolved profile") {
                                  "--dry-run"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
-    REQUIRE(output->text.find("would set profile=power-saver") != std::string::npos);
-    REQUIRE(output->text.find("ppd-action trickle_charge on") != std::string::npos);
+    REQUIRE(output->text.find("would set profile power-saver") != std::string::npos);
+    REQUIRE(output->text.find("would set trickle charge on") != std::string::npos);
+    REQUIRE(output->text.find(env.helper.string()) == std::string::npos);
+    REQUIRE(output->text.find("would run:") == std::string::npos);
 }
 
 TEST_CASE("policy apply drives the helper, the hook and the notification") {
@@ -298,6 +373,176 @@ TEST_CASE("gpu status reports device holders as busy") {
     REQUIRE(holders.find(std::to_string(getpid())) != std::string::npos);
 }
 
+TEST_CASE("gpu status names the holders of the device") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "holders", "0x1002", false, false, false);
+    const auto card = sysfs / "class/drm/card1";
+    writeFile(card / "dev", "1:7\n");
+    std::filesystem::create_directory_symlink(sysfs / "bus/pci/devices/0000:01:00.0",
+                                              card / "device");
+    const auto config = env.dir.path / "holders.conf";
+    writeFile(config, "GPU_OFF_METHOD = auto\n");
+
+    const auto empty =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(empty.has_value());
+    REQUIRE(empty->status == 0);
+    REQUIRE(empty->text.find("\"busy\":[]") != std::string::npos);
+    const auto emptyText =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(emptyText.has_value());
+    REQUIRE(emptyText->text.find("busy: no") != std::string::npos);
+
+    Holder first = startHolder();
+    const auto one =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(one.has_value());
+    REQUIRE(one->status == 0);
+    const auto firstEntry = std::format(R"("busy":[{{"pid":{},"name":"holder"}}])", first.pid);
+    REQUIRE(one->text.find(firstEntry) != std::string::npos);
+    const auto oneText =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(oneText.has_value());
+    REQUIRE(oneText->text.find(std::format("busy: yes (pid {}, holder)", first.pid)) !=
+            std::string::npos);
+
+    Holder second = startHolder();
+    const auto two =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(two.has_value());
+    REQUIRE(two->status == 0);
+    auto pids = std::vector<pid_t>{first.pid, second.pid};
+    std::ranges::sort(pids);
+    const auto twoText =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(twoText.has_value());
+    REQUIRE(twoText->text.find(
+                std::format("busy: yes (pid {}, holder; pid {}, holder)", pids[0], pids[1])) !=
+            std::string::npos);
+}
+
+TEST_CASE("dry run names every setting and never the helper") {
+    const CliEnv env;
+    const auto sysfs = env.dir.path / "dryrun";
+    writeFile(sysfs / "module/snd_hda_intel/parameters/power_save", "0\n");
+    std::filesystem::create_directories(sysfs / "bus/usb/devices/1-1/power");
+    writeFile(sysfs / "bus/usb/devices/1-1/power/control", "on\n");
+    writeFile(sysfs / "bus/platform/devices/usb/usb_charging", "0\n");
+    const auto config = env.dir.path / "dryrun.conf";
+    writeFile(config,
+              "AC_PROFILE = balanced\n"
+              "BATTERY_PROFILE = power-saver\n"
+              "AUDIO_POWER_SAVE = 1\n"
+              "USB_AUTOSUSPEND = 1\n"
+              "TRICKLE_CHARGE = off\n"
+              "GPU_OFF_METHOD = none\n"
+              "HOOK_ON_AC = printf ac\n");
+
+    const auto ac = env.run({"--config",
+                             config.string(),
+                             "--root",
+                             sysfs.string(),
+                             "policy",
+                             "apply",
+                             "--source",
+                             "ac",
+                             "--dry-run"});
+    REQUIRE(ac.has_value());
+    REQUIRE(ac->status == 0);
+    REQUIRE(ac->text.find("would set profile balanced") != std::string::npos);
+    REQUIRE(ac->text.find("would set audio power saving off") != std::string::npos);
+    REQUIRE(ac->text.find("would set usb charging on") != std::string::npos);
+    REQUIRE(ac->text.find("would set usb autosuspend on") != std::string::npos);
+    REQUIRE(ac->text.find("would set trickle charge off") != std::string::npos);
+    REQUIRE(ac->text.find("would run hook: printf ac") != std::string::npos);
+    REQUIRE(ac->text.find(env.helper.string()) == std::string::npos);
+    REQUIRE(ac->text.find("would run:") == std::string::npos);
+
+    const auto battery = env.run({"--config",
+                                  config.string(),
+                                  "--root",
+                                  sysfs.string(),
+                                  "policy",
+                                  "apply",
+                                  "--source",
+                                  "battery",
+                                  "--dry-run"});
+    REQUIRE(battery.has_value());
+    REQUIRE(battery->status == 0);
+    REQUIRE(battery->text.find("would set profile power-saver") != std::string::npos);
+    REQUIRE(battery->text.find("would set audio power saving on") != std::string::npos);
+    REQUIRE(battery->text.find("would set usb charging off") != std::string::npos);
+    REQUIRE(battery->text.find("would set usb autosuspend auto") != std::string::npos);
+    REQUIRE(battery->text.find(env.helper.string()) == std::string::npos);
+}
+
+TEST_CASE("gpu dry run names the power and module steps") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "drygpu", "0x10de", true, true, false);
+
+    const auto on = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "on", "--dry-run"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("would power on the dGPU (acpi)") != std::string::npos);
+    REQUIRE(on->text.find(env.helper.string()) == std::string::npos);
+
+    const auto load = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "load", "--dry-run"});
+    REQUIRE(load.has_value());
+    REQUIRE(load->status == 0);
+    REQUIRE(load->text.find("would load the dGPU modules") != std::string::npos);
+    REQUIRE(load->text.find(env.helper.string()) == std::string::npos);
+}
+
+TEST_CASE("gpu off reports a manual pin") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "manualpin", "0x10de", true, true, false);
+    writeFile(env.dir.path / "run/laptop-powerctl-gpu.pin", "manual\n", 0600);
+
+    const auto output =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "off"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 3);
+    REQUIRE(output->text.find("dGPU is pinned; release it with \"laptop-powerctl gpu pin off\"") !=
+            std::string::npos);
+}
+
+TEST_CASE("gpu off reports a gpu run pin") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "runpin", "0x10de", true, true, false);
+    writeFile(env.dir.path / "run/laptop-powerctl-gpu.pin", std::to_string(getpid()) + "\n", 0600);
+
+    const auto output =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "off"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 3);
+    REQUIRE(output->text.find("dGPU is pinned by a running \"gpu run\" command; it is released "
+                              "when that command exits") != std::string::npos);
+}
+
+TEST_CASE("watch status json reports both states") {
+    const CliEnv env;
+    const auto stopped = env.run({"watch", "status", "--json"});
+    REQUIRE(stopped.has_value());
+    REQUIRE(stopped->status == 0);
+    REQUIRE(stopped->text.find("{\"running\":false,\"pid\":null}") != std::string::npos);
+
+    {
+        const auto lock = laptop_powerctl::WatchLock::acquire(laptop_powerctl::watchLockPath());
+        REQUIRE(lock.has_value());
+        const auto running = env.run({"watch", "status", "--json"});
+        REQUIRE(running.has_value());
+        REQUIRE(running->status == 0);
+        REQUIRE(running->text.find(std::format("{{\"running\":true,\"pid\":{}}}", getpid())) !=
+                std::string::npos);
+    }
+
+    const auto unknown = env.run({"watch", "status", "--bogus"});
+    REQUIRE(unknown.has_value());
+    REQUIRE(unknown->status == 2);
+}
+
 TEST_CASE("gpu power and module commands use the configured method") {
     const CliEnv env;
     const auto acpi = makeGpuSysfs(env.dir.path / "acpi", "0x10de", true, true, false);
@@ -310,7 +555,8 @@ TEST_CASE("gpu power and module commands use the configured method") {
         REQUIRE(off->status == 3);
     } else {
         REQUIRE(off->status == 0);
-        REQUIRE(off->text.find("gpu-off") != std::string::npos);
+        REQUIRE(off->text.find("would power off the dGPU (acpi)") != std::string::npos);
+        REQUIRE(off->text.find(env.helper.string()) == std::string::npos);
     }
 
     const auto unload =
@@ -323,8 +569,8 @@ TEST_CASE("gpu power and module commands use the configured method") {
             {"--config", env.config.string(), "--root", acpi.string(), "gpu", "on", "--dry-run"});
         REQUIRE(on.has_value());
         REQUIRE(on->status == 0);
-        REQUIRE(on->text.find("gpu-on") != std::string::npos);
-        REQUIRE(on->text.find(env.helper.string()) != std::string::npos);
+        REQUIRE(on->text.find("would power on the dGPU (acpi)") != std::string::npos);
+        REQUIRE(on->text.find(env.helper.string()) == std::string::npos);
 
         const auto applied =
             env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "off"});
@@ -354,14 +600,14 @@ TEST_CASE("gpu power follows runtime pm when configured") {
         REQUIRE(off->status == 3);
     } else {
         REQUIRE(off->status == 0);
-        REQUIRE(off->text.find("gpu-pm auto") != std::string::npos);
+        REQUIRE(off->text.find("would power off the dGPU (runtime-pm)") != std::string::npos);
     }
 
     const auto on =
         env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "on", "--dry-run"});
     REQUIRE(on.has_value());
     REQUIRE(on->status == 0);
-    REQUIRE(on->text.find("gpu-pm on") != std::string::npos);
+    REQUIRE(on->text.find("would power on the dGPU (runtime-pm)") != std::string::npos);
 
     const auto applied =
         env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "off"});
@@ -461,7 +707,7 @@ TEST_CASE("status JSON reports the fake source and profile") {
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("\"source\":\"ac\"") != std::string::npos);
     REQUIRE(output->text.find("\"profile\":\"balanced\"") != std::string::npos);
-    REQUIRE(output->text.find("\"gpu\":\"none\"") != std::string::npos);
+    REQUIRE(output->text.find("\"gpu\":{\"state\":\"none\"") != std::string::npos);
 }
 
 TEST_CASE("watch once applies the policy and status has no daemon") {

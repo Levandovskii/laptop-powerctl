@@ -29,16 +29,6 @@ namespace {
 
 constexpr auto HELPER_TIMEOUT = std::chrono::milliseconds{30000};
 
-std::string join(const std::vector<std::string>& args) {
-    std::string line;
-    for (const auto& argument : args) {
-        if (!line.empty())
-            line += ' ';
-        line += argument;
-    }
-    return line;
-}
-
 bool isNumeric(std::string_view text) {
     return !text.empty() &&
            std::ranges::all_of(text, [](char symbol) { return symbol >= '0' && symbol <= '9'; });
@@ -183,14 +173,16 @@ bool pidHoldsGpuDevice(const std::filesystem::path& fdDirectory, const std::set<
     return held;
 }
 
-std::expected<void, Error>
-callHelper(const GpuPaths& paths, std::span<const std::string> operations, bool dryRun) {
+std::expected<void, Error> callHelper(const GpuPaths& paths,
+                                      std::span<const std::string> operations,
+                                      bool dryRun,
+                                      std::string_view dryRunLine) {
     std::vector<std::string> args;
     args.reserve(operations.size() + 1);
     args.push_back(paths.helperPath.string());
     args.insert(args.end(), operations.begin(), operations.end());
     if (dryRun) {
-        std::println("would run: {}", join(args));
+        std::println("would {}", dryRunLine);
         return {};
     }
     const int status = runCommandInherit(args, HELPER_TIMEOUT);
@@ -671,10 +663,22 @@ std::string pidText(const std::vector<pid_t>& pids) {
     return text;
 }
 
+std::string pinWarning(const GpuPaths& paths) {
+    const int descriptor = openPinFile(paths.pinPath, O_RDONLY);
+    if (descriptor < 0)
+        return "dGPU is pinned";
+    const auto content = readPin(descriptor);
+    close(descriptor);
+    if (content == "manual")
+        return std::format("dGPU is pinned; release it with \"{} gpu pin off\"", programName());
+    return "dGPU is pinned by a running \"gpu run\" command; it is released when that command "
+           "exits";
+}
+
 std::expected<void, Error>
 gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ignorePin) {
     if (!ignorePin && gpuPinned(paths)) {
-        logWarn("dGPU is pinned by a running gpu-run session");
+        logWarn("{}", pinWarning(paths));
         return std::unexpected(Error::Busy);
     }
     const auto detected = gpuDetect(paths);
@@ -699,14 +703,18 @@ gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ign
         return std::unexpected(Error::Busy);
     }
     if (*method == GpuOffMethod::Acpi)
-        return callHelper(paths, std::array<std::string, 1>{"gpu-off"}, dryRun);
-    return callHelper(paths, std::array<std::string, 2>{"gpu-pm", "auto"}, dryRun);
+        return callHelper(
+            paths, std::array<std::string, 1>{"gpu-off"}, dryRun, "power off the dGPU (acpi)");
+    return callHelper(paths,
+                      std::array<std::string, 2>{"gpu-pm", "auto"},
+                      dryRun,
+                      "power off the dGPU (runtime-pm)");
 }
 
 std::expected<void, Error>
 gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
     if (!ignorePin && gpuPinned(paths)) {
-        logWarn("dGPU is pinned by a running gpu-run session");
+        logWarn("{}", pinWarning(paths));
         return std::unexpected(Error::Busy);
     }
     const auto detected = gpuDetect(paths);
@@ -727,7 +735,8 @@ gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
         logWarn("dGPU is busy, pids: {}", pidText(*busy));
         return std::unexpected(Error::Busy);
     }
-    return callHelper(paths, std::array<std::string, 1>{"gpu-unload"}, dryRun);
+    return callHelper(
+        paths, std::array<std::string, 1>{"gpu-unload"}, dryRun, "unload the dGPU modules");
 }
 
 }
@@ -752,9 +761,13 @@ std::expected<void, Error> gpuLoad(const GpuPaths& paths, const Config& config, 
         return std::unexpected(Error::Unsupported);
     }
     if (*method == GpuOffMethod::Acpi)
-        return callHelper(paths, std::array<std::string, 1>{"gpu-on"}, dryRun);
+        return callHelper(
+            paths, std::array<std::string, 1>{"gpu-on"}, dryRun, "power on the dGPU (acpi)");
     if (*method == GpuOffMethod::RuntimePm)
-        return callHelper(paths, std::array<std::string, 2>{"gpu-pm", "on"}, dryRun);
+        return callHelper(paths,
+                          std::array<std::string, 2>{"gpu-pm", "on"},
+                          dryRun,
+                          "power on the dGPU (runtime-pm)");
     logWarn("cannot power on the dGPU: method-none");
     return std::unexpected(Error::Unsupported);
 }
@@ -772,7 +785,8 @@ std::expected<void, Error> gpuLoadModules(const GpuPaths& paths, bool dryRun) {
     }
     if (detected->vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
-    return callHelper(paths, std::array<std::string, 1>{"gpu-load"}, dryRun);
+    return callHelper(
+        paths, std::array<std::string, 1>{"gpu-load"}, dryRun, "load the dGPU modules");
 }
 
 std::expected<int, Error>

@@ -12,17 +12,31 @@ int commandWatch(const Globals& globals,
                  std::span<const std::string_view> arguments,
                  std::string_view program) {
     if (!arguments.empty() && arguments.front() == "status") {
-        if (arguments.size() > 1) {
-            std::println(stderr, "usage: {} watch status", program);
-            return 2;
+        bool json{false};
+        for (std::size_t index = 1; index < arguments.size(); ++index) {
+            if (arguments[index] == "--json") {
+                json = true;
+            } else {
+                std::println(
+                    stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments[index]);
+                std::println(stderr, "usage: {} watch status [--json]", program);
+                return 2;
+            }
         }
-        if (const auto pid = laptop_powerctl::watchRunning(laptop_powerctl::watchLockPath()))
+        const auto pid = laptop_powerctl::watchRunning(laptop_powerctl::watchLockPath());
+        if (json) {
+            if (pid)
+                std::println("{{\"running\":true,\"pid\":{}}}", *pid);
+            else
+                std::println("{{\"running\":false,\"pid\":null}}");
+        } else if (pid) {
             std::println(
                 "running: {} pid {}",
                 laptop_powerctl::markerOn(),
                 laptop_powerctl::paintOut(std::to_string(*pid), laptop_powerctl::COLOR_GREEN));
-        else
+        } else {
             std::println("running: {} no", laptop_powerctl::markerOff());
+        }
         return 0;
     }
     bool once{false};

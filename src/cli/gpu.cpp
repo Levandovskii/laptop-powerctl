@@ -3,10 +3,12 @@
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/gpu.hpp"
 #include "laptop-powerctl/json.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <optional>
 #include <print>
 #include <string>
 #include <vector>
@@ -66,14 +68,45 @@ std::string powerStateJson(laptop_powerctl::GpuPowerState state) {
     return name;
 }
 
-std::string busyJson(const std::vector<pid_t>& busy) {
-    std::string pids;
-    for (const auto pid : busy) {
-        if (!pids.empty())
-            pids += ',';
-        pids += std::to_string(pid);
+std::optional<std::string> processName(const laptop_powerctl::GpuPaths& paths, pid_t pid) {
+    const auto text = laptop_powerctl::readSysfs(paths.procRoot, std::to_string(pid) + "/comm");
+    if (!text || text->empty())
+        return std::nullopt;
+    return *text;
+}
+
+std::vector<pid_t> sortedPids(const std::vector<pid_t>& busy) {
+    auto sorted = busy;
+    std::ranges::sort(sorted);
+    return sorted;
+}
+
+std::string busyJson(const laptop_powerctl::GpuPaths& paths, const std::vector<pid_t>& busy) {
+    std::string entries;
+    for (const auto pid : sortedPids(busy)) {
+        if (!entries.empty())
+            entries += ',';
+        entries += std::format(R"({{"pid":{},"name":)", pid);
+        if (const auto name = processName(paths, pid))
+            entries += std::format("\"{}\"", laptop_powerctl::jsonEscape(*name));
+        else
+            entries += "null";
+        entries += '}';
     }
-    return pids;
+    return entries;
+}
+
+std::string busyText(const laptop_powerctl::GpuPaths& paths, const std::vector<pid_t>& busy) {
+    std::string entries;
+    for (const auto pid : sortedPids(busy)) {
+        if (!entries.empty())
+            entries += "; ";
+        if (const auto name = processName(paths, pid))
+            entries += std::format("pid {}, {}", pid, *name);
+        else
+            entries += std::format("pid {}", pid);
+    }
+    return entries;
 }
 
 void printGpuJson(const laptop_powerctl::GpuPaths& paths,
@@ -88,7 +121,7 @@ void printGpuJson(const laptop_powerctl::GpuPaths& paths,
         laptop_powerctl::gpuMethodName(readiness.method),
         device.runtimeStatus,
         laptop_powerctl::gpuPinned(paths),
-        busyJson(busy),
+        busyJson(paths, busy),
         powerStateJson(device.power),
         laptop_powerctl::jsonEscape(device.acpiPath),
         functionsJson(device),
@@ -119,13 +152,12 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                  laptop_powerctl::paintOut(pinned ? "yes" : "no",
                                            pinned ? laptop_powerctl::COLOR_YELLOW
                                                   : laptop_powerctl::COLOR_DIM));
-    if (busy.empty()) {
-        std::println("busy: 0");
-    } else {
+    if (busy.empty())
+        std::println("busy: no");
+    else
         std::println("busy: {}",
-                     laptop_powerctl::paintOut(std::format("{} pids {}", busy.size(), busy.front()),
+                     laptop_powerctl::paintOut(std::format("yes ({})", busyText(paths, busy)),
                                                laptop_powerctl::COLOR_YELLOW));
-    }
 }
 
 int gpuStatus(const laptop_powerctl::GpuPaths& paths,

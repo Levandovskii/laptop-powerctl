@@ -5,12 +5,15 @@
 #include <format>
 #include <print>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace laptop_powerctl {
 
 void setVerbose(bool enabled);
 bool verbose();
+void setProgramName(std::string_view name);
+std::string_view programName();
 
 template <typename... Args> void logInfo(std::format_string<Args...> message, Args&&... args) {
     if (!verbose())

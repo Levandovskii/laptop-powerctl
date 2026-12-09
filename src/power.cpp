@@ -65,7 +65,7 @@ std::string_view profileFor(const Config& config, PowerSource source) {
 std::expected<void, Error> applyProfile(const Config& config, PowerSource source, bool dryRun) {
     const std::string profile{profileFor(config, source)};
     if (dryRun) {
-        std::println("would set profile={}", profile);
+        std::println("would set profile {}", profile);
         return {};
     }
     const auto helper = helperExecutable();
@@ -155,13 +155,7 @@ void applyPpdTrickle(const Config& config, bool dryRun) {
         enable ? "on" : "off",
     };
     if (dryRun) {
-        std::string line;
-        for (const auto& argument : args) {
-            if (!line.empty())
-                line += ' ';
-            line += argument;
-        }
-        std::println("would run: {}", line);
+        std::println("would set trickle charge {}", enable ? "on" : "off");
         return;
     }
     if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
