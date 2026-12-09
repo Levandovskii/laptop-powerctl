@@ -140,7 +140,8 @@ bool applyGpuStep(const Config& config,
 void notifyApplied(const Config& config, PowerSource source) {
     const std::string summary = source == PowerSource::Battery ? "Power: battery" : "Power: AC";
     const std::string body = std::format("profile={}", profileFor(config, source));
-    if (const auto notified = notifySend(summary, body); !notified)
+    if (const auto notified = notifySend(summary, body);
+        !notified && notified.error() != Error::Unsupported)
         logInfo("notification was not shown: {}", describe(notified.error()));
 }
 

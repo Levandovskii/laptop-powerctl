@@ -692,6 +692,42 @@ TEST_CASE("quiet suppresses warnings while errors still print") {
     REQUIRE(error->text.find("error:") != std::string::npos);
 }
 
+TEST_CASE("notification info is hidden without a session bus") {
+    CliEnv env;
+    env.set("DBUS_SESSION_BUS_ADDRESS", "");
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "-v",
+                                 "policy",
+                                 "apply",
+                                 "--source",
+                                 "battery"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("notification was not shown") == std::string::npos);
+    REQUIRE(env.log(env.notifyLog).empty());
+}
+
+TEST_CASE("notification info is logged for a real failure") {
+    CliEnv env;
+    env.set("DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/test-bus");
+    writeFile(env.dir.path / "bin/notify-send", "#!/bin/sh\nexit 1\n", 0755);
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "-v",
+                                 "policy",
+                                 "apply",
+                                 "--source",
+                                 "battery"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("notification was not shown") != std::string::npos);
+}
+
 TEST_CASE("verbose has a short alias") {
     const CliEnv env;
     const auto output = env.run({"--config",
