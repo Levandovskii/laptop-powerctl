@@ -189,6 +189,28 @@ struct CliEnv {
         return laptop_powerctl::runCaptured(command);
     }
 
+    struct Separated {
+        int status{0};
+        std::string out;
+        std::string err;
+    };
+
+    Separated runSeparated(std::vector<std::string> arguments) const {
+        const auto outPath = dir.path / "stdout.log";
+        const auto errPath = dir.path / "stderr.log";
+        std::string line = std::format("\"{}\"", LAPTOP_POWERCTL_BINARY);
+        for (const auto& argument : arguments)
+            line += std::format(" \"{}\"", argument);
+        line += std::format(" > \"{}\" 2> \"{}\"", outPath.string(), errPath.string());
+        const auto result =
+            laptop_powerctl::runCaptured(std::vector<std::string>{"sh", "-c", line});
+        Separated separated;
+        separated.status = result ? result->status : -1;
+        separated.out = readFile(outPath);
+        separated.err = readFile(errPath);
+        return separated;
+    }
+
     std::string log(const std::filesystem::path& path) const {
         return readFile(path);
     }
@@ -690,6 +712,77 @@ TEST_CASE("quiet suppresses warnings while errors still print") {
     REQUIRE(error.has_value());
     REQUIRE(error->status == 1);
     REQUIRE(error->text.find("error:") != std::string::npos);
+}
+
+TEST_CASE("quiet keeps the stdout of a no-op gpu off empty") {
+    const CliEnv env;
+    const auto quietOff = env.runSeparated({"--config",
+                                            env.config.string(),
+                                            "--root",
+                                            "tests/fixtures/sys_gpu_unloaded",
+                                            "gpu",
+                                            "off",
+                                            "-q"});
+    REQUIRE(quietOff.status == 0);
+    REQUIRE(quietOff.out.empty());
+
+    const auto loudOff = env.runSeparated({"--config",
+                                           env.config.string(),
+                                           "--root",
+                                           "tests/fixtures/sys_gpu_unloaded",
+                                           "gpu",
+                                           "off"});
+    REQUIRE(loudOff.status == 0);
+    REQUIRE(loudOff.out.find("dGPU is already off (D3cold)") != std::string::npos);
+}
+
+TEST_CASE("quiet keeps read commands and json output") {
+    const CliEnv env;
+    const auto status = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", "status", "-q"});
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(status->text.find("state:") != std::string::npos);
+
+    const auto json = env.run({"--config",
+                               env.config.string(),
+                               "--root",
+                               "tests/fixtures/sys_gpu_unloaded",
+                               "gpu",
+                               "off",
+                               "-q",
+                               "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"power\":\"d3cold\"") != std::string::npos);
+}
+
+TEST_CASE("quiet suppresses the policy success summary") {
+    const CliEnv env;
+    const auto loud = env.run({"--config",
+                               env.config.string(),
+                               "--root",
+                               env.sysType.string(),
+                               "policy",
+                               "apply",
+                               "--source",
+                               "battery"});
+    REQUIRE(loud.has_value());
+    REQUIRE(loud->status == 0);
+    REQUIRE(loud->text.find("applied:") != std::string::npos);
+
+    const auto quietRun = env.run({"--config",
+                                   env.config.string(),
+                                   "--root",
+                                   env.sysType.string(),
+                                   "policy",
+                                   "apply",
+                                   "--source",
+                                   "battery",
+                                   "-q"});
+    REQUIRE(quietRun.has_value());
+    REQUIRE(quietRun->status == 0);
+    REQUIRE(quietRun->text.find("applied:") == std::string::npos);
 }
 
 TEST_CASE("notification info is hidden without a session bus") {

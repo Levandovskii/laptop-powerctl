@@ -200,6 +200,8 @@ applyHook(const Config& config, PowerSource source, bool dryRun, uid_t effective
 }
 
 void printAppliedSummary(const Config& config, PowerSource source, uid_t effectiveUid) {
+    if (quiet())
+        return;
     const std::string_view gpuText = gpuActionName(gpuActionFor(config, source));
     std::string_view hookText{"none"};
     if (!hookCommandFor(config, source).empty())

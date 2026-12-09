@@ -3,6 +3,7 @@
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/gpu.hpp"
 #include "laptop-powerctl/json.hpp"
+#include "laptop-powerctl/log.hpp"
 #include "laptop-powerctl/sysfs.hpp"
 
 #include <algorithm>
@@ -191,7 +192,7 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
     if (!dryRun && detected && detected->power == target) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
-        else
+        else if (!laptop_powerctl::quiet())
             std::println("dGPU is already {}", powerOn ? "on (D0)" : "off (D3cold)");
         return 0;
     }
@@ -204,6 +205,8 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
         std::println("{}", gpuStateJson(paths.sysfsRoot, config));
         return 0;
     }
+    if (laptop_powerctl::quiet())
+        return 0;
     const auto after = laptop_powerctl::gpuDetect(paths);
     const auto power = after ? after->power : laptop_powerctl::GpuPowerState::Unknown;
     laptop_powerctl::GpuOffMethod method{laptop_powerctl::GpuOffMethod::None};
@@ -228,7 +231,7 @@ int gpuModules(const laptop_powerctl::GpuPaths& paths,
     if (!dryRun && already) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
-        else
+        else if (!laptop_powerctl::quiet())
             std::println("modules already {}", load ? "loaded" : "unloaded");
         return 0;
     }
@@ -240,7 +243,7 @@ int gpuModules(const laptop_powerctl::GpuPaths& paths,
                                 : "cannot unload the dGPU modules");
     if (json)
         std::println("{}", gpuStateJson(paths.sysfsRoot, config));
-    else
+    else if (!laptop_powerctl::quiet())
         std::println("modules {}", load ? "loaded" : "unloaded");
     return 0;
 }
