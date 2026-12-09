@@ -220,18 +220,20 @@ std::expected<WatchLock, Error> WatchLock::acquire(const std::filesystem::path& 
     return WatchLock{descriptor, path};
 }
 
-std::filesystem::path watchLockPath() {
+std::expected<std::filesystem::path, Error> watchLockPath() {
     if (const char* runtime = std::getenv("XDG_RUNTIME_DIR");
         runtime != nullptr && *runtime != '\0')
         return std::filesystem::path{runtime} / "laptop-powerctl-watch.lock";
     if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
         const auto cache = std::filesystem::path{home} / ".cache" / "laptop-powerctl";
-        if (ensurePrivateDirectory(cache))
-            return cache / "watch.lock";
+        if (!ensurePrivateDirectory(cache))
+            return std::unexpected(Error::Io);
+        return cache / "watch.lock";
     }
     const auto directory = std::filesystem::path{"/tmp"} /
                            ("laptop-powerctl-" + std::to_string(static_cast<long long>(getuid())));
-    ensurePrivateDirectory(directory);
+    if (!ensurePrivateDirectory(directory))
+        return std::unexpected(Error::Io);
     return directory / "watch.lock";
 }
 
@@ -262,7 +264,10 @@ std::expected<void, Error> runWatch(Config config,
     installHandlers();
     std::optional<WatchLock> lock;
     if (!once) {
-        auto acquired = WatchLock::acquire(watchLockPath());
+        const auto path = watchLockPath();
+        if (!path)
+            return std::unexpected(path.error());
+        auto acquired = WatchLock::acquire(*path);
         if (!acquired)
             return std::unexpected(acquired.error());
         lock.emplace(std::move(*acquired));

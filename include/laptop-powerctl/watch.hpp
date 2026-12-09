@@ -47,7 +47,7 @@ class WatchLock {
     std::filesystem::path m_path;
 };
 
-std::filesystem::path watchLockPath();
+std::expected<std::filesystem::path, Error> watchLockPath();
 std::optional<pid_t> watchRunning(const std::filesystem::path& lockPath);
 std::expected<void, Error> watchReload(const std::filesystem::path& lockPath);
 std::expected<void, Error> runWatch(Config config,

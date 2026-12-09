@@ -242,6 +242,34 @@ TEST_CASE("reload applies the reloaded configuration") {
     REQUIRE(state.current == "performance");
 }
 
+TEST_CASE("an unsecured lock directory is an io error") {
+    TempDir directory;
+    const auto homeFile = directory.path / "home";
+    {
+        std::ofstream file{homeFile};
+        file << "not a directory";
+    }
+    const char* runtimeValue = std::getenv("XDG_RUNTIME_DIR");
+    const bool hadRuntime = runtimeValue != nullptr;
+    const std::string runtime = hadRuntime ? runtimeValue : std::string{};
+    const char* homeValue = std::getenv("HOME");
+    const bool hadHome = homeValue != nullptr;
+    const std::string home = hadHome ? homeValue : std::string{};
+    unsetenv("XDG_RUNTIME_DIR");
+    setenv("HOME", homeFile.c_str(), 1);
+    const auto path = laptop_powerctl::watchLockPath();
+    if (hadRuntime)
+        setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1);
+    else
+        unsetenv("XDG_RUNTIME_DIR");
+    if (hadHome)
+        setenv("HOME", home.c_str(), 1);
+    else
+        unsetenv("HOME");
+    REQUIRE_FALSE(path.has_value());
+    REQUIRE(path.error() == laptop_powerctl::Error::Io);
+}
+
 TEST_CASE("second lock is refused") {
     TempDir directory;
     const auto path = directory.path / "watch.lock";

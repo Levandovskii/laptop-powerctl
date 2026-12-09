@@ -24,7 +24,10 @@ int commandWatch(const Globals& globals,
                 return 2;
             }
         }
-        const auto pid = laptop_powerctl::watchRunning(laptop_powerctl::watchLockPath());
+        const auto lockPath = laptop_powerctl::watchLockPath();
+        if (!lockPath)
+            return reportError(lockPath.error(), "cannot resolve the watch lock path");
+        const auto pid = laptop_powerctl::watchRunning(*lockPath);
         if (json) {
             if (pid)
                 std::println("{{\"running\":true,\"pid\":{}}}", *pid);
@@ -45,7 +48,10 @@ int commandWatch(const Globals& globals,
         if (current == "--once") {
             once = true;
         } else if (current == "reload") {
-            const auto result = laptop_powerctl::watchReload(laptop_powerctl::watchLockPath());
+            const auto lockPath = laptop_powerctl::watchLockPath();
+            if (!lockPath)
+                return reportError(lockPath.error(), "cannot resolve the watch lock path");
+            const auto result = laptop_powerctl::watchReload(*lockPath);
             if (!result) {
                 if (result.error() == laptop_powerctl::Error::NotFound)
                     return reportError(result.error(), "no running watch instance");

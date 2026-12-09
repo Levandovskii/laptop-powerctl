@@ -552,7 +552,9 @@ TEST_CASE("watch status json reports both states") {
     REQUIRE(stopped->text.find("{\"running\":false,\"pid\":null}") != std::string::npos);
 
     {
-        const auto lock = laptop_powerctl::WatchLock::acquire(laptop_powerctl::watchLockPath());
+        const auto lockPath = laptop_powerctl::watchLockPath();
+        REQUIRE(lockPath.has_value());
+        const auto lock = laptop_powerctl::WatchLock::acquire(*lockPath);
         REQUIRE(lock.has_value());
         const auto running = env.run({"watch", "status", "--json"});
         REQUIRE(running.has_value());
