@@ -31,6 +31,29 @@ std::vector<char*> toArgv(std::span<const std::string> args) {
     return argv;
 }
 
+int spawnChild(pid_t& pid,
+               std::span<const std::string> args,
+               posix_spawn_file_actions_t* actions,
+               bool ownGroup) {
+    auto argv = toArgv(args);
+    posix_spawnattr_t attributes;
+    posix_spawnattr_init(&attributes);
+    if (ownGroup) {
+        posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
+        posix_spawnattr_setpgroup(&attributes, 0);
+    }
+    const int result = posix_spawnp(&pid, argv[0], actions, &attributes, argv.data(), environ);
+    posix_spawnattr_destroy(&attributes);
+    return result;
+}
+
+void signalChild(pid_t pid, int signal, bool group) {
+    if (group)
+        kill(-pid, signal);
+    else
+        kill(pid, signal);
+}
+
 int exitStatusOf(int status) {
     if (WIFEXITED(status))
         return WEXITSTATUS(status);
@@ -39,7 +62,7 @@ int exitStatusOf(int status) {
     return -1;
 }
 
-int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
+int waitForChild(pid_t pid, std::chrono::milliseconds timeout, bool group) {
     if (timeout.count() <= 0) {
         int status = 0;
         while (waitpid(pid, &status, 0) == -1) {
@@ -56,7 +79,7 @@ int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
         std::this_thread::sleep_for(POLL_SLICE);
         waited += POLL_SLICE;
     }
-    kill(pid, SIGTERM);
+    signalChild(pid, SIGTERM, group);
     std::chrono::milliseconds grace{0};
     while (grace < TERM_GRACE) {
         if (waitpid(pid, nullptr, WNOHANG) == pid)
@@ -64,7 +87,7 @@ int waitForChild(pid_t pid, std::chrono::milliseconds timeout) {
         std::this_thread::sleep_for(POLL_SLICE);
         grace += POLL_SLICE;
     }
-    kill(pid, SIGKILL);
+    signalChild(pid, SIGKILL, group);
     waitpid(pid, nullptr, 0);
     return -1;
 }
@@ -79,41 +102,39 @@ int runCommand(std::span<const std::string> args, std::chrono::milliseconds time
     posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-    auto argv = toArgv(args);
     pid_t pid = 0;
-    const int spawnResult = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+    const int spawnResult = spawnChild(pid, args, &actions, true);
     posix_spawn_file_actions_destroy(&actions);
     if (spawnResult != 0)
         return -1;
-    return waitForChild(pid, timeout);
+    return waitForChild(pid, timeout, true);
 }
 
 int runCommandInherit(std::span<const std::string> args, std::chrono::milliseconds timeout) {
     if (args.empty())
         return -1;
-    auto argv = toArgv(args);
     pid_t pid = 0;
-    if (posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ) != 0)
+    if (spawnChild(pid, args, nullptr, true) != 0)
         return -1;
-    return waitForChild(pid, timeout);
+    return waitForChild(pid, timeout, true);
 }
 
 std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
                                            std::chrono::milliseconds timeout) {
     if (args.empty())
         return std::unexpected(Error::Usage);
-    auto argv = toArgv(args);
+    const bool ownGroup = timeout.count() > 0;
     pid_t pid = 0;
-    if (posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ) != 0)
+    if (spawnChild(pid, args, nullptr, ownGroup) != 0)
         return std::unexpected(Error::Spawn);
-    const int status = waitForChild(pid, timeout);
+    const int status = waitForChild(pid, timeout, ownGroup);
     if (status < 0)
         return std::unexpected(Error::Spawn);
     return status;
 }
 
 void terminateChild(pid_t pid) {
-    kill(pid, SIGTERM);
+    kill(-pid, SIGTERM);
     std::chrono::milliseconds grace{0};
     while (grace < TERM_GRACE) {
         if (waitpid(pid, nullptr, WNOHANG) == pid)
@@ -121,7 +142,7 @@ void terminateChild(pid_t pid) {
         std::this_thread::sleep_for(POLL_SLICE);
         grace += POLL_SLICE;
     }
-    kill(pid, SIGKILL);
+    kill(-pid, SIGKILL);
     waitpid(pid, nullptr, 0);
 }
 
@@ -180,13 +201,13 @@ std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> arg
         return std::unexpected(Error::Io);
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_adddup2(&actions, descriptors[1], STDOUT_FILENO);
     posix_spawn_file_actions_adddup2(&actions, descriptors[1], STDERR_FILENO);
     posix_spawn_file_actions_addclose(&actions, descriptors[0]);
     posix_spawn_file_actions_addclose(&actions, descriptors[1]);
-    auto argv = toArgv(args);
     pid_t pid = 0;
-    const int spawnResult = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+    const int spawnResult = spawnChild(pid, args, &actions, true);
     posix_spawn_file_actions_destroy(&actions);
     close(descriptors[1]);
     if (spawnResult != 0) {
