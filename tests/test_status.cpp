@@ -133,6 +133,7 @@ TEST_CASE("human status merges the gpu state, power and method") {
 TEST_CASE("battery power is read from power_now") {
     const auto json = captureStatusJson("tests/fixtures/sys_power_now");
     REQUIRE(json.find("\"power_w\":22.5") != std::string::npos);
+    REQUIRE(json.find("\"charging\":false") != std::string::npos);
     REQUIRE(json.find("\"cpu_w\":null") != std::string::npos);
     const auto text =
         captureStatus("tests/fixtures/sys_power_now", laptop_powerctl::Config{}, false);
@@ -146,6 +147,18 @@ TEST_CASE("battery power falls back to current and voltage") {
     const auto text =
         captureStatus("tests/fixtures/sys_power_current", laptop_powerctl::Config{}, false);
     REQUIRE(text.find("power: 22.0 W") != std::string::npos);
+}
+
+TEST_CASE("status json marks a charging battery") {
+    TempTree tree{"charging"};
+    writeAttribute(tree.path, "class/power_supply/BAT0/type", "Battery");
+    writeAttribute(tree.path, "class/power_supply/BAT0/capacity", "60");
+    writeAttribute(tree.path, "class/power_supply/BAT0/status", "Charging");
+    writeAttribute(tree.path, "class/power_supply/BAT0/power_now", "30000000");
+
+    const auto json = captureStatusJson(tree.path);
+    REQUIRE(json.find("\"power_w\":30.0") != std::string::npos);
+    REQUIRE(json.find("\"charging\":true") != std::string::npos);
 }
 
 TEST_CASE("battery power is unknown without energy attributes") {

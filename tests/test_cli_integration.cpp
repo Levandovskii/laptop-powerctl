@@ -658,6 +658,7 @@ TEST_CASE("status json reports battery and gpu power draw") {
     REQUIRE(json.has_value());
     REQUIRE(json->status == 0);
     REQUIRE(json->text.find("\"power_w\":22.5") != std::string::npos);
+    REQUIRE(json->text.find("\"charging\":false") != std::string::npos);
     REQUIRE(json->text.find("\"cpu_w\":null") != std::string::npos);
     REQUIRE(json->text.find("\"draw_w\":10.0") != std::string::npos);
 

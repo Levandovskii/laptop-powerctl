@@ -198,7 +198,7 @@ std::string powerStateKey(GpuPowerState state) {
 
 void printJsonStatus(const StatusReport& report) {
     std::println("{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},"
-                 "\"power_w\":{},\"cpu_w\":{},"
+                 "\"power_w\":{},\"charging\":{},\"cpu_w\":{},"
                  "\"gpu\":{{\"state\":\"{}\",\"power\":\"{}\",\"draw_w\":{},\"method\":\"{}\"}},"
                  "\"charge_types\":{},\"charge_type\":{}}}",
                  report.online ? sourceName(*report.online == "1") : "unknown",
@@ -206,6 +206,7 @@ void printJsonStatus(const StatusReport& report) {
                  optionalString(report.state),
                  optionalString(report.profile),
                  optionalWatts(report.power),
+                 report.state && *report.state == "Charging",
                  optionalWatts(report.cpuPower),
                  report.gpu,
                  powerStateKey(report.gpuPower),

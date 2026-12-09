@@ -256,7 +256,7 @@ every read command prints exactly one object on standard output and nothing else
 standard error. Field names are stable:
 .TP
 .B status
-.IR source ", " capacity ", " state ", " profile ", " gpu.state ", " gpu.power ", " gpu.method ", " charge_types ", " charge_type
+.IR source ", " capacity ", " state ", " charging ", " profile ", " gpu.state ", " gpu.power ", " gpu.method ", " charge_types ", " charge_type
 .TP
 .B policy show
 .IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
