@@ -14,9 +14,9 @@ constexpr std::chrono::milliseconds DEFAULT_TIMEOUT{5000};
 
 int runCommand(std::span<const std::string> args, std::chrono::milliseconds timeout);
 int runCommandInherit(std::span<const std::string> args, std::chrono::milliseconds timeout);
-std::expected<int, Error> runCommandStatus(
-    std::span<const std::string> args,
-    std::chrono::milliseconds timeout = std::chrono::milliseconds{0});
+std::expected<int, Error>
+runCommandStatus(std::span<const std::string> args,
+                 std::chrono::milliseconds timeout = std::chrono::milliseconds{0});
 struct CommandOutput {
     int status{0};
     std::string text;
