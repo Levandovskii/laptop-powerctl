@@ -16,6 +16,7 @@ struct Globals {
     std::filesystem::path sysfsRoot{"/sys"};
     std::vector<std::filesystem::path> layers;
     bool verbose{false};
+    bool quiet{false};
 };
 
 struct CommandHelp {
@@ -35,6 +36,7 @@ void printHint(std::FILE* stream, std::string_view program);
 
 int exitCodeFor(Error error);
 int reportError(Error error, std::string_view message);
+std::string gpuStateJson(const std::filesystem::path& sysfsRoot, const Config& config);
 
 int commandPolicy(const Globals& globals,
                   const Config& config,

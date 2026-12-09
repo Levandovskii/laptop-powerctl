@@ -11,7 +11,10 @@ namespace {
 int configShow(const laptop_powerctl::Config& config, bool json) {
     if (!json) {
         for (const auto& [key, value] : laptop_powerctl::configValues(config))
-            std::println("{} = {}  [{}]", key, value, laptop_powerctl::configOrigin(config, key));
+            std::println("{} = {}  [{}]",
+                         key,
+                         value.empty() ? "(empty)" : value,
+                         laptop_powerctl::configOrigin(config, key));
         return 0;
     }
     std::string body;

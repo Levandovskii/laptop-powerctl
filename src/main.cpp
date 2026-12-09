@@ -76,7 +76,6 @@ struct Invocation {
 };
 
 struct ParseResult {
-    int nextIndex{1};
     int earlyCode{-1};
 };
 
@@ -90,16 +89,28 @@ int parseColorOption(std::string_view value, std::optional<laptop_powerctl::Colo
     return 0;
 }
 
-ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
+ParseResult parseInvocation(int argc, char** argv, Invocation& invocation) {
     invocation.globals.layers = {
         laptop_powerctl::systemConfigPath(),
         laptop_powerctl::userConfigPath(),
     };
+    invocation.arguments.reserve(static_cast<std::size_t>(argc));
     ParseResult result;
+    bool haveCommand{false};
     int index = 1;
     while (index < argc) {
         const std::string_view current{argv[index]};
-        if (current == "--root" && index + 1 < argc) {
+        if (haveCommand && current == "--") {
+            ++index;
+            while (index < argc)
+                invocation.arguments.emplace_back(argv[index++]);
+            break;
+        }
+        if (!haveCommand && !current.starts_with('-')) {
+            invocation.command = current;
+            haveCommand = true;
+            ++index;
+        } else if (current == "--root" && index + 1 < argc) {
             invocation.globals.sysfsRoot = argv[index + 1];
             index += 2;
         } else if (current == "--config" && index + 1 < argc) {
@@ -117,56 +128,43 @@ ParseResult parseGlobalOptions(int argc, char** argv, Invocation& invocation) {
                 return result;
             }
             index += 2;
-        } else if (current == "--verbose") {
+        } else if (current == "--verbose" || current == "-v") {
             invocation.globals.verbose = true;
             laptop_powerctl::setVerbose(true);
             ++index;
-        } else if (current == "--version") {
+        } else if (current == "--quiet" || current == "-q") {
+            invocation.globals.quiet = true;
+            laptop_powerctl::setQuiet(true);
+            ++index;
+        } else if (!haveCommand && current == "--version") {
             std::println("laptop-powerctl {}", LAPTOP_POWERCTL_VERSION);
             result.earlyCode = 0;
             return result;
-        } else if (current == "-h" || current == "--help") {
+        } else if (!haveCommand && (current == "-h" || current == "--help")) {
             laptop_powerctl::cli::printUsage(stdout, argv[0]);
             result.earlyCode = 0;
             return result;
-        } else if (current.starts_with('-')) {
+        } else if (!haveCommand && current.starts_with('-')) {
             std::println(stderr, "laptop-powerctl: error: unknown option \"{}\"", current);
             laptop_powerctl::cli::printShortUsage(stderr, argv[0]);
             laptop_powerctl::cli::printHint(stderr, argv[0]);
             result.earlyCode = 2;
             return result;
         } else {
-            break;
+            invocation.arguments.emplace_back(current);
+            ++index;
         }
     }
-    result.nextIndex = index;
-    return result;
-}
-
-int parseCommandLine(int argc, char** argv, int startIndex, Invocation& invocation) {
-    if (startIndex >= argc) {
+    if (!haveCommand) {
         laptop_powerctl::cli::printShortUsage(stderr, argv[0]);
         laptop_powerctl::cli::printHint(stderr, argv[0]);
-        return 2;
+        result.earlyCode = 2;
+        return result;
     }
-    int index = startIndex;
-    invocation.command = argv[index++];
-    invocation.passThrough =
-        invocation.command == "gpu-run" ||
-        (invocation.command == "gpu" && index < argc && std::string_view{argv[index]} == "run");
-    invocation.arguments.reserve(static_cast<std::size_t>(argc));
-    while (index < argc) {
-        const std::string_view current{argv[index++]};
-        if (current == "--verbose") {
-            laptop_powerctl::setVerbose(true);
-        } else if (current.starts_with("--color=")) {
-            if (parseColorOption(current.substr(8), invocation.color) != 0)
-                return 2;
-        } else {
-            invocation.arguments.emplace_back(current);
-        }
-    }
-    return -1;
+    invocation.passThrough = invocation.command == "gpu-run" ||
+                             (invocation.command == "gpu" && !invocation.arguments.empty() &&
+                              invocation.arguments.front() == "run");
+    return result;
 }
 
 int statusCommand(const Globals& globals,
@@ -272,12 +270,9 @@ int dispatch(const Invocation& invocation, std::string_view program) {
 int run(int argc, char** argv) {
     laptop_powerctl::setProgramName(std::filesystem::path{argv[0]}.filename().string());
     Invocation invocation;
-    const auto global = parseGlobalOptions(argc, argv, invocation);
-    if (global.earlyCode >= 0)
-        return global.earlyCode;
-    if (const int commandCode = parseCommandLine(argc, argv, global.nextIndex, invocation);
-        commandCode >= 0)
-        return commandCode;
+    const auto parsed = parseInvocation(argc, argv, invocation);
+    if (parsed.earlyCode >= 0)
+        return parsed.earlyCode;
     return dispatch(invocation, argv[0]);
 }
 

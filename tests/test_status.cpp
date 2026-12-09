@@ -75,6 +75,11 @@ TEST_CASE("status reports the gpu power state and method") {
     REQUIRE(text.find("\"power_state\"") == std::string::npos);
 }
 
+TEST_CASE("human status hides the sysfs charge type") {
+    const auto text = captureStatus("tests/fixtures/sys_type", laptop_powerctl::Config{}, false);
+    REQUIRE(text.find("charge_type") == std::string::npos);
+}
+
 TEST_CASE("human status merges the gpu state, power and method") {
     auto config = laptop_powerctl::Config{};
     config.gpuOffMethod = "acpi";

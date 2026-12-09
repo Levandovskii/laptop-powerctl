@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -83,6 +84,25 @@ TEST_CASE("version matches the man page") {
     std::string firstLine;
     REQUIRE(std::getline(man, firstLine));
     REQUIRE(firstLine.find(LAPTOP_POWERCTL_VERSION) != std::string::npos);
+}
+
+TEST_CASE("help and man use one gpu bracket style") {
+    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "help"};
+    const auto output = laptop_powerctl::runCaptured(command);
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("gpu pin on|off") != std::string::npos);
+    REQUIRE(output->text.find("<on|off>") == std::string::npos);
+    REQUIRE(output->text.find("-v, --verbose") != std::string::npos);
+    REQUIRE(output->text.find("-q, --quiet") != std::string::npos);
+
+    std::ifstream man{LAPTOP_POWERCTL_MAN_PAGE};
+    const std::string text{std::istreambuf_iterator<char>{man}, std::istreambuf_iterator<char>{}};
+    REQUIRE(text.find("gpu on|off") != std::string::npos);
+    REQUIRE(text.find("gpu load|unload") != std::string::npos);
+    REQUIRE(text.find("gpu pin on|off") != std::string::npos);
+    REQUIRE(text.find("gpu pin on | off") == std::string::npos);
+    REQUIRE(text.find("\\-q") != std::string::npos);
 }
 
 TEST_CASE("color flag removes escapes when never") {

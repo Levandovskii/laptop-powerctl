@@ -46,24 +46,6 @@ std::string capacityText(const std::optional<int>& value) {
     return std::format("{}%", *value);
 }
 
-std::string_view chargeColor(std::string_view type) {
-    if (type == "Fast")
-        return COLOR_YELLOW;
-    if (type == "Long_Life")
-        return COLOR_GREEN;
-    return COLOR_DIM;
-}
-
-std::string chargeLabel(std::string_view type) {
-    if (type == "Fast")
-        return "fast (rapid charge)";
-    if (type == "Long_Life")
-        return "long life (~60%)";
-    if (type == "Standard")
-        return "standard";
-    return std::string{type};
-}
-
 std::string_view capacityColor(int percent) {
     if (percent < 15)
         return COLOR_RED;
@@ -206,14 +188,6 @@ void printHumanStatus(const StatusReport& report) {
                            : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN),
                  gpuPowerStateName(report.gpuPower),
                  gpuMethodName(report.gpuMethod));
-
-    if (!report.chargeTypes) {
-        std::println("charge_type: absent");
-    } else if (const auto type = activeChargeType(*report.chargeTypes)) {
-        std::println("charge_type: {}", paintOut(chargeLabel(*type), chargeColor(*type)));
-    } else {
-        std::println("charge_type: {}", *report.chargeTypes);
-    }
 }
 
 }

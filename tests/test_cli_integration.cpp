@@ -543,6 +543,171 @@ TEST_CASE("watch status json reports both states") {
     REQUIRE(unknown->status == 2);
 }
 
+TEST_CASE("gpu status text hides sysfs internals") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "runtime", "0x1002", false, false, false);
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power/runtime_status", "active\n");
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("runtime:") == std::string::npos);
+
+    const auto json = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"runtime\":\"active\"") != std::string::npos);
+}
+
+TEST_CASE("global options are accepted after the command") {
+    CliEnv env;
+    const auto status = env.run({"status", "--root", env.sysType.string()});
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(status->text.find("source:") != std::string::npos);
+
+    const auto sysfs = makeGpuSysfs(env.dir.path / "runroot", "0x1002", false, false, false);
+    const auto args = env.dir.path / "args.sh";
+    const auto argLog = env.dir.path / "args.log";
+    writeFile(args, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$ARG_LOG\"\n", 0755);
+    env.set("ARG_LOG", argLog.string());
+    const auto run = env.run({"--config",
+                              env.config.string(),
+                              "--root",
+                              sysfs.string(),
+                              "gpu",
+                              "run",
+                              "--",
+                              args.string(),
+                              "--root",
+                              "x"});
+    REQUIRE(run.has_value());
+    REQUIRE(run->status == 0);
+    REQUIRE(readFile(argLog) == "--root\nx\n");
+}
+
+TEST_CASE("config show marks empty values") {
+    const CliEnv env;
+    const auto output = env.run({"--config", "tests/fixtures/system.conf", "config", "show"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("HOOK_ON_AC = (empty)") != std::string::npos);
+}
+
+TEST_CASE("gpu power json prints the state and keeps the exit code") {
+    const CliEnv env;
+    const auto acpi = makeGpuSysfs(env.dir.path / "jsonon", "0x10de", true, true, false);
+    writeFile(acpi / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
+    const auto on =
+        env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "on", "--json"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("{\"state\":\"loaded\",\"power\":\"d0\",\"method\":\"acpi\"}") !=
+            std::string::npos);
+
+    const auto off = env.run({"--config",
+                              env.config.string(),
+                              "--root",
+                              "tests/fixtures/sys_gpu_unloaded",
+                              "gpu",
+                              "off",
+                              "--json"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 0);
+    REQUIRE(off->text.find("{\"state\":\"unloaded\",\"power\":\"d3cold\",\"method\":\"acpi\"}") !=
+            std::string::npos);
+}
+
+TEST_CASE("policy apply json reports success and failure") {
+    const CliEnv env;
+    const auto success = env.run({"--config",
+                                  env.config.string(),
+                                  "--root",
+                                  env.sysType.string(),
+                                  "policy",
+                                  "apply",
+                                  "--source",
+                                  "battery",
+                                  "--json"});
+    REQUIRE(success.has_value());
+    REQUIRE(success->status == 0);
+    REQUIRE(success->text.find("\"source\":\"battery\"") != std::string::npos);
+    REQUIRE(success->text.find("\"ok\":true") != std::string::npos);
+    REQUIRE(success->text.find("\"gpu\":{\"state\":\"none\"") != std::string::npos);
+
+    const auto config = env.dir.path / "failing.conf";
+    writeFile(config, "AC_GPU = off\nGPU_OFF_METHOD = none\n");
+    const auto failure = env.run({"--config",
+                                  config.string(),
+                                  "--root",
+                                  env.sysType.string(),
+                                  "policy",
+                                  "apply",
+                                  "--source",
+                                  "ac",
+                                  "--json"});
+    REQUIRE(failure.has_value());
+    REQUIRE(failure->status == 1);
+    REQUIRE(failure->text.find("\"ok\":false") != std::string::npos);
+    REQUIRE(failure->text.find("error: cannot apply the policy") != std::string::npos);
+}
+
+TEST_CASE("quiet suppresses warnings while errors still print") {
+    const CliEnv env;
+    const auto config = env.dir.path / "warn.conf";
+    writeFile(config, "AC_GPU = off\nGPU_OFF_METHOD = none\n");
+
+    const auto loud = env.run({"--config",
+                               config.string(),
+                               "--root",
+                               env.sysType.string(),
+                               "policy",
+                               "apply",
+                               "--source",
+                               "ac",
+                               "--dry-run"});
+    REQUIRE(loud.has_value());
+    REQUIRE(loud->status == 0);
+    REQUIRE(loud->text.find("warn:") != std::string::npos);
+
+    const auto quietRun = env.run({"--config",
+                                   config.string(),
+                                   "--root",
+                                   env.sysType.string(),
+                                   "policy",
+                                   "apply",
+                                   "--source",
+                                   "ac",
+                                   "--dry-run",
+                                   "-q"});
+    REQUIRE(quietRun.has_value());
+    REQUIRE(quietRun->status == 0);
+    REQUIRE(quietRun->text.find("warn:") == std::string::npos);
+
+    const auto error = env.run({"--root", "tests/fixtures/sys_gpu_ambiguous", "status", "-q"});
+    REQUIRE(error.has_value());
+    REQUIRE(error->status == 1);
+    REQUIRE(error->text.find("error:") != std::string::npos);
+}
+
+TEST_CASE("verbose has a short alias") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "policy",
+                                 "apply",
+                                 "--source",
+                                 "battery",
+                                 "-v"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("info:") != std::string::npos);
+}
+
 TEST_CASE("gpu power and module commands use the configured method") {
     const CliEnv env;
     const auto acpi = makeGpuSysfs(env.dir.path / "acpi", "0x10de", true, true, false);

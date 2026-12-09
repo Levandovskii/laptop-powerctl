@@ -145,8 +145,6 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
         std::println("power: {}", laptop_powerctl::gpuPowerStateName(device.power));
     if (!device.acpiPath.empty())
         std::println("acpi: {}", device.acpiPath);
-    if (!device.runtimeStatus.empty())
-        std::println("runtime: {}", device.runtimeStatus);
     const bool pinned = laptop_powerctl::gpuPinned(paths);
     std::println("pinned: {}",
                  laptop_powerctl::paintOut(pinned ? "yes" : "no",
@@ -184,13 +182,16 @@ int gpuStatus(const laptop_powerctl::GpuPaths& paths,
 int gpuPower(const laptop_powerctl::GpuPaths& paths,
              const laptop_powerctl::Config& config,
              std::string_view action,
-             bool dryRun) {
+             bool dryRun,
+             bool json) {
     const bool powerOn = action == "on";
     const auto result = powerOn ? laptop_powerctl::gpuLoad(paths, config, dryRun)
                                 : laptop_powerctl::gpuUnload(paths, config, dryRun);
     if (!result)
         return reportError(result.error(),
                            powerOn ? "cannot power on the dGPU" : "cannot power off the dGPU");
+    if (json && !dryRun)
+        std::println("{}", gpuStateJson(paths.sysfsRoot, config));
     return 0;
 }
 
@@ -209,7 +210,7 @@ int gpuPin(const laptop_powerctl::GpuPaths& paths,
            std::string_view action,
            std::string_view program) {
     if (action != "on" && action != "off") {
-        std::println(stderr, "usage: {} gpu pin <on|off>", program);
+        std::println(stderr, "usage: {} gpu pin on|off", program);
         return 2;
     }
     const auto result = laptop_powerctl::gpuPinWrite(paths, action == "on");
@@ -231,6 +232,20 @@ int gpuRunCommand(const laptop_powerctl::GpuPaths& paths,
     return *result;
 }
 
+}
+
+std::string gpuStateJson(const std::filesystem::path& sysfsRoot, const Config& config) {
+    laptop_powerctl::GpuPaths paths = laptop_powerctl::gpuPathsDefault();
+    paths.sysfsRoot = sysfsRoot;
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    const laptop_powerctl::GpuDevice device = detected ? *detected : laptop_powerctl::GpuDevice{};
+    laptop_powerctl::GpuOffMethod method{laptop_powerctl::GpuOffMethod::None};
+    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config))
+        method = *resolved;
+    return std::format(R"({{"state":"{}","power":"{}","method":"{}"}})",
+                       stateText(paths, device),
+                       powerStateJson(device.power),
+                       laptop_powerctl::gpuMethodName(method));
 }
 
 int commandGpu(const Globals& globals,
@@ -256,13 +271,13 @@ int commandGpu(const Globals& globals,
     if (subcommand == "status")
         return gpuStatus(paths, config, options.json);
     if (subcommand == "on" || subcommand == "off")
-        return gpuPower(paths, config, subcommand, options.dryRun);
+        return gpuPower(paths, config, subcommand, options.dryRun, options.json);
     if (subcommand == "load" || subcommand == "unload")
         return gpuModules(paths, subcommand, options.dryRun);
     if (subcommand == "pin") {
         if (options.dryRun) {
             std::println(stderr, "laptop-powerctl: error: --dry-run is not supported for gpu pin");
-            std::println(stderr, "usage: {} gpu pin <on|off>", program);
+            std::println(stderr, "usage: {} gpu pin on|off", program);
             return 2;
         }
         return gpuPin(paths, options.pinAction, program);

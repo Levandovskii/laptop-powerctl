@@ -12,6 +12,8 @@ namespace laptop_powerctl {
 
 void setVerbose(bool enabled);
 bool verbose();
+void setQuiet(bool enabled);
+bool quiet();
 void setProgramName(std::string_view name);
 std::string_view programName();
 
@@ -26,6 +28,8 @@ template <typename... Args> void logInfo(std::format_string<Args...> message, Ar
 }
 
 template <typename... Args> void logWarn(std::format_string<Args...> message, Args&&... args) {
+    if (quiet())
+        return;
     std::println(stderr,
                  "{}",
                  paintErr(std::format("laptop-powerctl: warn: {}",

@@ -183,7 +183,7 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  gpu status [--json]          vendor, method, runtime state, pin, busy");
     std::println(stream, "  gpu on|off [--dry-run]       power the discrete GPU on or off");
     std::println(stream, "  gpu load|unload [--dry-run]  load or unload the NVIDIA modules");
-    std::println(stream, "  gpu pin <on|off>             prevent the dGPU from being powered off");
+    std::println(stream, "  gpu pin on|off               prevent the dGPU from being powered off");
     std::println(stream,
                  "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");
@@ -201,7 +201,9 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  --root <dir>      sysfs root (default: /sys)");
     std::println(stream, "  --config <file>   extra config layer, applied last");
     std::println(stream, "  --color <mode>    auto, always or never (default: auto)");
-    std::println(stream, "  --verbose         log info messages to stderr");
+    std::println(stream, "  -v, --verbose     log info messages to stderr");
+    std::println(stream,
+                 "  -q, --quiet       suppress warnings and confirmations, never errors or JSON");
     std::println(stream, "  --version         print the version");
     std::println(stream, "  -h, --help        print this help");
     std::println(stream, "");

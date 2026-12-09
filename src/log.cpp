@@ -6,6 +6,7 @@ namespace laptop_powerctl {
 namespace {
 
 bool gVerbose{false};
+bool gQuiet{false};
 std::string gProgramName{"laptop-powerctl"};
 
 }
@@ -16,6 +17,14 @@ void setVerbose(bool enabled) {
 
 bool verbose() {
     return gVerbose;
+}
+
+void setQuiet(bool enabled) {
+    gQuiet = enabled;
+}
+
+bool quiet() {
+    return gQuiet;
 }
 
 void setProgramName(std::string_view name) {

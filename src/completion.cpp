@@ -64,7 +64,7 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                join(commands(), " ") + "\"\n" + "    local subcommands=\"" +
                join(subcommands(), " ") + "\"\n" +
                "    local options=\"--json --dry-run --source --root --config "
-               "--color --version --verbose --help\"\n" +
+               "--color --version --verbose --quiet --help\"\n" +
                "    if (( COMP_CWORD == 1 )); then\n"
                "        COMPREPLY=( $(compgen -W \"$commands $options\" -- \"$cur\") )\n"
                "        return 0\n"
@@ -174,7 +174,8 @@ typeset -A opt_args
     _arguments -C \
         '(-h --help)'{-h,--help}'[print help]' \
         '--version[print the version]' \
-        '--verbose[log informational messages]' \
+        '(-v --verbose)'{-v,--verbose}'[log informational messages]' \
+        '(-q --quiet)'{-q,--quiet}'[suppress warnings and confirmations]' \
         '--root=[sysfs root]:directory:_directories' \
         '*--config=[extra config layer]:file:_files' \
         '--color=[colour mode]:mode:(auto always never)' \
@@ -211,7 +212,8 @@ for cmd in laptop-powerctl lpctl
 
     complete -c $cmd -s h -l help -d 'print help'
     complete -c $cmd -l version -d 'print the version'
-    complete -c $cmd -l verbose -d 'log informational messages'
+    complete -c $cmd -s v -l verbose -d 'log informational messages'
+    complete -c $cmd -s q -l quiet -d 'suppress warnings and confirmations'
     complete -c $cmd -l root -r -F -d 'sysfs root'
     complete -c $cmd -l config -r -F -d 'extra config layer'
     complete -c $cmd -l color -r -a 'auto always never' -d 'colour mode'

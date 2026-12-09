@@ -57,6 +57,11 @@ to
 refuses to change the energy performance preference with
 .B EBUSY
 and the profile cannot be applied; disable CPU frequency control in that tool.
+With
+.B \-\-json
+it prints one object with
+.IR source ", " ok
+and the resolved GPU state.
 
 .TP
 .B policy show [\-\-json]
@@ -96,7 +101,7 @@ For an NVIDIA device the state is
 or
 .BR unloaded .
 .TP
-.B gpu on | gpu off [\-\-dry-run]
+.B gpu on|off [\-\-dry-run]
 Power the discrete GPU on or off through
 .BR laptop-powerctl-helper .
 The method comes from
@@ -111,9 +116,11 @@ or
 method, and
 .B none
 makes the command fail with an unsupported error. Powering off is refused with exit code 3
-while the GPU is pinned or in use, and the holding processes are printed.
+while the GPU is pinned or in use, and the holding processes are printed. With
+.B \-\-json
+the command prints the resulting state on standard output.
 .TP
-.B gpu load | gpu unload [\-\-dry-run]
+.B gpu load|unload [\-\-dry-run]
 Load or unload the NVIDIA modules only, independently of the power settings and of
 .BR GPU_OFF_METHOD .
 .B gpu unload
@@ -121,7 +128,7 @@ is refused with exit code 3 while the GPU is pinned or in use. A module that the
 refuses to release is reported with the kernel error; if no process holds the device, reboot
 to clear the driver state.
 .TP
-.B gpu pin on | off
+.B gpu pin on|off
 Create or remove a manual pin. A pin is a latch, not a power action: it does not load the
 GPU, it only prevents
 .B "gpu off"
@@ -227,8 +234,12 @@ configuration key.
 .B \-\-version
 Print the version.
 .TP
-.B \-\-verbose
+.BR \-v ", " \-\-verbose
 Print informational messages to standard error. Accepted before or after the command.
+.TP
+.BR \-q ", " \-\-quiet
+Suppress confirmation messages on standard output and warnings on standard error. Errors and a
+requested JSON object are never suppressed. Accepted before or after the command.
 .TP
 .B \-\-dry-run
 Print the actions that would be performed without executing them. Preconditions such as a pin
@@ -240,13 +251,19 @@ every read command prints exactly one object on standard output and nothing else
 standard error. Field names are stable:
 .TP
 .B status
-.IR source ", " capacity ", " state ", " profile ", " gpu ", " power_state ", " method ", " charge_types ", " charge_type
+.IR source ", " capacity ", " state ", " profile ", " gpu.state ", " gpu.power ", " gpu.method ", " charge_types ", " charge_type
 .TP
 .B policy show
 .IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
 .TP
 .B gpu status
-.IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason
+.IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason .
+Each entry of
+.I busy
+is an object with
+.I pid
+and
+.IR name .
 .TP
 .B config show
 one object per key with

@@ -54,6 +54,12 @@ int commandPolicy(const Globals& globals,
         }
         const auto result =
             laptop_powerctl::applyPolicy(config, globals.sysfsRoot, *source, dryRun);
+        if (json) {
+            std::println(R"({{"source":"{}","ok":{},"gpu":{}}})",
+                         laptop_powerctl::sourceName(*source),
+                         result.has_value() ? "true" : "false",
+                         gpuStateJson(globals.sysfsRoot, config));
+        }
         if (!result)
             return reportError(result.error(), "cannot apply the policy");
         return 0;
