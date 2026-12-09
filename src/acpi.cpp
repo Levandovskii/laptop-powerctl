@@ -126,9 +126,12 @@ acpiCall(const GpuPaths& paths, std::string_view path, std::string_view method) 
     if (!result)
         return std::unexpected(result.error());
     const auto value = trim(*result);
-    if (value.starts_with("0x0") && !value.contains("Error"))
-        return {};
-    return std::unexpected(Error::Unsupported);
+    if (value.contains("Error"))
+        return std::unexpected(Error::Unsupported);
+    const auto code = value.substr(0, value.find_first_of(" \t\r\n"));
+    if (code != "0x0" && code != "0x00" && code != "0x02")
+        return std::unexpected(Error::Unsupported);
+    return {};
 }
 
 }

@@ -189,6 +189,26 @@ TEST_CASE("acpi call accepts a successful result") {
     REQUIRE(readFile(call) == "0x0\n\\_SB_.PC00.PEG1.PEGP._OFF");
 }
 
+TEST_CASE("acpi call accepts the exact success codes") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_acpi";
+    const auto call = paths.procRoot / "acpi/call";
+    for (const std::string result : {"0x0\n", "0x00\n", "0x02\n"}) {
+        const SavedFile file{call, result};
+        REQUIRE(laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF").has_value());
+    }
+}
+
+TEST_CASE("acpi call rejects an unexpected result code") {
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = "tests/fixtures/proc_acpi";
+    const auto call = paths.procRoot / "acpi/call";
+    const SavedFile file{call, "0x09\n"};
+    const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+}
+
 TEST_CASE("acpi call reports firmware failures") {
     laptop_powerctl::GpuPaths paths;
     paths.procRoot = "tests/fixtures/proc_acpi";
