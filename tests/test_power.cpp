@@ -72,6 +72,11 @@ TEST_CASE("power supplies are found by type") {
     REQUIRE(*capacity == "77");
 }
 
+TEST_CASE("usb-c supplies count as ac") {
+    REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "sys_type_usb") ==
+            laptop_powerctl::PowerSource::Ac);
+}
+
 TEST_CASE("power supplies without a type are not guessed") {
     REQUIRE_FALSE(laptop_powerctl::findPowerSupply(FIXTURES / "sys_notype", "Mains").has_value());
     REQUIRE(laptop_powerctl::powerSourceOf(FIXTURES / "sys_notype") ==

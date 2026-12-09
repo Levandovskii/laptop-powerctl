@@ -1,5 +1,6 @@
 #include "laptop-powerctl/power.hpp"
 
+#include <array>
 #include <format>
 #include <print>
 #include <string>
@@ -37,13 +38,20 @@ std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path
 }
 
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
-    const auto supply = findPowerSupply(sysfsRoot, "Mains");
-    if (!supply)
-        return PowerSource::Unknown;
-    const auto value = readSysfs(sysfsRoot, (*supply / "online").string());
-    if (!value)
-        return PowerSource::Unknown;
-    return *value == "1" ? PowerSource::Ac : PowerSource::Battery;
+    constexpr std::array<std::string_view, 4> AC_TYPES{"Mains", "USB", "USB_PD", "USB_C"};
+    bool offline{false};
+    for (const auto type : AC_TYPES) {
+        const auto supply = findPowerSupply(sysfsRoot, type);
+        if (!supply)
+            continue;
+        const auto value = readSysfs(sysfsRoot, (*supply / "online").string());
+        if (!value)
+            continue;
+        if (*value == "1")
+            return PowerSource::Ac;
+        offline = true;
+    }
+    return offline ? PowerSource::Battery : PowerSource::Unknown;
 }
 
 std::string_view sourceName(PowerSource source) {
