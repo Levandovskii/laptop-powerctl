@@ -77,7 +77,7 @@ void writeAttribute(const std::filesystem::path& root,
 
 std::thread scheduleEnergy(const std::filesystem::path& path, const std::string& value) {
     return std::thread{[path, value] {
-        std::this_thread::sleep_for(std::chrono::milliseconds{200});
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
         std::ofstream{path, std::ios::trunc} << value << '\n';
     }};
 }
@@ -173,13 +173,13 @@ TEST_CASE("rapl package power is reported as a child of the power line") {
     writeAttribute(tree.path, energy, "1000000");
     writeAttribute(tree.path, "class/powercap/intel-rapl:0/max_energy_range_uj", "262143328850");
 
-    auto writer = scheduleEnergy(tree.path / energy, "6000000");
+    auto writer = scheduleEnergy(tree.path / energy, "1500000");
     const auto text = captureStatus(tree.path, laptop_powerctl::Config{}, false);
     writer.join();
     REQUIRE(text.find("  └── cpu: 5.0 W") != std::string::npos);
 
     writeAttribute(tree.path, energy, "1000000");
-    auto jsonWriter = scheduleEnergy(tree.path / energy, "6000000");
+    auto jsonWriter = scheduleEnergy(tree.path / energy, "1500000");
     const auto json = captureStatusJson(tree.path);
     jsonWriter.join();
     REQUIRE(json.find("\"cpu_w\":5.0") != std::string::npos);

@@ -77,11 +77,13 @@ std::optional<double> cpuPowerWatts(const std::filesystem::path& root) {
     const auto first = readInt64(root, energyPath);
     if (!first)
         return std::nullopt;
-    std::this_thread::sleep_for(std::chrono::seconds{1});
+    constexpr auto SAMPLE_INTERVAL = std::chrono::milliseconds{100};
+    std::this_thread::sleep_for(SAMPLE_INTERVAL);
     const auto second = readInt64(root, energyPath);
     if (!second || *second < *first)
         return std::nullopt;
-    return static_cast<double>(*second - *first) / 1'000'000.0;
+    constexpr double SAMPLE_SECONDS = static_cast<double>(SAMPLE_INTERVAL.count()) / 1000.0;
+    return static_cast<double>(*second - *first) / 1'000'000.0 / SAMPLE_SECONDS;
 }
 
 std::string capacityText(const std::optional<int>& value) {
