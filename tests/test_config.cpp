@@ -118,6 +118,19 @@ TEST_CASE("hook timeout is clamped") {
     REQUIRE(high->origins.at("HOOK_TIMEOUT") == "clamped");
 }
 
+TEST_CASE("a hash inside a value is kept") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-hash-" + std::to_string(::getpid()) + ".conf");
+    {
+        std::ofstream file{path};
+        file << "HOOK_ON_AC = /bin/echo '#'\n";
+    }
+    const auto config = laptop_powerctl::loadConfig({path});
+    std::filesystem::remove(path);
+    REQUIRE(config.has_value());
+    REQUIRE(config->hookOnAc == "/bin/echo '#'");
+}
+
 TEST_CASE("removed display keys are unknown") {
     const auto config = laptop_powerctl::loadConfig({FIXTURES / "bad.conf"});
     REQUIRE(config.has_value());

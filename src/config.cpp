@@ -179,8 +179,8 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
             continue;
         std::string line;
         while (std::getline(file, line)) {
-            if (const auto comment = line.find('#'); comment != std::string::npos)
-                line.erase(comment);
+            if (trimView(line).starts_with('#'))
+                continue;
             const auto separator = line.find('=');
             if (separator == std::string::npos)
                 continue;

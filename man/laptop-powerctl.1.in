@@ -285,6 +285,12 @@ each
 file in the order given.
 .RE
 .PP
+Lines whose first non-space character is
+.B #
+are comments; a
+.B #
+inside a value is kept.
+.PP
 Keys and defaults:
 .TP
 .B AC_PROFILE\fR (balanced), .B BATTERY_PROFILE\fR (power-saver)
