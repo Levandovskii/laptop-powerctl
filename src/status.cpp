@@ -151,7 +151,7 @@ std::optional<std::string> trimLine(std::string text) {
 std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sysfsRoot,
                                                  const Config& config) {
     StatusReport report;
-    if (const auto mains = findPowerSupply(sysfsRoot, "Mains"))
+    if (const auto mains = findAcSupply(sysfsRoot))
         report.online = readOr(sysfsRoot, (*mains / "online").string());
     if (const auto battery = findPowerSupply(sysfsRoot, "Battery")) {
         report.capacity = readOr(sysfsRoot, (*battery / "capacity").string());

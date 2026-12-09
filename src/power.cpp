@@ -37,8 +37,23 @@ std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path
     return std::nullopt;
 }
 
-PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
+std::optional<std::filesystem::path> findAcSupply(const std::filesystem::path& sysfsRoot) {
     constexpr std::array<std::string_view, 4> AC_TYPES{"Mains", "USB", "USB_PD", "USB_C"};
+    std::optional<std::filesystem::path> fallback;
+    for (const auto type : AC_TYPES) {
+        const auto supply = findPowerSupply(sysfsRoot, type);
+        if (!supply)
+            continue;
+        const auto value = readSysfs(sysfsRoot, (*supply / "online").string());
+        if (value && *value == "1")
+            return supply;
+        if (!fallback)
+            fallback = supply;
+    }
+    return fallback;
+}
+
+PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {    constexpr std::array<std::string_view, 4> AC_TYPES{"Mains", "USB", "USB_PD", "USB_C"};
     bool offline{false};
     for (const auto type : AC_TYPES) {
         const auto supply = findPowerSupply(sysfsRoot, type);

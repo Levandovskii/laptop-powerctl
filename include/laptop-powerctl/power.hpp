@@ -18,6 +18,7 @@ enum class GpuAction : std::uint8_t { On, Off, Keep };
 
 std::optional<std::filesystem::path> findPowerSupply(const std::filesystem::path& sysfsRoot,
                                                      std::string_view type);
+std::optional<std::filesystem::path> findAcSupply(const std::filesystem::path& sysfsRoot);
 PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot);
 std::string_view sourceName(PowerSource source);
 std::string_view profileFor(const Config& config, PowerSource source);
