@@ -49,6 +49,18 @@ TEST_CASE("long values are returned whole") {
     REQUIRE(*value == "Fast [Standard] Long_Life");
 }
 
+TEST_CASE("permission errors are io") {
+    if (::geteuid() == 0)
+        SKIP("requires an unprivileged user");
+    TempDir directory;
+    const auto path = directory.path / "secret";
+    std::ofstream{path} << "hidden";
+    std::filesystem::permissions(path, std::filesystem::perms::none);
+    const auto value = laptop_powerctl::readSysfs(directory.path, "secret");
+    REQUIRE_FALSE(value.has_value());
+    REQUIRE(value.error() == laptop_powerctl::Error::Io);
+}
+
 TEST_CASE("write round trip") {
     TempDir directory;
     REQUIRE(laptop_powerctl::writeSysfs(directory.path, "mode", "aggressive").has_value());
