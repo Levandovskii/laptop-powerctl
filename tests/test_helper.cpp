@@ -4,9 +4,12 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <mutex>
 #include <stdexcept>
@@ -32,12 +35,36 @@ laptop_powerctl::GpuPaths fixturePaths(std::string_view sysfs, std::string_view 
     paths.pinPath = std::filesystem::temp_directory_path() /
                     ("laptop-powerctl-helper-none-" + std::to_string(getpid()) + ".pin");
     paths.helperPath = "/bin/true";
+    paths.devRoot = FIXTURES / "dev_empty";
     return paths;
 }
 
 std::string readText(const std::filesystem::path& path) {
     std::ifstream file{path, std::ios::binary};
     return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+}
+
+std::string captureStderr(const std::function<void()>& action) {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-helper-" + std::to_string(::getpid()) + ".err");
+    std::fflush(stderr);
+    const int saved = ::dup(STDERR_FILENO);
+    const int descriptor = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (descriptor >= 0) {
+        ::dup2(descriptor, STDERR_FILENO);
+        ::close(descriptor);
+    }
+    action();
+    std::fflush(stderr);
+    if (saved >= 0) {
+        ::dup2(saved, STDERR_FILENO);
+        ::close(saved);
+    }
+    const std::string text = readText(path);
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    REQUIRE(descriptor >= 0);
+    return text;
 }
 
 void writeText(const std::filesystem::path& path, std::string_view text) {
@@ -459,6 +486,68 @@ TEST_CASE("helper gpu on keeps the firmware call back when the bridge stays off"
     REQUIRE(readText(call) == "0x0\n");
     REQUIRE(readText(control) == "auto");
     REQUIRE(readText(tree.bridge / "firmware_node/real_power_state") == "D3cold\n");
+}
+
+TEST_CASE("helper gpu off removes stale nvidia nodes") {
+    TempDir directory;
+    const auto dev = directory.path / "dev";
+    std::filesystem::create_directories(dev / "nvidia-caps");
+    std::filesystem::create_symlink("/dev/zero", dev / "nvidia0");
+    std::filesystem::create_symlink("/dev/null", dev / "nvidiactl");
+    std::filesystem::create_symlink("/dev/null", dev / "nvidia-caps/nvidia-cap1");
+    auto paths = fixturePaths("sys_gpu_unloaded", "proc_empty");
+    paths.devRoot = dev;
+
+    REQUIRE(laptop_powerctl::staleNvidiaNodes(paths) == 2);
+    const auto result = laptop_powerctl::helperGpuOff(paths);
+    REQUIRE(result.has_value());
+    REQUIRE_FALSE(std::filesystem::exists(dev / "nvidia0"));
+    REQUIRE_FALSE(std::filesystem::exists(dev / "nvidiactl"));
+    REQUIRE_FALSE(std::filesystem::exists(dev / "nvidia-caps"));
+}
+
+TEST_CASE("stale nvidia nodes are kept while a module is loaded") {
+    TempDir directory;
+    const auto dev = directory.path / "dev";
+    std::filesystem::create_directories(dev);
+    std::filesystem::create_symlink("/dev/zero", dev / "nvidia0");
+    auto paths = fixturePaths("sys_mod_loaded", "proc_empty");
+    paths.devRoot = dev;
+
+    REQUIRE(laptop_powerctl::staleNvidiaNodes(paths) == 0);
+    laptop_powerctl::cleanupStaleNvidiaNodes(paths);
+    REQUIRE(std::filesystem::exists(dev / "nvidia0"));
+}
+
+TEST_CASE("stale node cleanup leaves non-character entries alone") {
+    TempDir directory;
+    const auto dev = directory.path / "dev";
+    std::filesystem::create_directories(dev / "nvidia-directory");
+    writeText(dev / "nvidia-file", "keep\n");
+    auto paths = fixturePaths("sys_gpu_unloaded", "proc_empty");
+    paths.devRoot = dev;
+
+    laptop_powerctl::cleanupStaleNvidiaNodes(paths);
+    REQUIRE(std::filesystem::exists(dev / "nvidia-file"));
+    REQUIRE(std::filesystem::exists(dev / "nvidia-directory"));
+}
+
+TEST_CASE("a stale node that cannot be removed is only a warning") {
+    TempDir directory;
+    const auto dev = directory.path / "dev";
+    std::filesystem::create_directories(dev);
+    std::filesystem::create_symlink("/dev/zero", dev / "nvidia0");
+    auto paths = fixturePaths("sys_gpu_unloaded", "proc_empty");
+    paths.devRoot = dev;
+    std::filesystem::permissions(
+        dev, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec);
+
+    const std::string text =
+        captureStderr([&] { laptop_powerctl::cleanupStaleNvidiaNodes(paths); });
+    std::filesystem::permissions(dev, std::filesystem::perms::owner_all);
+
+    REQUIRE(std::filesystem::exists(dev / "nvidia0"));
+    REQUIRE(text.find("warn:") != std::string::npos);
 }
 
 TEST_CASE("helper sanitizes the environment before dispatch") {

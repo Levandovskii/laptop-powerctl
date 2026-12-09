@@ -74,8 +74,10 @@ Print the vendor, the resolved power method
 .B runtime-pm
 or
 .BR none ),
-the runtime power status, whether a pin is held and which processes keep the device nodes
-open. With
+the runtime power status, whether a pin is held, which processes keep the device nodes open,
+and whether stale NVIDIA device nodes remain in
+.IR /dev .
+With
 .B \-\-json
 the object also carries
 .BR method ,
@@ -257,7 +259,7 @@ standard error. Field names are stable:
 .IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
 .TP
 .B gpu status
-.IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason .
+.IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " stale_nodes ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason .
 Each entry of
 .I busy
 is an object with

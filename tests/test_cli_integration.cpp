@@ -583,6 +583,35 @@ TEST_CASE("gpu status text hides sysfs internals") {
     REQUIRE(json->text.find("\"runtime\":\"active\"") != std::string::npos);
 }
 
+TEST_CASE("gpu status reports stale nvidia nodes") {
+    CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "stale", "0x1002", false, false, false);
+    const auto dev = env.dir.path / "staledev";
+    std::filesystem::create_directories(dev);
+    env.set("LAPTOP_POWERCTL_DEV_ROOT", dev.string());
+
+    const auto clean = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(clean.has_value());
+    REQUIRE(clean->status == 0);
+    REQUIRE(clean->text.find("\"stale_nodes\":false") != std::string::npos);
+    const auto cleanText =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(cleanText.has_value());
+    REQUIRE(cleanText->text.find("stale nodes:") == std::string::npos);
+
+    std::filesystem::create_symlink("/dev/zero", dev / "nvidia0");
+    const auto stale = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(stale.has_value());
+    REQUIRE(stale->status == 0);
+    REQUIRE(stale->text.find("\"stale_nodes\":true") != std::string::npos);
+    const auto staleText =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(staleText.has_value());
+    REQUIRE(staleText->text.find("stale nodes: yes (1)") != std::string::npos);
+}
+
 TEST_CASE("global options are accepted after the command") {
     CliEnv env;
     const auto status = env.run({"status", "--root", env.sysType.string()});

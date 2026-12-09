@@ -4,6 +4,7 @@
 #include "laptop-powerctl/gpu.hpp"
 #include "laptop-powerctl/json.hpp"
 #include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/pm.hpp"
 #include "laptop-powerctl/sysfs.hpp"
 
 #include <algorithm>
@@ -113,16 +114,19 @@ std::string busyText(const laptop_powerctl::GpuPaths& paths, const std::vector<p
 void printGpuJson(const laptop_powerctl::GpuPaths& paths,
                   const laptop_powerctl::GpuDevice& device,
                   const std::vector<pid_t>& busy,
-                  const laptop_powerctl::GpuReadiness& readiness) {
+                  const laptop_powerctl::GpuReadiness& readiness,
+                  std::size_t staleNodes) {
     std::println(
         R"({{"state":"{}","vendor":"{}","method":"{}","runtime":"{}","pinned":{},"busy":[{}],)"
-        R"("power_state":"{}","acpi_path":"{}","functions":[{}],"safe_to_off":{},"reason":"{}"}})",
+        R"("stale_nodes":{},"power_state":"{}","acpi_path":"{}","functions":[{}],)"
+        R"("safe_to_off":{},"reason":"{}"}})",
         stateText(paths, device),
         laptop_powerctl::gpuVendorName(device.vendor),
         laptop_powerctl::gpuMethodName(readiness.method),
         device.runtimeStatus,
         laptop_powerctl::gpuPinned(paths),
         busyJson(paths, busy),
+        staleNodes > 0,
         powerStateJson(device.power),
         laptop_powerctl::jsonEscape(device.acpiPath),
         functionsJson(device),
@@ -133,7 +137,8 @@ void printGpuJson(const laptop_powerctl::GpuPaths& paths,
 void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                    const laptop_powerctl::GpuDevice& device,
                    const std::vector<pid_t>& busy,
-                   const laptop_powerctl::GpuReadiness& readiness) {
+                   const laptop_powerctl::GpuReadiness& readiness,
+                   std::size_t staleNodes) {
     const std::string state = stateText(paths, device);
     const bool idle = state == "unloaded" || state == "suspended" || state == "none";
     std::println("state: {} {}",
@@ -157,6 +162,10 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
         std::println("busy: {}",
                      laptop_powerctl::paintOut(std::format("yes ({})", busyText(paths, busy)),
                                                laptop_powerctl::COLOR_YELLOW));
+    if (staleNodes > 0)
+        std::println("stale nodes: {}",
+                     laptop_powerctl::paintOut(std::format("yes ({})", staleNodes),
+                                               laptop_powerctl::COLOR_YELLOW));
 }
 
 int gpuStatus(const laptop_powerctl::GpuPaths& paths,
@@ -173,10 +182,11 @@ int gpuStatus(const laptop_powerctl::GpuPaths& paths,
     if (!busy)
         return reportError(busy.error(), "cannot scan the processes that use the dGPU");
     const auto readiness = laptop_powerctl::gpuReadiness(paths, config, device, *busy);
+    const auto staleNodes = laptop_powerctl::staleNvidiaNodes(paths);
     if (json)
-        printGpuJson(paths, device, *busy, readiness);
+        printGpuJson(paths, device, *busy, readiness, staleNodes);
     else
-        printGpuHuman(paths, device, *busy, readiness);
+        printGpuHuman(paths, device, *busy, readiness, staleNodes);
     return 0;
 }
 

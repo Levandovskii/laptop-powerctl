@@ -15,6 +15,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/sysmacros.h>
 #include <thread>
 #include <tuple>
 #include <unistd.h>
@@ -282,6 +283,62 @@ bool nvidiaModulePresent(const std::filesystem::path& sysfsRoot) {
     });
 }
 
+bool nvidiaNode(const std::filesystem::path& path) {
+    struct stat info{};
+    if (::stat(path.c_str(), &info) != 0 || !S_ISCHR(info.st_mode))
+        return false;
+    if (major(info.st_rdev) == 195)
+        return true;
+    std::error_code error;
+    return std::filesystem::is_symlink(path, error) && !error;
+}
+
+std::vector<std::filesystem::path> nvidiaNodes(const std::filesystem::path& devRoot) {
+    std::vector<std::filesystem::path> nodes;
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{devRoot, error};
+    if (error)
+        return nodes;
+    for (const auto& entry : iterator) {
+        if (entry.path().filename().string().starts_with("nvidia") && nvidiaNode(entry.path()))
+            nodes.push_back(entry.path());
+    }
+    return nodes;
+}
+
+void removeCaps(const std::filesystem::path& directory) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(directory, error))
+        return;
+    std::vector<std::filesystem::path> entries;
+    for (std::filesystem::directory_iterator iterator{directory, error};
+         !error && iterator != std::filesystem::directory_iterator{};
+         ++iterator)
+        entries.push_back(iterator->path());
+    if (error) {
+        logWarn("cannot read stale node directory {}", directory.string());
+        return;
+    }
+    bool failed = false;
+    for (const auto& entry : entries) {
+        std::error_code removeError;
+        std::filesystem::remove(entry, removeError);
+        if (removeError) {
+            logWarn("cannot remove stale node {}", entry.string());
+            failed = true;
+        }
+    }
+    if (failed)
+        return;
+    std::error_code emptyError;
+    if (std::filesystem::is_empty(directory, emptyError) && !emptyError) {
+        std::error_code removeError;
+        std::filesystem::remove(directory, removeError);
+        if (removeError)
+            logWarn("cannot remove stale node {}", directory.string());
+    }
+}
+
 std::optional<std::string> boundDriver(const std::filesystem::path& function) {
     std::error_code error;
     const auto target = std::filesystem::read_symlink(function / "driver", error);
@@ -329,13 +386,33 @@ template <typename Predicate> bool waitFor(std::chrono::milliseconds timeout, Pr
 
 }
 
+std::size_t staleNvidiaNodes(const GpuPaths& paths) {
+    if (nvidiaModulePresent(paths.sysfsRoot))
+        return 0;
+    return nvidiaNodes(paths.devRoot).size();
+}
+
+void cleanupStaleNvidiaNodes(const GpuPaths& paths) {
+    if (nvidiaModulePresent(paths.sysfsRoot))
+        return;
+    for (const auto& node : nvidiaNodes(paths.devRoot)) {
+        std::error_code error;
+        std::filesystem::remove(node, error);
+        if (error)
+            logWarn("cannot remove stale node {}", node.string());
+    }
+    removeCaps(paths.devRoot / "nvidia-caps");
+}
+
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     const auto detected = gpuDetect(paths);
     if (!detected)
         return std::unexpected(detected.error());
     const GpuDevice& device = *detected;
-    if (device.power == GpuPowerState::D3cold)
+    if (device.power == GpuPowerState::D3cold) {
+        cleanupStaleNvidiaNodes(paths);
         return {};
+    }
     if (!acpiPathValid(device.acpiPath))
         return std::unexpected(Error::Unsupported);
     if (const auto ensured = acpiCallEnsure(paths); !ensured)
@@ -390,6 +467,7 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         std::println(stderr, "firmware accepted _OFF but the device stayed powered");
         return std::unexpected(Error::Unsupported);
     }
+    cleanupStaleNvidiaNodes(paths);
     return {};
 }
 
@@ -470,8 +548,10 @@ std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
         return std::unexpected(detected.error());
     if (detected->vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
-    if (detected->vendor == GpuVendor::Nvidia && gpuStateOf(paths) == GpuState::Unloaded)
+    if (detected->vendor == GpuVendor::Nvidia && gpuStateOf(paths) == GpuState::Unloaded) {
+        cleanupStaleNvidiaNodes(paths);
         return {};
+    }
     const auto busy = gpuBusyPids(paths);
     if (!busy)
         return std::unexpected(busy.error());
@@ -492,6 +572,7 @@ std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
                      "and a reboot is required");
         return std::unexpected(Error::Busy);
     }
+    cleanupStaleNvidiaNodes(paths);
     return {};
 }
 

@@ -448,6 +448,9 @@ GpuPaths gpuPathsDefault() {
         }
     }
     paths.pinPath = base / "laptop-powerctl-gpu.pin";
+    if (const char* devRoot = std::getenv("LAPTOP_POWERCTL_DEV_ROOT");
+        devRoot != nullptr && *devRoot != '\0')
+        paths.devRoot = devRoot;
     return paths;
 }
 
