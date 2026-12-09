@@ -34,13 +34,16 @@ is treated as a deliberate choice and is kept until the power source changes. Ru
 restores the configured policy without touching the cable.
 .PP
 The tool never calls
-.BR nvidia-smi ,
-because any NVML query wakes the discrete GPU and defeats the saving.
+.BR nvidia-smi
+while the NVIDIA modules are unloaded, because any NVML query wakes the discrete GPU and defeats
+the saving. Once a module is already loaded, it reads the GPU draw with
+.BR nvidia-smi .
 .SH COMMANDS
 .TP
 .B status [\-\-json]
 Print the power source, battery capacity as a percentage and its state, the active PPD profile,
-the discrete GPU state, power state and method, and the active charge type.
+the battery power draw, the CPU package power when the platform exposes RAPL, the discrete GPU
+state, power state, draw and method, and the active charge type.
 The capacity is coloured by level (red below 15 percent, yellow below 30) and the charge type
 warns about rapid charging.
 .TP

@@ -565,6 +565,98 @@ TEST_CASE("watch status json reports both states") {
     REQUIRE(unknown->status == 2);
 }
 
+TEST_CASE("gpu status json reports draw") {
+    const CliEnv env;
+    const auto bin = env.dir.path / "bin";
+    const auto log = env.dir.path / "nvidia.log";
+    writeFile(bin / "nvidia-smi",
+              std::format("#!/bin/sh\n"
+                          "printf '%s\\n' \"$*\" >> \"{}\"\n"
+                          "echo 10.0\n",
+                          log.string()),
+              0755);
+    const auto sysfs = makeGpuSysfs(env.dir.path / "draw", "0x10de", true, true, false);
+
+    const auto json = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"draw_w\":10.0") != std::string::npos);
+    REQUIRE(readFile(log).find("--query-gpu=power.draw") != std::string::npos);
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("draw: 10.0 W") != std::string::npos);
+}
+
+TEST_CASE("gpu status reports draw off without spawning nvidia-smi") {
+    CliEnv env;
+    const auto bin = env.dir.path / "bin";
+    const auto log = env.dir.path / "nvidia.log";
+    writeFile(bin / "nvidia-smi",
+              std::format("#!/bin/sh\n"
+                          "printf '%s\\n' \"$*\" >> \"{}\"\n"
+                          "echo 10.0\n",
+                          log.string()),
+              0755);
+    env.set("LAPTOP_POWERCTL_DEV_ROOT", (env.dir.path / "dev").string());
+    const auto sysfs = makeGpuSysfs(env.dir.path / "modoff", "0x10de", true, false, false);
+    std::filesystem::create_directories(sysfs / "module");
+
+    const auto json = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"draw_w\":null") != std::string::npos);
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("draw: off") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(log));
+}
+
+TEST_CASE("status json reports battery and gpu power draw") {
+    const CliEnv env;
+    const auto bin = env.dir.path / "bin";
+    writeFile(bin / "nvidia-smi", "#!/bin/sh\necho 10.0\n", 0755);
+    const auto sysfs = makeGpuSysfs(env.dir.path / "power", "0x10de", true, true, false);
+    writeFile(sysfs / "class/power_supply/BATX/type", "Battery\n");
+    writeFile(sysfs / "class/power_supply/BATX/power_now", "22500000\n");
+    writeFile(sysfs / "class/power_supply/BATX/capacity", "50\n");
+    writeFile(sysfs / "class/power_supply/BATX/status", "Discharging\n");
+
+    const auto json =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"power_w\":22.5") != std::string::npos);
+    REQUIRE(json->text.find("\"cpu_w\":null") != std::string::npos);
+    REQUIRE(json->text.find("\"draw_w\":10.0") != std::string::npos);
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("power: 22.5 W") != std::string::npos);
+    REQUIRE(text->text.find("draw: 10.0 W") != std::string::npos);
+}
+
+TEST_CASE("status json reports missing power as null") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "nopower", "0x10de", true, false, false);
+
+    const auto json =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"power_w\":null") != std::string::npos);
+    REQUIRE(json->text.find("\"draw_w\":null") != std::string::npos);
+}
+
 TEST_CASE("gpu status text hides sysfs internals") {
     const CliEnv env;
     const auto sysfs = makeGpuSysfs(env.dir.path / "runtime", "0x1002", false, false, false);

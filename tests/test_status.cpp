@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
@@ -7,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <unistd.h>
 
 #include "laptop-powerctl/status.hpp"
@@ -45,6 +47,41 @@ std::string captureStatusJson(const std::filesystem::path& sysfsRoot) {
     return captureStatus(sysfsRoot, laptop_powerctl::Config{}, true);
 }
 
+struct TempTree {
+    std::filesystem::path path;
+
+    explicit TempTree(std::string_view name)
+        : path{std::filesystem::temp_directory_path() /
+               ("laptop-powerctl-" + std::string{name} + "-" + std::to_string(::getpid()))} {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+        std::filesystem::create_directories(path);
+    }
+
+    ~TempTree() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+
+    TempTree(const TempTree&) = delete;
+    TempTree& operator=(const TempTree&) = delete;
+};
+
+void writeAttribute(const std::filesystem::path& root,
+                    const std::string& relative,
+                    const std::string& value) {
+    const auto path = root / relative;
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream{path, std::ios::trunc} << value << '\n';
+}
+
+std::thread scheduleEnergy(const std::filesystem::path& path, const std::string& value) {
+    return std::thread{[path, value] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{200});
+        std::ofstream{path, std::ios::trunc} << value << '\n';
+    }};
+}
+
 }
 
 TEST_CASE("active charge type is read from the bracket") {
@@ -70,8 +107,8 @@ TEST_CASE("status finds a battery source through the supply type") {
 
 TEST_CASE("status reports the gpu power state and method") {
     const auto text = captureStatusJson("tests/fixtures/sys_type");
-    REQUIRE(text.find("\"gpu\":{\"state\":\"none\",\"power\":\"unknown\",\"method\":\"none\"}") !=
-            std::string::npos);
+    REQUIRE(text.find("\"gpu\":{\"state\":\"none\",\"power\":\"unknown\",\"draw_w\":null,"
+                      "\"method\":\"none\"}") != std::string::npos);
     REQUIRE(text.find("\"power_state\"") == std::string::npos);
 }
 
@@ -86,8 +123,96 @@ TEST_CASE("human status merges the gpu state, power and method") {
     const auto text = captureStatus("tests/fixtures/sys_gpu_unloaded", config, false);
     REQUIRE(text.find("gpu: ") != std::string::npos);
     REQUIRE(text.find("  ├── power: D3cold") != std::string::npos);
+    REQUIRE(text.find("  ├── draw: off") != std::string::npos);
     REQUIRE(text.find("  └── method: acpi") != std::string::npos);
     REQUIRE(text.find("(D3cold, method acpi)") == std::string::npos);
     REQUIRE(text.find("power_state:") == std::string::npos);
     REQUIRE(text.find("\nmethod:") == std::string::npos);
+}
+
+TEST_CASE("battery power is read from power_now") {
+    const auto json = captureStatusJson("tests/fixtures/sys_power_now");
+    REQUIRE(json.find("\"power_w\":22.5") != std::string::npos);
+    REQUIRE(json.find("\"cpu_w\":null") != std::string::npos);
+    const auto text =
+        captureStatus("tests/fixtures/sys_power_now", laptop_powerctl::Config{}, false);
+    REQUIRE(text.find("power: 22.5 W") != std::string::npos);
+    REQUIRE(text.find("cpu:") == std::string::npos);
+}
+
+TEST_CASE("battery power falls back to current and voltage") {
+    const auto json = captureStatusJson("tests/fixtures/sys_power_current");
+    REQUIRE(json.find("\"power_w\":22.0") != std::string::npos);
+    const auto text =
+        captureStatus("tests/fixtures/sys_power_current", laptop_powerctl::Config{}, false);
+    REQUIRE(text.find("power: 22.0 W") != std::string::npos);
+}
+
+TEST_CASE("battery power is unknown without energy attributes") {
+    const auto json = captureStatusJson("tests/fixtures/sys_power_none");
+    REQUIRE(json.find("\"power_w\":null") != std::string::npos);
+    const auto text =
+        captureStatus("tests/fixtures/sys_power_none", laptop_powerctl::Config{}, false);
+    REQUIRE(text.find("power: unknown") != std::string::npos);
+}
+
+TEST_CASE("the battery is selected by type and not by name") {
+    TempTree tree{"battery-type"};
+    writeAttribute(tree.path, "class/power_supply/BAT0/type", "Mains");
+    writeAttribute(tree.path, "class/power_supply/BAT0/online", "1");
+    writeAttribute(tree.path, "class/power_supply/ODDNAME/type", "Battery");
+    writeAttribute(tree.path, "class/power_supply/ODDNAME/power_now", "3000000");
+
+    const auto json = captureStatusJson(tree.path);
+    REQUIRE(json.find("\"power_w\":3.0") != std::string::npos);
+}
+
+TEST_CASE("rapl package power is reported as a child of the power line") {
+    TempTree tree{"rapl"};
+    const std::string energy{"class/powercap/intel-rapl:0/energy_uj"};
+    writeAttribute(tree.path, energy, "1000000");
+    writeAttribute(tree.path, "class/powercap/intel-rapl:0/max_energy_range_uj", "262143328850");
+
+    auto writer = scheduleEnergy(tree.path / energy, "6000000");
+    const auto text = captureStatus(tree.path, laptop_powerctl::Config{}, false);
+    writer.join();
+    REQUIRE(text.find("  └── cpu: 5.0 W") != std::string::npos);
+
+    writeAttribute(tree.path, energy, "1000000");
+    auto jsonWriter = scheduleEnergy(tree.path / energy, "6000000");
+    const auto json = captureStatusJson(tree.path);
+    jsonWriter.join();
+    REQUIRE(json.find("\"cpu_w\":5.0") != std::string::npos);
+}
+
+TEST_CASE("the rapl fixture adds a cpu child") {
+    const auto text =
+        captureStatus("tests/fixtures/sys_power_cap", laptop_powerctl::Config{}, false);
+    REQUIRE(text.find("  └── cpu: 0.0 W") != std::string::npos);
+}
+
+TEST_CASE("a wrapped rapl counter is unavailable") {
+    TempTree tree{"rapl-wrap"};
+    const std::string energy{"class/powercap/intel-rapl:0/energy_uj"};
+    writeAttribute(tree.path, energy, "5000000");
+    writeAttribute(tree.path, "class/powercap/intel-rapl:0/max_energy_range_uj", "262143328850");
+
+    auto writer = scheduleEnergy(tree.path / energy, "1000000");
+    const auto text = captureStatus(tree.path, laptop_powerctl::Config{}, false);
+    writer.join();
+    REQUIRE(text.find("cpu:") == std::string::npos);
+
+    writeAttribute(tree.path, energy, "5000000");
+    auto jsonWriter = scheduleEnergy(tree.path / energy, "1000000");
+    const auto json = captureStatusJson(tree.path);
+    jsonWriter.join();
+    REQUIRE(json.find("\"cpu_w\":null") != std::string::npos);
+}
+
+TEST_CASE("no powercap tree hides the cpu child") {
+    TempTree tree{"no-rapl"};
+    const auto text = captureStatus(tree.path, laptop_powerctl::Config{}, false);
+    REQUIRE(text.find("cpu:") == std::string::npos);
+    const auto json = captureStatusJson(tree.path);
+    REQUIRE(json.find("\"cpu_w\":null") != std::string::npos);
 }

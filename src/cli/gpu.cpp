@@ -70,6 +70,10 @@ std::string powerStateJson(laptop_powerctl::GpuPowerState state) {
     return name;
 }
 
+std::string drawJson(const laptop_powerctl::GpuDraw& draw) {
+    return draw.watts ? std::format("{:.1f}", *draw.watts) : "null";
+}
+
 std::optional<std::string> processName(const laptop_powerctl::GpuPaths& paths, pid_t pid) {
     const auto text = laptop_powerctl::readSysfs(paths.procRoot, std::to_string(pid) + "/comm");
     if (!text || text->empty())
@@ -118,7 +122,7 @@ void printGpuJson(const laptop_powerctl::GpuPaths& paths,
                   std::size_t staleNodes) {
     std::println(
         R"({{"state":"{}","vendor":"{}","method":"{}","runtime":"{}","pinned":{},"busy":[{}],)"
-        R"("stale_nodes":{},"power_state":"{}","acpi_path":"{}","functions":[{}],)"
+        R"("stale_nodes":{},"power_state":"{}","draw_w":{},"acpi_path":"{}","functions":[{}],)"
         R"("safe_to_off":{},"reason":"{}"}})",
         stateText(paths, device),
         laptop_powerctl::gpuVendorName(device.vendor),
@@ -128,6 +132,7 @@ void printGpuJson(const laptop_powerctl::GpuPaths& paths,
         busyJson(paths, busy),
         staleNodes > 0,
         powerStateJson(device.power),
+        drawJson(laptop_powerctl::gpuDrawOf(paths)),
         laptop_powerctl::jsonEscape(device.acpiPath),
         functionsJson(device),
         readiness.safeToOff,
@@ -147,8 +152,14 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                      state, idle ? laptop_powerctl::COLOR_GREEN : laptop_powerctl::COLOR_YELLOW));
     std::println("vendor: {}", laptop_powerctl::gpuVendorName(device.vendor));
     std::println("method: {}", laptop_powerctl::gpuMethodName(readiness.method));
-    if (!device.pciPath.empty())
+    if (!device.pciPath.empty()) {
         std::println("power: {}", laptop_powerctl::gpuPowerStateName(device.power));
+        const auto draw = laptop_powerctl::gpuDrawOf(paths);
+        std::println("draw: {}",
+                     laptop_powerctl::paintOut(laptop_powerctl::gpuDrawText(draw),
+                                               draw.moduleLoaded ? laptop_powerctl::COLOR_YELLOW
+                                                                 : laptop_powerctl::COLOR_GREEN));
+    }
     if (!device.acpiPath.empty())
         std::println("acpi: {}", device.acpiPath);
     const bool pinned = laptop_powerctl::gpuPinned(paths);

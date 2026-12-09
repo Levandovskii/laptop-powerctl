@@ -710,3 +710,77 @@ TEST_CASE("an unreadable proc root is an io error") {
     REQUIRE_FALSE(busy.has_value());
     REQUIRE(busy.error() == laptop_powerctl::Error::Io);
 }
+
+namespace {
+
+void writeFakeNvidiaSmi(const std::filesystem::path& binary,
+                        const std::filesystem::path& marker,
+                        const std::string& output) {
+    std::ofstream file{binary};
+    file << "#!/bin/sh\n"
+         << "printf 'called\\n' >> \"" << marker.string() << "\"\n"
+         << "printf '" << output << "\\n'\n";
+    file.close();
+    std::filesystem::permissions(binary,
+                                 std::filesystem::perms::owner_exec |
+                                     std::filesystem::perms::owner_read |
+                                     std::filesystem::perms::owner_write);
+}
+
+}
+
+TEST_CASE("gpu draw is off and never spawns without the module") {
+    TempDir directory;
+    const auto marker = directory.path / "called";
+    const auto fake = directory.path / "nvidia-smi";
+    writeFakeNvidiaSmi(fake, marker, "10.0");
+    auto paths = fixturePaths("sys_gpu_unloaded", "proc_empty", directory.path / "gpu.pin");
+    paths.nvidiaSmiPath = fake;
+
+    const auto draw = laptop_powerctl::gpuDrawOf(paths);
+    REQUIRE_FALSE(draw.moduleLoaded);
+    REQUIRE_FALSE(draw.watts.has_value());
+    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "off");
+    REQUIRE_FALSE(std::filesystem::exists(marker));
+}
+
+TEST_CASE("gpu draw is measured with a loaded module") {
+    TempDir directory;
+    const auto marker = directory.path / "called";
+    const auto fake = directory.path / "nvidia-smi";
+    writeFakeNvidiaSmi(fake, marker, "10.0");
+    auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
+    paths.nvidiaSmiPath = fake;
+
+    const auto draw = laptop_powerctl::gpuDrawOf(paths);
+    REQUIRE(draw.moduleLoaded);
+    REQUIRE(draw.watts.has_value());
+    REQUIRE(*draw.watts == 10.0);
+    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "10.0 W");
+    REQUIRE(std::filesystem::exists(marker));
+}
+
+TEST_CASE("gpu draw is unknown for garbage output") {
+    TempDir directory;
+    const auto marker = directory.path / "called";
+    const auto fake = directory.path / "nvidia-smi";
+    writeFakeNvidiaSmi(fake, marker, "N/A");
+    auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
+    paths.nvidiaSmiPath = fake;
+
+    const auto draw = laptop_powerctl::gpuDrawOf(paths);
+    REQUIRE(draw.moduleLoaded);
+    REQUIRE_FALSE(draw.watts.has_value());
+    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "unknown");
+}
+
+TEST_CASE("gpu draw is unknown when nvidia-smi is missing") {
+    TempDir directory;
+    auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
+    paths.nvidiaSmiPath = directory.path / "missing-nvidia-smi";
+
+    const auto draw = laptop_powerctl::gpuDrawOf(paths);
+    REQUIRE(draw.moduleLoaded);
+    REQUIRE_FALSE(draw.watts.has_value());
+    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "unknown");
+}

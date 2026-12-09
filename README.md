@@ -84,10 +84,10 @@ laptop-powerctl policy show
 
 | Command | Purpose |
 | --- | --- |
-| `status [--json]` | source, charge, PPD profile, GPU state |
+| `status [--json]` | source, charge, PPD profile, power draw, GPU state |
 | `policy apply [--source ac\|battery\|auto] [--dry-run]` | apply the policy |
 | `policy show [--json]` | resolved policy for the current source |
-| `gpu status [--json]` | vendor, resolved method, runtime state, pin, busy |
+| `gpu status [--json]` | vendor, method, draw, runtime state, pin, busy |
 | `gpu on\|off [--dry-run]` | cut or restore discrete GPU power now |
 | `gpu load\|unload [--dry-run]` | load or unload the NVIDIA modules |
 | `gpu pin on\|off` | prevent or allow power-off; does not power on |
@@ -161,8 +161,9 @@ unbinds the driver and the device leaves the bus until `_ON` runs. Requiring
 `GPU_OFF_METHOD = acpi` keeps that choice explicit.
 
 `gpu status` reports `loaded`, `partial` or `unloaded`, the resolved method,
-whether the GPU is safe to power off, and a short reason when it is not. A
-partial NVIDIA stack is left alone by `keep`; run `gpu load` to finish it.
+the draw, whether the GPU is safe to power off, and a short reason when it is
+not. A partial NVIDIA stack is left alone by `keep`; run `gpu load` to finish
+it.
 `gpu pin on` is a latch for a job you start yourself; `gpu run` does power-on,
 pin, command and power-off around one command. See `man laptop-powerctl` for
 details.

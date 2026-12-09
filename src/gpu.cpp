@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cerrno>
 #include <charconv>
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <dirent.h>
@@ -28,10 +30,19 @@ namespace laptop_powerctl {
 namespace {
 
 constexpr auto HELPER_TIMEOUT = std::chrono::milliseconds{30000};
+constexpr auto DRAW_TIMEOUT = std::chrono::milliseconds{500};
 
 bool isNumeric(std::string_view text) {
     return !text.empty() &&
            std::ranges::all_of(text, [](char symbol) { return symbol >= '0' && symbol <= '9'; });
+}
+
+std::string_view trimSpaces(std::string_view text) {
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())) != 0)
+        text.remove_prefix(1);
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())) != 0)
+        text.remove_suffix(1);
+    return text;
 }
 
 GpuVendor vendorFromId(std::string_view identifier) {
@@ -478,6 +489,34 @@ std::string_view gpuStateName(GpuState state) {
         return "unknown";
     }
     return "unknown";
+}
+
+GpuDraw gpuDrawOf(const GpuPaths& paths) {
+    GpuDraw draw;
+    draw.moduleLoaded = sysfsExists(paths.sysfsRoot, "module/nvidia") ||
+                        sysfsExists(paths.sysfsRoot, "module/nvidia_drm");
+    if (!draw.moduleLoaded)
+        return draw;
+    const std::array<std::string, 3> command{
+        paths.nvidiaSmiPath.string(), "--query-gpu=power.draw", "--format=csv,noheader,nounits"};
+    const auto captured = runCaptured(command, DRAW_TIMEOUT);
+    if (!captured || captured->status != 0)
+        return draw;
+    const auto text = trimSpaces(captured->text);
+    double watts{};
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), watts);
+    if (error != std::errc{} || pointer != text.data() + text.size() || !std::isfinite(watts))
+        return draw;
+    draw.watts = watts;
+    return draw;
+}
+
+std::string gpuDrawText(const GpuDraw& draw) {
+    if (!draw.moduleLoaded)
+        return "off";
+    if (!draw.watts)
+        return "unknown";
+    return std::format("{:.1f} W", *draw.watts);
 }
 
 std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths) {

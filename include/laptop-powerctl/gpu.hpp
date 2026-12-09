@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,6 +39,12 @@ struct GpuPaths {
     std::filesystem::path pinPath;
     std::filesystem::path helperPath{helperExecutable()};
     std::filesystem::path modprobePath{"/sbin/modprobe"};
+    std::filesystem::path nvidiaSmiPath{"nvidia-smi"};
+};
+
+struct GpuDraw {
+    bool moduleLoaded{false};
+    std::optional<double> watts;
 };
 
 struct GpuReadiness {
@@ -54,6 +61,8 @@ std::string_view gpuPowerStateName(GpuPowerState state);
 std::vector<std::string> gpuDrmNodes(const GpuDevice& device);
 GpuState gpuStateOf(const GpuPaths& paths);
 std::string_view gpuStateName(GpuState state);
+GpuDraw gpuDrawOf(const GpuPaths& paths);
+std::string gpuDrawText(const GpuDraw& draw);
 std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths);
 std::expected<GpuOffMethod, Error> gpuResolveMethod(const GpuPaths& paths, const Config& config);
 GpuReadiness gpuReadiness(const GpuPaths& paths,

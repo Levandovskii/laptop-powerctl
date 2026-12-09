@@ -4,11 +4,14 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <chrono>
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <print>
 #include <string>
 #include <string_view>
+#include <thread>
 
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/exec.hpp"
@@ -40,6 +43,47 @@ std::optional<std::string> readOr(const std::filesystem::path& root, std::string
     return *value;
 }
 
+std::optional<std::int64_t> toInt64(std::string_view text) {
+    std::int64_t value{};
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || pointer != text.data() + text.size())
+        return std::nullopt;
+    return value;
+}
+
+std::optional<std::int64_t> readInt64(const std::filesystem::path& root, std::string_view path) {
+    const auto text = readSysfs(root, path);
+    if (!text)
+        return std::nullopt;
+    return toInt64(*text);
+}
+
+std::optional<double> batteryPowerWatts(const std::filesystem::path& root,
+                                        const std::filesystem::path& battery) {
+    if (const auto value = readInt64(root, (battery / "power_now").string()); value && *value >= 0)
+        return static_cast<double>(*value) / 1'000'000.0;
+    const auto current = readInt64(root, (battery / "current_now").string());
+    const auto voltage = readInt64(root, (battery / "voltage_now").string());
+    if (current && voltage && *current >= 0 && *voltage >= 0) {
+        const double product = static_cast<double>(*current) * static_cast<double>(*voltage);
+        return product / 1'000'000'000'000.0;
+    }
+    return std::nullopt;
+}
+
+std::optional<double> cpuPowerWatts(const std::filesystem::path& root) {
+    const std::filesystem::path package{"class/powercap/intel-rapl:0"};
+    const auto energyPath = (package / "energy_uj").string();
+    const auto first = readInt64(root, energyPath);
+    if (!first)
+        return std::nullopt;
+    std::this_thread::sleep_for(std::chrono::seconds{1});
+    const auto second = readInt64(root, energyPath);
+    if (!second || *second < *first)
+        return std::nullopt;
+    return static_cast<double>(*second - *first) / 1'000'000.0;
+}
+
 std::string capacityText(const std::optional<int>& value) {
     if (!value)
         return "unknown";
@@ -62,6 +106,10 @@ std::string optionalString(const std::optional<std::string>& value) {
     return value ? std::format("\"{}\"", jsonEscape(*value)) : "null";
 }
 
+std::string optionalWatts(const std::optional<double>& value) {
+    return value ? std::format("{:.1f}", *value) : "null";
+}
+
 }
 
 std::optional<std::string> activeChargeType(std::string_view rawTypes) {
@@ -80,7 +128,10 @@ struct StatusReport {
     std::optional<std::string> state;
     std::optional<std::string> profile;
     std::optional<std::string> chargeTypes;
+    std::optional<double> power;
+    std::optional<double> cpuPower;
     std::string gpu;
+    GpuDraw gpuDraw;
     GpuOffMethod gpuMethod{GpuOffMethod::None};
     GpuPowerState gpuPower{GpuPowerState::Unknown};
 };
@@ -104,7 +155,9 @@ std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sy
         report.capacity = readOr(sysfsRoot, (*battery / "capacity").string());
         report.state = readOr(sysfsRoot, (*battery / "status").string());
         report.chargeTypes = readOr(sysfsRoot, (*battery / "charge_types").string());
+        report.power = batteryPowerWatts(sysfsRoot, *battery);
     }
+    report.cpuPower = cpuPowerWatts(sysfsRoot);
     const std::array<std::string, 2> command{"powerprofilesctl", "get"};
     const auto captured = runCaptured(command);
     if (captured && captured->status == 0)
@@ -125,6 +178,8 @@ std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sy
     } else {
         report.gpu = device->runtimeStatus.empty() ? "unknown" : device->runtimeStatus;
     }
+    if (device->vendor != GpuVendor::None)
+        report.gpuDraw = gpuDrawOf(gpuPaths);
     report.gpuPower = device->power;
     if (const auto method = gpuResolveMethod(gpuPaths, config))
         report.gpuMethod = *method;
@@ -141,14 +196,18 @@ std::string powerStateKey(GpuPowerState state) {
 
 void printJsonStatus(const StatusReport& report) {
     std::println("{{\"source\":\"{}\",\"capacity\":{},\"state\":{},\"profile\":{},"
-                 "\"gpu\":{{\"state\":\"{}\",\"power\":\"{}\",\"method\":\"{}\"}},"
+                 "\"power_w\":{},\"cpu_w\":{},"
+                 "\"gpu\":{{\"state\":\"{}\",\"power\":\"{}\",\"draw_w\":{},\"method\":\"{}\"}},"
                  "\"charge_types\":{},\"charge_type\":{}}}",
                  report.online ? sourceName(*report.online == "1") : "unknown",
                  report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
                  optionalString(report.state),
                  optionalString(report.profile),
+                 optionalWatts(report.power),
+                 optionalWatts(report.cpuPower),
                  report.gpu,
                  powerStateKey(report.gpuPower),
+                 optionalWatts(report.gpuDraw.watts),
                  gpuMethodName(report.gpuMethod),
                  optionalString(report.chargeTypes),
                  report.chargeTypes ? optionalString(activeChargeType(*report.chargeTypes))
@@ -181,6 +240,11 @@ void printHumanStatus(const StatusReport& report) {
     const std::string profileText = report.profile.value_or("unknown");
     std::println("profile: {}", paintOut(profileText, profileColor(profileText)));
 
+    std::println("power: {}",
+                 report.power ? std::format("{:.1f} W", *report.power) : std::string{"unknown"});
+    if (report.cpuPower)
+        std::println("  └── cpu: {}", std::format("{:.1f} W", *report.cpuPower));
+
     const bool gpuActive =
         report.gpu == "loaded" || report.gpu == "partial" || report.gpu == "active";
     std::println("gpu: {}",
@@ -188,9 +252,12 @@ void printHumanStatus(const StatusReport& report) {
                            : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN));
     if (report.gpu != "none") {
         const bool poweredOff = report.gpuPower == GpuPowerState::D3cold;
-        std::println("  ├── power: {}",
-                     paintOut(gpuPowerStateName(report.gpuPower),
-                              poweredOff ? COLOR_GREEN : COLOR_YELLOW));
+        std::println(
+            "  ├── power: {}",
+            paintOut(gpuPowerStateName(report.gpuPower), poweredOff ? COLOR_GREEN : COLOR_YELLOW));
+        std::println("  ├── draw: {}",
+                     paintOut(gpuDrawText(report.gpuDraw),
+                              report.gpuDraw.moduleLoaded ? COLOR_YELLOW : COLOR_GREEN));
         std::println("  └── method: {}", paintOut(gpuMethodName(report.gpuMethod), COLOR_DIM));
     }
 }
