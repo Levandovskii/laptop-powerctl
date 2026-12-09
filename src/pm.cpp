@@ -287,7 +287,7 @@ bool nvidiaNode(const std::filesystem::path& path) {
     struct stat info{};
     if (::stat(path.c_str(), &info) != 0 || !S_ISCHR(info.st_mode))
         return false;
-    if (major(info.st_rdev) == 195)
+    if (major(info.st_rdev) == 195 || major(info.st_rdev) == 238)
         return true;
     std::error_code error;
     return std::filesystem::is_symlink(path, error) && !error;
