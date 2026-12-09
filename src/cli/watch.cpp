@@ -4,6 +4,7 @@
 #include "laptop-powerctl/watch.hpp"
 
 #include <print>
+#include <sys/prctl.h>
 
 namespace laptop_powerctl::cli {
 
@@ -57,6 +58,7 @@ int commandWatch(const Globals& globals,
             return 2;
         }
     }
+    ::prctl(PR_SET_NAME, "laptop-powerctl", 0, 0, 0);
     const auto result = laptop_powerctl::runWatch(config, globals.layers, globals.sysfsRoot, once);
     if (!result) {
         if (result.error() == laptop_powerctl::Error::Busy)

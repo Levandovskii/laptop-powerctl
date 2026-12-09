@@ -240,8 +240,11 @@ void printHumanStatus(const StatusReport& report) {
     const std::string profileText = report.profile.value_or("unknown");
     std::println("profile: {}", paintOut(profileText, profileColor(profileText)));
 
-    std::println("power: {}",
-                 report.power ? std::format("{:.1f} W", *report.power) : std::string{"unknown"});
+    std::string powerText =
+        report.power ? std::format("{:.1f} W", *report.power) : std::string{"unknown"};
+    if (report.power && report.state && *report.state == "Charging")
+        powerText += " (charging)";
+    std::println("power: {}", powerText);
     if (report.cpuPower)
         std::println("  └── cpu: {}", std::format("{:.1f} W", *report.cpuPower));
 

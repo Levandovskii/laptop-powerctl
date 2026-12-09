@@ -173,6 +173,7 @@ struct CliEnv {
         set("XDG_CONFIG_HOME", (dir.path / "config").string());
         set("LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf");
         set("LAPTOP_POWERCTL_HELPER", helper.string());
+        set("LAPTOP_POWERCTL_DEV_ROOT", (fixtures / "dev_empty").string());
         set("FAKE_HELPER_LOG", helperLog.string());
         set("FAKE_PPD_LOG", ppdLog.string());
         set("FAKE_NOTIFY_LOG", notifyLog.string());
