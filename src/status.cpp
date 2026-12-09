@@ -183,11 +183,16 @@ void printHumanStatus(const StatusReport& report) {
 
     const bool gpuActive =
         report.gpu == "loaded" || report.gpu == "partial" || report.gpu == "active";
-    std::println("gpu: {} ({}, method {})",
+    std::println("gpu: {}",
                  gpuActive ? paintOut(std::string{markerOn()} + " " + report.gpu, COLOR_YELLOW)
-                           : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN),
-                 gpuPowerStateName(report.gpuPower),
-                 gpuMethodName(report.gpuMethod));
+                           : paintOut(std::string{markerOff()} + " " + report.gpu, COLOR_GREEN));
+    if (report.gpu != "none") {
+        const bool poweredOff = report.gpuPower == GpuPowerState::D3cold;
+        std::println("  ├── power: {}",
+                     paintOut(gpuPowerStateName(report.gpuPower),
+                              poweredOff ? COLOR_GREEN : COLOR_YELLOW));
+        std::println("  └── method: {}", paintOut(gpuMethodName(report.gpuMethod), COLOR_DIM));
+    }
 }
 
 }

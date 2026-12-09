@@ -85,7 +85,9 @@ TEST_CASE("human status merges the gpu state, power and method") {
     config.gpuOffMethod = "acpi";
     const auto text = captureStatus("tests/fixtures/sys_gpu_unloaded", config, false);
     REQUIRE(text.find("gpu: ") != std::string::npos);
-    REQUIRE(text.find("unloaded (D3cold, method acpi)") != std::string::npos);
+    REQUIRE(text.find("  ├── power: D3cold") != std::string::npos);
+    REQUIRE(text.find("  └── method: acpi") != std::string::npos);
+    REQUIRE(text.find("(D3cold, method acpi)") == std::string::npos);
     REQUIRE(text.find("power_state:") == std::string::npos);
     REQUIRE(text.find("\nmethod:") == std::string::npos);
 }
