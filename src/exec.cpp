@@ -98,21 +98,18 @@ int runCommandInherit(std::span<const std::string> args, std::chrono::millisecon
     return waitForChild(pid, timeout);
 }
 
-std::expected<int, Error> runCommandStatus(std::span<const std::string> args) {
+std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
+                                           std::chrono::milliseconds timeout) {
     if (args.empty())
         return std::unexpected(Error::Usage);
     auto argv = toArgv(args);
     pid_t pid = 0;
     if (posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ) != 0)
         return std::unexpected(Error::Spawn);
-    int status = 0;
-    while (waitpid(pid, &status, 0) == -1) {
-        if (errno != EINTR)
-            return std::unexpected(Error::Spawn);
-    }
-    if (!WIFEXITED(status))
-        return 1;
-    return WEXITSTATUS(status);
+    const int status = waitForChild(pid, timeout);
+    if (status < 0)
+        return std::unexpected(Error::Spawn);
+    return status;
 }
 
 void terminateChild(pid_t pid) {

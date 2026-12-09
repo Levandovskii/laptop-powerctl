@@ -2,7 +2,10 @@
 
 #include <array>
 #include <chrono>
+#include <filesystem>
 #include <string>
+#include <thread>
+#include <unistd.h>
 #include <vector>
 
 #include "laptop-powerctl/exec.hpp"
@@ -49,6 +52,22 @@ TEST_CASE("captured failure reports the exit status") {
     const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->status == 3);
+}
+
+TEST_CASE("command status honours the timeout") {
+    const auto marker = std::filesystem::temp_directory_path() /
+                        ("laptop-powerctl-status-timeout-" + std::to_string(::getpid()));
+    std::error_code error;
+    std::filesystem::remove(marker, error);
+    const std::array<std::string, 3> command{"sh", "-c", "sleep 5; touch " + marker.string()};
+    const auto started = std::chrono::steady_clock::now();
+    const auto status = laptop_powerctl::runCommandStatus(command, std::chrono::milliseconds{100});
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    REQUIRE_FALSE(status.has_value());
+    REQUIRE(status.error() == laptop_powerctl::Error::Spawn);
+    REQUIRE(elapsed < std::chrono::seconds{4});
+    std::this_thread::sleep_for(std::chrono::milliseconds{200});
+    REQUIRE_FALSE(std::filesystem::exists(marker));
 }
 
 TEST_CASE("command exists finds shell") {

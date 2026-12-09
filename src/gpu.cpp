@@ -32,6 +32,10 @@ namespace {
 constexpr auto HELPER_TIMEOUT = std::chrono::milliseconds{30000};
 constexpr auto DRAW_TIMEOUT = std::chrono::milliseconds{500};
 
+void ignoreSignal(int signalNumber) {
+    (void)signalNumber;
+}
+
 bool isNumeric(std::string_view text) {
     return !text.empty() &&
            std::ranges::all_of(text, [](char symbol) { return symbol >= '0' && symbol <= '9'; });
@@ -866,7 +870,16 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
         closePin(descriptor, paths.pinPath, owner);
         return std::unexpected(loaded.error());
     }
+    struct sigaction ignore{};
+    ignore.sa_handler = ignoreSignal;
+    sigemptyset(&ignore.sa_mask);
+    struct sigaction previousInterrupt{};
+    struct sigaction previousTerminate{};
+    sigaction(SIGINT, &ignore, &previousInterrupt);
+    sigaction(SIGTERM, &ignore, &previousTerminate);
     const auto status = runCommandStatus(command);
+    sigaction(SIGINT, &previousInterrupt, nullptr);
+    sigaction(SIGTERM, &previousTerminate, nullptr);
     const auto unloaded = powered ? gpuUnloadImpl(paths, config, false, true)
                                   : gpuUnloadModulesImpl(paths, false, true);
     if (!unloaded)

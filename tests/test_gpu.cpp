@@ -350,6 +350,49 @@ TEST_CASE("gpu run powers on, runs and powers off") {
     REQUIRE_FALSE(laptop_powerctl::gpuPinned(paths));
 }
 
+TEST_CASE("gpu run reports sigint and still cleans up") {
+    TempDir directory;
+    const auto systemDir = directory.path / "sys";
+    std::filesystem::create_directories(systemDir / "module");
+    std::filesystem::create_directories(systemDir / "class/drm");
+    const auto device = systemDir / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device);
+    {
+        std::ofstream{device / "vendor"} << "0x1002\n";
+        std::ofstream{device / "class"} << "0x030000\n";
+        std::ofstream{device / "boot_vga"} << "0\n";
+    }
+    const auto helper = directory.path / "helper";
+    const auto calls = directory.path / "calls.log";
+    {
+        std::ofstream file{helper};
+        file << "#!/bin/sh\n"
+                "printf '%s\\n' \"$*\" >> \"$CALLS\"\n";
+    }
+    std::filesystem::permissions(helper,
+                                 std::filesystem::perms::owner_exec |
+                                     std::filesystem::perms::owner_read |
+                                     std::filesystem::perms::owner_write);
+    setenv("CALLS", calls.c_str(), 1);
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = systemDir;
+    paths.procRoot = FIXTURES / "proc_empty";
+    paths.pinPath = directory.path / "gpu.pin";
+    paths.helperPath = helper;
+    const std::vector<std::string> command{"sh", "-c", "kill -INT $$"};
+    const auto result = laptop_powerctl::gpuRun(paths, laptop_powerctl::Config{}, command);
+    unsetenv("CALLS");
+    std::ifstream file{calls};
+    std::string line;
+    std::string everything;
+    while (std::getline(file, line))
+        everything += line + "\n";
+    REQUIRE(result.has_value());
+    REQUIRE(*result == 130);
+    REQUIRE(everything.find("gpu-pm auto") != std::string::npos);
+    REQUIRE_FALSE(laptop_powerctl::gpuPinned(paths));
+}
+
 namespace {
 
 struct GpuTree {

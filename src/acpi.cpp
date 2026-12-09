@@ -3,6 +3,7 @@
 #include <array>
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <fcntl.h>
 #include <filesystem>
 #include <print>
@@ -85,7 +86,7 @@ std::expected<void, Error> acpiCallEnsure(const GpuPaths& paths) {
     if (acpiCallAvailable(paths))
         return {};
     const std::array<std::string, 2> command{paths.modprobePath.string(), "acpi_call"};
-    const auto status = runCommandStatus(command);
+    const auto status = runCommandStatus(command, std::chrono::milliseconds{30000});
     if (status && *status == 0 && acpiCallAvailable(paths))
         return {};
     std::println(stderr, "cannot load acpi_call; install sys-power/acpi_call");
