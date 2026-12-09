@@ -511,12 +511,10 @@ GpuDraw gpuDrawOf(const GpuPaths& paths) {
     return draw;
 }
 
-std::string gpuDrawText(const GpuDraw& draw) {
-    if (!draw.moduleLoaded)
-        return "off";
-    if (!draw.watts)
-        return "unknown";
-    return std::format("{:.1f} W", *draw.watts);
+std::string gpuPowerText(const GpuDraw& draw, GpuPowerState state) {
+    if (draw.moduleLoaded)
+        return draw.watts ? std::format("{:.1f} W", *draw.watts) : "unknown";
+    return state == GpuPowerState::D3cold ? "off" : "unknown";
 }
 
 std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths) {

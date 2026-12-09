@@ -62,7 +62,7 @@ std::vector<std::string> gpuDrmNodes(const GpuDevice& device);
 GpuState gpuStateOf(const GpuPaths& paths);
 std::string_view gpuStateName(GpuState state);
 GpuDraw gpuDrawOf(const GpuPaths& paths);
-std::string gpuDrawText(const GpuDraw& draw);
+std::string gpuPowerText(const GpuDraw& draw, GpuPowerState state);
 std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths);
 std::expected<GpuOffMethod, Error> gpuResolveMethod(const GpuPaths& paths, const Config& config);
 GpuReadiness gpuReadiness(const GpuPaths& paths,

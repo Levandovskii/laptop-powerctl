@@ -740,7 +740,7 @@ TEST_CASE("gpu draw is off and never spawns without the module") {
     const auto draw = laptop_powerctl::gpuDrawOf(paths);
     REQUIRE_FALSE(draw.moduleLoaded);
     REQUIRE_FALSE(draw.watts.has_value());
-    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "off");
+    REQUIRE(laptop_powerctl::gpuPowerText(draw, laptop_powerctl::GpuPowerState::D3cold) == "off");
     REQUIRE_FALSE(std::filesystem::exists(marker));
 }
 
@@ -756,7 +756,7 @@ TEST_CASE("gpu draw is measured with a loaded module") {
     REQUIRE(draw.moduleLoaded);
     REQUIRE(draw.watts.has_value());
     REQUIRE(*draw.watts == 10.0);
-    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "10.0 W");
+    REQUIRE(laptop_powerctl::gpuPowerText(draw, laptop_powerctl::GpuPowerState::D0) == "10.0 W");
     REQUIRE(std::filesystem::exists(marker));
 }
 
@@ -771,7 +771,7 @@ TEST_CASE("gpu draw is unknown for garbage output") {
     const auto draw = laptop_powerctl::gpuDrawOf(paths);
     REQUIRE(draw.moduleLoaded);
     REQUIRE_FALSE(draw.watts.has_value());
-    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "unknown");
+    REQUIRE(laptop_powerctl::gpuPowerText(draw, laptop_powerctl::GpuPowerState::D0) == "unknown");
 }
 
 TEST_CASE("gpu draw is unknown when nvidia-smi is missing") {
@@ -782,5 +782,5 @@ TEST_CASE("gpu draw is unknown when nvidia-smi is missing") {
     const auto draw = laptop_powerctl::gpuDrawOf(paths);
     REQUIRE(draw.moduleLoaded);
     REQUIRE_FALSE(draw.watts.has_value());
-    REQUIRE(laptop_powerctl::gpuDrawText(draw) == "unknown");
+    REQUIRE(laptop_powerctl::gpuPowerText(draw, laptop_powerctl::GpuPowerState::D0) == "unknown");
 }

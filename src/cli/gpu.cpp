@@ -146,21 +146,19 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                    std::size_t staleNodes) {
     const std::string state = stateText(paths, device);
     const bool idle = state == "unloaded" || state == "suspended" || state == "none";
-    std::println("state: {} {}",
+    std::println("state: {} {}{}",
                  idle ? laptop_powerctl::markerOff() : laptop_powerctl::markerOn(),
                  laptop_powerctl::paintOut(
-                     state, idle ? laptop_powerctl::COLOR_GREEN : laptop_powerctl::COLOR_YELLOW));
+                     state, idle ? laptop_powerctl::COLOR_GREEN : laptop_powerctl::COLOR_YELLOW),
+                 device.pciPath.empty()
+                     ? ""
+                     : std::format(" ({})", laptop_powerctl::gpuPowerStateName(device.power)));
     std::println("vendor: {}", laptop_powerctl::gpuVendorName(device.vendor));
     std::println("method: {}", laptop_powerctl::gpuMethodName(readiness.method));
     if (!device.pciPath.empty()) {
-        std::println("power: {}", laptop_powerctl::gpuPowerStateName(device.power));
         const auto draw = laptop_powerctl::gpuDrawOf(paths);
-        const std::string drawText =
-            draw.moduleLoaded
-                ? laptop_powerctl::gpuDrawText(draw)
-                : (device.power == laptop_powerctl::GpuPowerState::D3cold ? "off" : "unknown");
-        std::println("draw: {}",
-                     laptop_powerctl::paintOut(drawText,
+        std::println("power: {}",
+                     laptop_powerctl::paintOut(laptop_powerctl::gpuPowerText(draw, device.power),
                                                draw.moduleLoaded ? laptop_powerctl::COLOR_YELLOW
                                                                  : laptop_powerctl::COLOR_GREEN));
     }

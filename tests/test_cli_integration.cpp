@@ -589,7 +589,7 @@ TEST_CASE("gpu status json reports draw") {
         env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(text.has_value());
     REQUIRE(text->status == 0);
-    REQUIRE(text->text.find("draw: 10.0 W") != std::string::npos);
+    REQUIRE(text->text.find("power: 10.0 W") != std::string::npos);
 }
 
 TEST_CASE("gpu status reports draw off without spawning nvidia-smi") {
@@ -617,7 +617,7 @@ TEST_CASE("gpu status reports draw off without spawning nvidia-smi") {
         env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(text.has_value());
     REQUIRE(text->status == 0);
-    REQUIRE(text->text.find("draw: off") != std::string::npos);
+    REQUIRE(text->text.find("power: off") != std::string::npos);
     REQUIRE_FALSE(std::filesystem::exists(log));
 }
 
@@ -637,7 +637,7 @@ TEST_CASE("gpu status reports draw unknown when powered without a driver") {
         env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(text.has_value());
     REQUIRE(text->status == 0);
-    REQUIRE(text->text.find("draw: unknown") != std::string::npos);
+    REQUIRE(text->text.find("power: unknown") != std::string::npos);
     REQUIRE_FALSE(std::filesystem::exists(log));
 }
 
@@ -664,7 +664,7 @@ TEST_CASE("status json reports battery and gpu power draw") {
     REQUIRE(text.has_value());
     REQUIRE(text->status == 0);
     REQUIRE(text->text.find("power: 22.5 W") != std::string::npos);
-    REQUIRE(text->text.find("draw: 10.0 W") != std::string::npos);
+    REQUIRE(text->text.find("  ├── power: 10.0 W") != std::string::npos);
 }
 
 TEST_CASE("status json reports missing power as null") {
