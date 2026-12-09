@@ -4,7 +4,15 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-09
+
+This release makes the tool the full power policy for the machine:
+per-source GPU power with a selectable method, user hooks after the
+built-in settings, an OpenRC oneshot for boot, and the rename to
+laptop-powerctl. It also hardens the runtime: a signal still cleans up
+`gpu run`, timeouts kill whole pipelines, USB-C chargers count as AC, and
+configuration, sysfs, lock-file and ACPI errors are reported instead of
+hidden.
 
 ### Added
 
