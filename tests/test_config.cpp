@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -116,6 +117,15 @@ TEST_CASE("hook timeout is clamped") {
     REQUIRE(high.has_value());
     REQUIRE(high->hookTimeout == 600);
     REQUIRE(high->origins.at("HOOK_TIMEOUT") == "clamped");
+}
+
+TEST_CASE("the system config path follows the configured sysconfdir") {
+    unsetenv("LAPTOP_POWERCTL_SYSTEM_CONFIG");
+    const auto path = laptop_powerctl::systemConfigPath();
+    REQUIRE(path.filename() == "laptop-powerctl.conf");
+    setenv("LAPTOP_POWERCTL_SYSTEM_CONFIG", "/tmp/custom.conf", 1);
+    REQUIRE(laptop_powerctl::systemConfigPath() == "/tmp/custom.conf");
+    unsetenv("LAPTOP_POWERCTL_SYSTEM_CONFIG");
 }
 
 TEST_CASE("a hash inside a value is kept") {

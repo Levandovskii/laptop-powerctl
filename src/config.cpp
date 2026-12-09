@@ -8,6 +8,7 @@
 
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/version.hpp"
 
 namespace laptop_powerctl {
 namespace {
@@ -158,7 +159,7 @@ std::filesystem::path systemConfigPath() {
     if (const char* override = std::getenv("LAPTOP_POWERCTL_SYSTEM_CONFIG");
         override != nullptr && *override != '\0')
         return override;
-    return "/etc/laptop-powerctl.conf";
+    return std::filesystem::path{LAPTOP_POWERCTL_SYSCONFDIR} / "laptop-powerctl.conf";
 }
 
 std::filesystem::path userConfigPath() {
