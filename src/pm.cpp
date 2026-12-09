@@ -242,6 +242,7 @@ constexpr int UNLOAD_ATTEMPTS{15};
 constexpr auto UNLOAD_PAUSE = std::chrono::milliseconds{200};
 constexpr auto POWER_POLL = std::chrono::milliseconds{50};
 constexpr auto POWER_TIMEOUT = std::chrono::milliseconds{3000};
+constexpr auto BRIDGE_TIMEOUT = std::chrono::milliseconds{1500};
 
 std::optional<std::string> removeModule(const std::filesystem::path& sysfsRoot,
                                         const std::string& name) {
@@ -305,6 +306,14 @@ bool powerStateIs(const GpuDevice& device, std::string_view state) {
 bool deviceGone(const GpuDevice& device) {
     std::error_code error;
     return !std::filesystem::exists(device.pciPath, error);
+}
+
+std::optional<std::filesystem::path> parentBridge(const GpuDevice& device) {
+    const auto parent = device.pciPath.parent_path();
+    const auto name = parent.filename().string();
+    if (name.find(':') == std::string::npos || name.find('.') == std::string::npos)
+        return std::nullopt;
+    return parent;
 }
 
 template <typename Predicate> bool waitFor(std::chrono::milliseconds timeout, Predicate ready) {
@@ -395,16 +404,40 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
         return std::unexpected(Error::Unsupported);
     if (const auto ensured = acpiCallEnsure(paths); !ensured)
         return ensured;
+
+    std::filesystem::path bridgeControl;
+    if (const auto bridge = parentBridge(device))
+        bridgeControl = *bridge / "power/control";
+    if (!bridgeControl.empty()) {
+        if (!writeSysfs(paths.sysfsRoot, bridgeControl.string(), "on"))
+            return std::unexpected(Error::Io);
+    }
+    struct Restore {
+        const std::filesystem::path& root;
+        std::filesystem::path control;
+
+        ~Restore() {
+            if (!control.empty())
+                std::ignore = writeSysfs(root, control.string(), "auto");
+        }
+    } restore{paths.sysfsRoot, bridgeControl};
+
+    if (!bridgeControl.empty()) {
+        const auto realPath =
+            bridgeControl.parent_path().parent_path() / "firmware_node/real_power_state";
+        if (!waitFor(BRIDGE_TIMEOUT, [&] {
+                const auto text = readSysfs(paths.sysfsRoot, realPath.string());
+                return text.has_value() && *text == "D0";
+            })) {
+            std::println(stderr, "the parent bridge did not reach D0");
+            return std::unexpected(Error::Unsupported);
+        }
+    }
+
     const auto called = acpiCall(paths, device.acpiPath, "._ON");
     if (!called)
         return called;
-    if (!waitFor(POWER_TIMEOUT, [&device] {
-            const auto text = readSysfs(device.pciPath, "power_state");
-            return text.has_value() && *text != "D3cold";
-        })) {
-        std::println(stderr, "firmware accepted _ON but the device stayed off");
-        return std::unexpected(Error::Unsupported);
-    }
+
     if (const auto rescanned = writeSysfs(paths.sysfsRoot, "bus/pci/rescan", "1");
         !rescanned && rescanned.error() != Error::NotFound) {
         return std::unexpected(rescanned.error());
@@ -416,7 +449,7 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
     for (const auto& name : loadOrder()) {
         if (sysfsExists(paths.sysfsRoot, "module/" + name))
             continue;
-        const auto result = modprobeRun({std::string{MODPROBE}, name});
+        const auto result = modprobeRun({paths.modprobePath.string(), name});
         if (!result) {
             std::println(stderr, "cannot load {}", name);
             return result;

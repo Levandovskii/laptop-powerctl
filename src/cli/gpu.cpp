@@ -185,24 +185,63 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
              bool dryRun,
              bool json) {
     const bool powerOn = action == "on";
+    const auto target =
+        powerOn ? laptop_powerctl::GpuPowerState::D0 : laptop_powerctl::GpuPowerState::D3cold;
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    if (!dryRun && detected && detected->power == target) {
+        if (json)
+            std::println("{}", gpuStateJson(paths.sysfsRoot, config));
+        else
+            std::println("dGPU is already {}", powerOn ? "on (D0)" : "off (D3cold)");
+        return 0;
+    }
     const auto result = powerOn ? laptop_powerctl::gpuLoad(paths, config, dryRun)
                                 : laptop_powerctl::gpuUnload(paths, config, dryRun);
     if (!result)
         return reportError(result.error(),
                            powerOn ? "cannot power on the dGPU" : "cannot power off the dGPU");
-    if (json && !dryRun)
+    if (json) {
         std::println("{}", gpuStateJson(paths.sysfsRoot, config));
+        return 0;
+    }
+    const auto after = laptop_powerctl::gpuDetect(paths);
+    const auto power = after ? after->power : laptop_powerctl::GpuPowerState::Unknown;
+    laptop_powerctl::GpuOffMethod method{laptop_powerctl::GpuOffMethod::None};
+    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config))
+        method = *resolved;
+    std::println("dGPU {}: {} (method {})",
+                 powerOn ? "on" : "off",
+                 laptop_powerctl::gpuPowerStateName(power),
+                 laptop_powerctl::gpuMethodName(method));
     return 0;
 }
 
-int gpuModules(const laptop_powerctl::GpuPaths& paths, std::string_view action, bool dryRun) {
+int gpuModules(const laptop_powerctl::GpuPaths& paths,
+               const laptop_powerctl::Config& config,
+               std::string_view action,
+               bool dryRun,
+               bool json) {
     const bool load = action == "load";
+    const bool already =
+        load ? laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Loaded
+             : laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Unloaded;
+    if (!dryRun && already) {
+        if (json)
+            std::println("{}", gpuStateJson(paths.sysfsRoot, config));
+        else
+            std::println("modules already {}", load ? "loaded" : "unloaded");
+        return 0;
+    }
     const auto result = load ? laptop_powerctl::gpuLoadModules(paths, dryRun)
                              : laptop_powerctl::gpuUnloadModules(paths, dryRun);
     if (!result)
         return reportError(result.error(),
                            load ? "cannot load the dGPU modules"
                                 : "cannot unload the dGPU modules");
+    if (json)
+        std::println("{}", gpuStateJson(paths.sysfsRoot, config));
+    else
+        std::println("modules {}", load ? "loaded" : "unloaded");
     return 0;
 }
 
@@ -273,7 +312,7 @@ int commandGpu(const Globals& globals,
     if (subcommand == "on" || subcommand == "off")
         return gpuPower(paths, config, subcommand, options.dryRun, options.json);
     if (subcommand == "load" || subcommand == "unload")
-        return gpuModules(paths, subcommand, options.dryRun);
+        return gpuModules(paths, config, subcommand, options.dryRun, options.json);
     if (subcommand == "pin") {
         if (options.dryRun) {
             std::println(stderr, "laptop-powerctl: error: --dry-run is not supported for gpu pin");

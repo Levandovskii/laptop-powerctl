@@ -744,6 +744,115 @@ TEST_CASE("verbose has a short alias") {
     REQUIRE(output->text.find("info:") != std::string::npos);
 }
 
+TEST_CASE("gpu off reports an already off gpu without the helper") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 "tests/fixtures/sys_gpu_unloaded",
+                                 "gpu",
+                                 "off"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("dGPU is already off (D3cold)") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("gpu power prints the resulting state") {
+    CliEnv env;
+    const auto offSysfs = makeGpuSysfs(env.dir.path / "offgpu", "0x10de", true, true, false);
+    const auto offPower = offSysfs / "bus/pci/devices/0000:01:00.0/power_state";
+    writeFile(offPower, "D0\n");
+    const auto offHelper = env.dir.path / "off-helper";
+    writeFile(offHelper,
+              std::string{"#!/bin/sh\n"} +
+                  "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
+                  "printf 'D3cold\\n' > \"" +
+                  offPower.string() +
+                  "\"\n"
+                  "exit 0\n",
+              0755);
+    env.set("LAPTOP_POWERCTL_HELPER", offHelper.string());
+    const auto off =
+        env.run({"--config", env.config.string(), "--root", offSysfs.string(), "gpu", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 0);
+    REQUIRE(off->text.find("dGPU off: D3cold (method acpi)") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("gpu-off") != std::string::npos);
+
+    const auto onSysfs = makeGpuSysfs(env.dir.path / "ongpu", "0x10de", true, true, false);
+    const auto onPower = onSysfs / "bus/pci/devices/0000:01:00.0/power_state";
+    writeFile(onPower, "D3cold\n");
+    const auto onHelper = env.dir.path / "on-helper";
+    writeFile(onHelper,
+              std::string{"#!/bin/sh\n"} +
+                  "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
+                  "printf 'D0\\n' > \"" +
+                  onPower.string() +
+                  "\"\n"
+                  "exit 0\n",
+              0755);
+    env.set("LAPTOP_POWERCTL_HELPER", onHelper.string());
+    const auto on =
+        env.run({"--config", env.config.string(), "--root", onSysfs.string(), "gpu", "on"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("dGPU on: D0 (method acpi)") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("gpu-on") != std::string::npos);
+}
+
+TEST_CASE("gpu modules print the resulting state and skip no-ops") {
+    CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "modules", "0x1002", false, false, false);
+    const auto config = env.dir.path / "modules.conf";
+    writeFile(config, "GPU_OFF_METHOD = runtime-pm\n");
+    const auto helper = env.dir.path / "module-helper";
+    writeFile(helper,
+              std::string{"#!/bin/sh\n"} +
+                  "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
+                  "case \"$1\" in\n"
+                  "  gpu-load) mkdir -p \"" +
+                  sysfs.string() +
+                  "/module/nvidia_drm\" ;;\n"
+                  "  gpu-unload) rm -rf \"" +
+                  sysfs.string() +
+                  "/module/nvidia_drm\" ;;\n"
+                  "esac\n"
+                  "exit 0\n",
+              0755);
+    env.set("LAPTOP_POWERCTL_HELPER", helper.string());
+
+    const auto load =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "load"});
+    REQUIRE(load.has_value());
+    REQUIRE(load->status == 0);
+    REQUIRE(load->text.find("modules loaded") != std::string::npos);
+    const auto afterLoad = env.log(env.helperLog);
+    REQUIRE(afterLoad.find("gpu-load") != std::string::npos);
+
+    const auto loadAgain =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "load"});
+    REQUIRE(loadAgain.has_value());
+    REQUIRE(loadAgain->status == 0);
+    REQUIRE(loadAgain->text.find("modules already loaded") != std::string::npos);
+    REQUIRE(env.log(env.helperLog) == afterLoad);
+
+    const auto unload =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "unload"});
+    REQUIRE(unload.has_value());
+    REQUIRE(unload->status == 0);
+    REQUIRE(unload->text.find("modules unloaded") != std::string::npos);
+    const auto afterUnload = env.log(env.helperLog);
+    REQUIRE(afterUnload.find("gpu-unload") != std::string::npos);
+
+    const auto unloadAgain =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "unload"});
+    REQUIRE(unloadAgain.has_value());
+    REQUIRE(unloadAgain->status == 0);
+    REQUIRE(unloadAgain->text.find("modules already unloaded") != std::string::npos);
+    REQUIRE(env.log(env.helperLog) == afterUnload);
+}
+
 TEST_CASE("gpu power and module commands use the configured method") {
     const CliEnv env;
     const auto acpi = makeGpuSysfs(env.dir.path / "acpi", "0x10de", true, true, false);
@@ -784,7 +893,7 @@ TEST_CASE("gpu power and module commands use the configured method") {
         env.run({"--config", env.config.string(), "--root", acpi.string(), "gpu", "load"});
     REQUIRE(load.has_value());
     REQUIRE(load->status == 0);
-    REQUIRE(env.log(env.helperLog).find("gpu-load") != std::string::npos);
+    REQUIRE(load->text.find("modules already loaded") != std::string::npos);
 }
 
 TEST_CASE("gpu power follows runtime pm when configured") {

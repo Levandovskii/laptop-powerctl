@@ -1,14 +1,18 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <sys/inotify.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -108,6 +112,73 @@ bool waitForText(const std::filesystem::path& path,
     }
     return false;
 }
+
+bool waitForPath(const std::filesystem::path& path, const std::stop_token& token) {
+    for (int attempt = 0; attempt < 600; ++attempt) {
+        if (std::filesystem::exists(path))
+            return true;
+        if (token.stop_requested())
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    return false;
+}
+
+struct PowerTree {
+    std::filesystem::path root;
+    std::filesystem::path sys;
+    std::filesystem::path proc;
+    std::filesystem::path bridge;
+    std::filesystem::path endpoint;
+
+    PowerTree() {
+        root = makeTempDir("laptop-powerctl-power-tree");
+        sys = root / "sys";
+        proc = root / "proc";
+        bridge = sys / "devices/pci0000:00/0000:00:01.0";
+        endpoint = bridge / "0000:01:00.0";
+        std::filesystem::create_directories(endpoint / "firmware_node");
+        std::filesystem::create_directories(endpoint / "power");
+        writeText(endpoint / "vendor", "0x10de\n");
+        writeText(endpoint / "class", "0x030000\n");
+        writeText(endpoint / "boot_vga", "0\n");
+        writeText(endpoint / "power_state", "D3cold\n");
+        writeText(endpoint / "firmware_node/path", "\\_SB_.PC00.PEG1.PEGP\n");
+        const auto function = bridge / "0000:01:00.1";
+        std::filesystem::create_directories(function);
+        writeText(function / "vendor", "0x10de\n");
+        writeText(function / "class", "0x040300\n");
+        writeText(function / "boot_vga", "0\n");
+        const auto devices = sys / "bus/pci/devices";
+        std::filesystem::create_directories(devices);
+        std::filesystem::create_directory_symlink(endpoint, devices / "0000:01:00.0");
+        std::filesystem::create_directory_symlink(function, devices / "0000:01:00.1");
+        writeText(sys / "bus/pci/rescan", "");
+        writeText(sys / "bus/pci/drivers_probe", "");
+        std::filesystem::create_directories(sys / "class/drm");
+        std::filesystem::create_directories(sys / "module");
+        std::filesystem::create_directories(bridge / "power");
+        writeText(bridge / "power/control", "auto\n");
+        std::filesystem::create_directories(bridge / "firmware_node");
+        writeText(bridge / "firmware_node/real_power_state", "D3cold\n");
+        std::filesystem::create_directories(proc / "acpi");
+        writeText(proc / "acpi/call", "0x0\n");
+    }
+
+    ~PowerTree() {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+    }
+
+    laptop_powerctl::GpuPaths paths() const {
+        laptop_powerctl::GpuPaths value;
+        value.sysfsRoot = sys;
+        value.procRoot = proc;
+        value.pinPath = root / "pin";
+        value.modprobePath = root / "modprobe";
+        return value;
+    }
+};
 
 }
 
@@ -259,6 +330,135 @@ TEST_CASE("helper gpu on restores the device through the acpi on method") {
     REQUIRE(readText(probe) == "0000:01:00.1");
     REQUIRE(std::filesystem::is_symlink(driver));
     REQUIRE(std::filesystem::exists(root / "module/nvidia_drm"));
+}
+
+TEST_CASE("helper gpu on restores the bridge before the firmware call") {
+    PowerTree tree;
+    writeScript(tree.root / "modprobe",
+                std::string{"#!/bin/sh\nmkdir -p \""} + tree.sys.string() + "/module/$1\"\n");
+    auto paths = tree.paths();
+    paths.modprobePath = tree.root / "modprobe";
+    const auto control = tree.bridge / "power/control";
+    const auto realState = tree.bridge / "firmware_node/real_power_state";
+    const auto power = tree.endpoint / "power_state";
+    const auto call = tree.proc / "acpi/call";
+
+    const int descriptor = inotify_init1(IN_NONBLOCK);
+    REQUIRE(descriptor >= 0);
+    const int bridgeWatch =
+        inotify_add_watch(descriptor, (tree.bridge / "power").c_str(), IN_CLOSE_WRITE);
+    const int acpiWatch =
+        inotify_add_watch(descriptor, (tree.proc / "acpi").c_str(), IN_CLOSE_WRITE);
+    const int pciWatch =
+        inotify_add_watch(descriptor, (tree.sys / "bus/pci").c_str(), IN_CLOSE_WRITE);
+    const int moduleWatch = inotify_add_watch(descriptor, (tree.sys / "module").c_str(), IN_CREATE);
+    REQUIRE(bridgeWatch >= 0);
+    REQUIRE(acpiWatch >= 0);
+    REQUIRE(pciWatch >= 0);
+    REQUIRE(moduleWatch >= 0);
+
+    std::mutex mutex;
+    std::vector<std::string> events;
+    const auto record = [&](std::string name) {
+        const std::lock_guard lock{mutex};
+        events.push_back(std::move(name));
+    };
+    const auto consume = [&] {
+        bool found = false;
+        std::array<char, 4096> buffer{};
+        while (true) {
+            const ssize_t length = ::read(descriptor, buffer.data(), buffer.size());
+            if (length <= 0)
+                break;
+            found = true;
+            for (ssize_t offset = 0; offset < length;) {
+                const auto* event = reinterpret_cast<const inotify_event*>(buffer.data() + offset);
+                offset += static_cast<ssize_t>(sizeof(inotify_event) + event->len);
+                const std::string name = event->len > 0 ? event->name : "";
+                if (event->wd == bridgeWatch && name == "control")
+                    record("control");
+                else if (event->wd == acpiWatch && name == "call")
+                    record("call");
+                else if (event->wd == pciWatch && name == "rescan")
+                    record("rescan");
+                else if (event->wd == pciWatch && name == "drivers_probe")
+                    record("probe");
+                else if (event->wd == moduleWatch && (event->mask & IN_CREATE) != 0)
+                    record("module");
+            }
+        }
+        return found;
+    };
+    std::atomic<bool> stop{false};
+    std::jthread watcher{[&] {
+        while (!stop.load()) {
+            if (!consume())
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+        }
+        consume();
+    }};
+
+    std::jthread responder{[&](std::stop_token token) {
+        if (!waitForText(control, "on", token))
+            return;
+        writeText(realState, "D0\n");
+        if (!waitForText(call, "._ON", token))
+            return;
+        if (!waitForText(tree.sys / "bus/pci/rescan", "1", token))
+            return;
+        if (!waitForText(tree.sys / "bus/pci/drivers_probe", "0000:01:00.1", token))
+            return;
+        if (!waitForPath(tree.sys / "module/nvidia_uvm", token))
+            return;
+        writeText(power, "D0\n");
+        std::error_code error;
+        std::filesystem::create_directory_symlink(
+            tree.root / "drivers/nvidia", tree.endpoint / "driver", error);
+    }};
+
+    const auto result = laptop_powerctl::helperGpuOn(paths);
+    responder.request_stop();
+    stop = true;
+    watcher.join();
+    responder.join();
+    ::close(descriptor);
+
+    REQUIRE(result.has_value());
+    REQUIRE(readText(control) == "auto");
+    REQUIRE(readText(realState) == "D0\n");
+    REQUIRE(readText(call).contains("._ON"));
+    REQUIRE(readText(tree.sys / "bus/pci/rescan") == "1");
+    REQUIRE(readText(tree.sys / "bus/pci/drivers_probe") == "0000:01:00.1");
+    REQUIRE(std::filesystem::exists(tree.sys / "module/nvidia_drm"));
+    REQUIRE(std::filesystem::exists(tree.sys / "module/nvidia_uvm"));
+
+    std::vector<std::string> order;
+    for (const auto& event : events) {
+        if (order.empty() || order.back() != event)
+            order.push_back(event);
+    }
+    REQUIRE(order.size() == 6);
+    REQUIRE(order[0] == "control");
+    REQUIRE(order[1] == "call");
+    REQUIRE(order[2] == "rescan");
+    REQUIRE(order[3] == "probe");
+    REQUIRE(order[4] == "module");
+    REQUIRE(order[5] == "control");
+}
+
+TEST_CASE("helper gpu on keeps the firmware call back when the bridge stays off") {
+    PowerTree tree;
+    auto paths = tree.paths();
+    paths.modprobePath = tree.root / "missing-modprobe";
+    const auto control = tree.bridge / "power/control";
+    const auto call = tree.proc / "acpi/call";
+
+    const auto result = laptop_powerctl::helperGpuOn(paths);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    REQUIRE(readText(call) == "0x0\n");
+    REQUIRE(readText(control) == "auto");
+    REQUIRE(readText(tree.bridge / "firmware_node/real_power_state") == "D3cold\n");
 }
 
 TEST_CASE("helper sanitizes the environment before dispatch") {
