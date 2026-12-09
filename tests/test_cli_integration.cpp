@@ -604,6 +604,7 @@ TEST_CASE("gpu status reports draw off without spawning nvidia-smi") {
     env.set("LAPTOP_POWERCTL_DEV_ROOT", (env.dir.path / "dev").string());
     const auto sysfs = makeGpuSysfs(env.dir.path / "modoff", "0x10de", true, false, false);
     std::filesystem::create_directories(sysfs / "module");
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power_state", "D3cold\n");
 
     const auto json = env.run(
         {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
@@ -616,6 +617,26 @@ TEST_CASE("gpu status reports draw off without spawning nvidia-smi") {
     REQUIRE(text.has_value());
     REQUIRE(text->status == 0);
     REQUIRE(text->text.find("draw: off") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(log));
+}
+
+TEST_CASE("gpu status reports draw unknown when powered without a driver") {
+    CliEnv env;
+    const auto bin = env.dir.path / "bin";
+    const auto log = env.dir.path / "nvidia.log";
+    writeFile(bin / "nvidia-smi",
+              std::format("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\necho 10.0\n", log.string()),
+              0755);
+    env.set("LAPTOP_POWERCTL_DEV_ROOT", (env.dir.path / "dev").string());
+    const auto sysfs = makeGpuSysfs(env.dir.path / "powered", "0x10de", true, false, false);
+    std::filesystem::create_directories(sysfs / "module");
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("draw: unknown") != std::string::npos);
     REQUIRE_FALSE(std::filesystem::exists(log));
 }
 

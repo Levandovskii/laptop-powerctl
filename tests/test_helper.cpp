@@ -319,13 +319,21 @@ TEST_CASE("helper gpu off reports a device that stays powered") {
     REQUIRE(readText(call) == "0x0\n\\_SB_.PC00.PEG1.PEGP._OFF");
 }
 
-TEST_CASE("helper gpu on is a no-op when the gpu is powered") {
-    const auto paths = fixturePaths("sys_acpi_free", "proc_acpi");
-    const auto call = FIXTURES / "proc_acpi/acpi/call";
-    const SavedFile file{call, "0x0\n"};
+TEST_CASE("helper gpu on loads modules when the gpu is already powered") {
+    PowerTree tree;
+    writeScript(tree.root / "modprobe",
+                std::string{"#!/bin/sh\nmkdir -p \""} + tree.sys.string() + "/module/$1\"\n");
+    auto paths = tree.paths();
+    writeText(tree.endpoint / "power_state", "D0\n");
+    std::filesystem::create_directories(tree.sys / "module/nvidia");
+    std::filesystem::create_directories(tree.sys / "module/nvidia_drm");
+    std::filesystem::create_directories(tree.root / "drivers/nvidia");
+    std::filesystem::create_directory_symlink(tree.root / "drivers/nvidia",
+                                              tree.endpoint / "driver");
+    const SavedFile call{tree.proc / "acpi/call", "0x0\n"};
 
     REQUIRE(laptop_powerctl::helperGpuOn(paths).has_value());
-    REQUIRE(readText(call) == "0x0\n");
+    REQUIRE(readText(tree.proc / "acpi/call") == "0x0\n");
 }
 
 TEST_CASE("helper gpu on restores the device through the acpi on method") {
@@ -467,10 +475,10 @@ TEST_CASE("helper gpu on restores the bridge before the firmware call") {
     REQUIRE(order.size() == 6);
     REQUIRE(order[0] == "control");
     REQUIRE(order[1] == "call");
-    REQUIRE(order[2] == "rescan");
-    REQUIRE(order[3] == "probe");
-    REQUIRE(order[4] == "module");
-    REQUIRE(order[5] == "control");
+    REQUIRE(order[2] == "control");
+    REQUIRE(order[3] == "rescan");
+    REQUIRE(order[4] == "probe");
+    REQUIRE(order[5] == "module");
 }
 
 TEST_CASE("helper gpu on keeps the firmware call back when the bridge stays off") {

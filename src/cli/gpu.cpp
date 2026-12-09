@@ -155,8 +155,12 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
     if (!device.pciPath.empty()) {
         std::println("power: {}", laptop_powerctl::gpuPowerStateName(device.power));
         const auto draw = laptop_powerctl::gpuDrawOf(paths);
+        const std::string drawText =
+            draw.moduleLoaded
+                ? laptop_powerctl::gpuDrawText(draw)
+                : (device.power == laptop_powerctl::GpuPowerState::D3cold ? "off" : "unknown");
         std::println("draw: {}",
-                     laptop_powerctl::paintOut(laptop_powerctl::gpuDrawText(draw),
+                     laptop_powerctl::paintOut(drawText,
                                                draw.moduleLoaded ? laptop_powerctl::COLOR_YELLOW
                                                                  : laptop_powerctl::COLOR_GREEN));
     }
@@ -210,7 +214,9 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
     const auto target =
         powerOn ? laptop_powerctl::GpuPowerState::D0 : laptop_powerctl::GpuPowerState::D3cold;
     const auto detected = laptop_powerctl::gpuDetect(paths);
-    if (!dryRun && detected && detected->power == target) {
+    const bool fullyLoaded =
+        powerOn && laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Loaded;
+    if (!dryRun && detected && detected->power == target && (!powerOn || fullyLoaded)) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
         else if (!laptop_powerctl::quiet())

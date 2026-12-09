@@ -476,45 +476,45 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
     if (!detected)
         return std::unexpected(detected.error());
     const GpuDevice& device = *detected;
-    if (device.power != GpuPowerState::D3cold)
-        return {};
-    if (!acpiPathValid(device.acpiPath))
-        return std::unexpected(Error::Unsupported);
-    if (const auto ensured = acpiCallEnsure(paths); !ensured)
-        return ensured;
-
-    std::filesystem::path bridgeControl;
-    if (const auto bridge = parentBridge(device))
-        bridgeControl = *bridge / "power/control";
-    if (!bridgeControl.empty()) {
-        if (!writeSysfs(paths.sysfsRoot, bridgeControl.string(), "on"))
-            return std::unexpected(Error::Io);
-    }
-    struct Restore {
-        const std::filesystem::path& root;
-        std::filesystem::path control;
-
-        ~Restore() {
-            if (!control.empty())
-                std::ignore = writeSysfs(root, control.string(), "auto");
-        }
-    } restore{paths.sysfsRoot, bridgeControl};
-
-    if (!bridgeControl.empty()) {
-        const auto realPath =
-            bridgeControl.parent_path().parent_path() / "firmware_node/real_power_state";
-        if (!waitFor(BRIDGE_TIMEOUT, [&] {
-                const auto text = readSysfs(paths.sysfsRoot, realPath.string());
-                return text.has_value() && *text == "D0";
-            })) {
-            std::println(stderr, "the parent bridge did not reach D0");
+    if (device.power == GpuPowerState::D3cold) {
+        if (!acpiPathValid(device.acpiPath))
             return std::unexpected(Error::Unsupported);
-        }
-    }
+        if (const auto ensured = acpiCallEnsure(paths); !ensured)
+            return ensured;
 
-    const auto called = acpiCall(paths, device.acpiPath, "._ON");
-    if (!called)
-        return called;
+        std::filesystem::path bridgeControl;
+        if (const auto bridge = parentBridge(device))
+            bridgeControl = *bridge / "power/control";
+        if (!bridgeControl.empty()) {
+            if (!writeSysfs(paths.sysfsRoot, bridgeControl.string(), "on"))
+                return std::unexpected(Error::Io);
+        }
+        struct Restore {
+            const std::filesystem::path& root;
+            std::filesystem::path control;
+
+            ~Restore() {
+                if (!control.empty())
+                    std::ignore = writeSysfs(root, control.string(), "auto");
+            }
+        } restore{paths.sysfsRoot, bridgeControl};
+
+        if (!bridgeControl.empty()) {
+            const auto realPath =
+                bridgeControl.parent_path().parent_path() / "firmware_node/real_power_state";
+            if (!waitFor(BRIDGE_TIMEOUT, [&] {
+                    const auto text = readSysfs(paths.sysfsRoot, realPath.string());
+                    return text.has_value() && *text == "D0";
+                })) {
+                std::println(stderr, "the parent bridge did not reach D0");
+                return std::unexpected(Error::Unsupported);
+            }
+        }
+
+        const auto called = acpiCall(paths, device.acpiPath, "._ON");
+        if (!called)
+            return called;
+    }
 
     if (const auto rescanned = writeSysfs(paths.sysfsRoot, "bus/pci/rescan", "1");
         !rescanned && rescanned.error() != Error::NotFound) {
