@@ -4,6 +4,32 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-10
+
+### Fixed
+
+- A helper lock failure that is not a competing operation, such as an
+  unwritable run directory, reports the error and the setuid requirement
+  instead of "another operation is in progress"; only a busy lock keeps that
+  message and exit code 3.
+- A symlink in `hooks.d` is followed, so a linked hook runs; a broken link or
+  a link to a non-regular file is still skipped and a link to a
+  non-executable file is reported as not executable.
+- The policy brightness step is a warning when `BACKLIGHT` is unset and no
+  device is found, instead of failing the whole application; an explicitly
+  configured device still fails.
+- `hook run` as root prints that hooks are skipped as root and exits 0
+  instead of producing no output.
+- `config validate` rejects an invalid `BACKLIGHT` name and reports it as an
+  invalid key.
+- `policy show --json` prints `auto` for an unset `BACKLIGHT`, like the text
+  output.
+- `brightness set` accepts a trailing `%` in absolute and relative values.
+- A backlight at 0 reads as 0% instead of 1%; setting 0 is still impossible.
+- The exclusive helper lock is no longer taken by the read-only `cpu-power`
+  operation, so the `cpu:` line no longer disappears from `status` while
+  another helper operation runs.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added
