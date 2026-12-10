@@ -4,6 +4,27 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-10
+
+### Added
+
+- `laptop-powerctl brightness` prints the backlight device and its current
+  level, as two lines or as one JSON object with `device`, `percent` and `max`.
+- `laptop-powerctl brightness set <percent|+step|-step>` sets the backlight
+  through `laptop-powerctl-helper brightness-set`, clamping the result to
+  1..100; `--dry-run` prints the action and `--quiet` suppresses the
+  confirmation.
+- The policy applies the brightness for the resolved source after the profile
+  and before the sysfs knobs. A failure marks the policy application as failed
+  while the remaining steps still run.
+- `BACKLIGHT`, `AC_BRIGHTNESS` and `BATTERY_BRIGHTNESS` configuration keys;
+  `config show` lists them with their origins and `policy show` prints them in
+  text and JSON.
+- Automatic device selection prefers the backlight whose `device` symlink
+  reaches the PCI device with `boot_vga` set to 1, then the first name with a
+  positive `max_brightness`.
+- The command appears in help, the bash/zsh/fish completions and the man page.
+
 ## [0.6.2] - 2026-12-10
 
 ### Changed

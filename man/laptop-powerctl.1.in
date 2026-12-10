@@ -20,8 +20,8 @@ laptop-powerctl \- power policy and dGPU control for laptops
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
-profile, several sysfs power knobs, it powers the discrete GPU on, off or leaves it alone
-according to
+profile, several sysfs power knobs, the backlight level, it powers the discrete GPU on, off or
+leaves it alone according to
 .B AC_GPU
 and
 .BR BATTERY_GPU ,
@@ -71,7 +71,7 @@ and the resolved GPU state.
 .TP
 .B policy show [\-\-json]
 Print the resolved policy: source, profile, the GPU action for the source, the GPU power settings,
-and the hook timeout.
+the brightness settings and the hook timeout.
 .TP
 .B gpu status [\-\-json]
 Print the vendor, the resolved power method
@@ -162,6 +162,39 @@ is propagated.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
 started or the GPU cannot be prepared, laptop-powerctl exits with 1.
+.TP
+.B brightness [\-\-json]
+Print the backlight device and its brightness as two lines:
+.B device:
+and
+.BR brightness: .
+The device is
+.B BACKLIGHT
+when that key is set, otherwise the backlight whose
+.I device
+symlink reaches the PCI device with
+.BR boot_vga
+set to 1, falling back to the first name with a positive
+.IR max_brightness .
+The percentage is rounded and clamped to 1..100.
+With
+.B \-\-json
+the command prints one object with
+.IR device ", " percent
+and
+.IR max .
+.TP
+.BI "brightness set " "percent|+step|-step" " [\-\-dry-run] [\-\-json]"
+Set the backlight. An absolute value replaces the level, a value with a sign is a step from the
+current level; the result is clamped to 1..100. The write goes through
+.BR "laptop-powerctl-helper brightness-set" ,
+so the helper must be installed setuid. With
+.B \-\-dry-run
+the action is printed and nothing is called. The confirmation is suppressed by
+.BR \-\-quiet ,
+and
+.B \-\-json
+prints the resulting object instead.
 .TP
 .B hook list
 Print the hooks directory and every entry with its state:
@@ -279,7 +312,10 @@ standard error. Field names are stable:
 .IR source ", " capacity ", " state ", " charging ", " profile ", " gpu.state ", " gpu.power ", " gpu.method ", " charge_types ", " charge_type
 .TP
 .B policy show
-.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_timeout
+.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " ac_brightness ", " battery_brightness ", " backlight ", " hook_timeout
+.TP
+.B brightness
+.IR device ", " percent ", " max .
 .TP
 .B gpu status
 .IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " stale_nodes ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason ", " stuck_module .
@@ -362,6 +398,16 @@ action of power-profiles-daemon. Values:
 .BR auto ,
 .B on ,
 .BR off .
+.TP
+.B BACKLIGHT\fR (empty)
+Backlight device from
+.IR /sys/class/backlight .
+Empty selects the panel of the boot VGA device, as described under
+.BR brightness .
+.TP
+.B AC_BRIGHTNESS\fR (keep), .B BATTERY_BRIGHTNESS\fR (keep)
+Brightness for that source: keep the current level, or a percent from 1 to 100. Any other value
+is invalid. The level is applied after the profile and before the sysfs knobs.
 .TP
 .B AUDIO_POWER_SAVE\fR (1)
 Set
@@ -498,6 +544,7 @@ binary, usable by the wheel or sudo group. Accepts
 .BI "pm-set " "key value" ,
 .BI "profile-set " "name" ,
 .BI "usb-autosuspend " "auto|on" ,
+.BI "brightness-set " "name percent" ,
 .BR cpu-power .
 The
 .B profile-set
