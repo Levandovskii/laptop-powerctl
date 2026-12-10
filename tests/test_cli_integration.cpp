@@ -347,6 +347,9 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(policy->text.find("\"source\":\"battery\"") != std::string::npos);
     REQUIRE(policy->text.find("\"profile\":\"power-saver\"") != std::string::npos);
     REQUIRE(policy->text.find("\"hook_timeout\":5") != std::string::npos);
+    REQUIRE(policy->text.find("\"ac_brightness\":\"keep\"") != std::string::npos);
+    REQUIRE(policy->text.find("\"battery_brightness\":\"keep\"") != std::string::npos);
+    REQUIRE(policy->text.find("\"backlight\":\"\"") != std::string::npos);
     REQUIRE(policy->text.find("hook_on_ac") == std::string::npos);
     REQUIRE(policy->text.find("hook_on_battery") == std::string::npos);
 
@@ -361,7 +364,34 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(config->text.find("\"AC_GPU\"") != std::string::npos);
     REQUIRE(config->text.find("\"BATTERY_GPU\"") != std::string::npos);
     REQUIRE(config->text.find("\"GPU_OFF_METHOD\"") != std::string::npos);
+    REQUIRE(config->text.find("\"AC_BRIGHTNESS\"") != std::string::npos);
+    REQUIRE(config->text.find("\"BATTERY_BRIGHTNESS\"") != std::string::npos);
+    REQUIRE(config->text.find("\"BACKLIGHT\"") != std::string::npos);
     REQUIRE(config->text.find("\"GPU_ECO\"") == std::string::npos);
+}
+
+TEST_CASE("policy show lists the brightness keys") {
+    const CliEnv env;
+    const auto config = env.dir.path / "brightness.conf";
+    writeFile(config,
+              "AC_BRIGHTNESS = 40\n"
+              "BATTERY_BRIGHTNESS = keep\n"
+              "BACKLIGHT = intel_backlight\n");
+
+    const auto text =
+        env.run({"--config", config.string(), "policy", "show", "--source", "ac"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("ac_brightness: 40") != std::string::npos);
+    REQUIRE(text->text.find("battery_brightness: keep") != std::string::npos);
+    REQUIRE(text->text.find("backlight: intel_backlight") != std::string::npos);
+
+    const auto json =
+        env.run({"--config", config.string(), "policy", "show", "--source", "ac", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"ac_brightness\":\"40\"") != std::string::npos);
+    REQUIRE(json->text.find("\"backlight\":\"intel_backlight\"") != std::string::npos);
 }
 
 TEST_CASE("hook list shows every entry and its state") {

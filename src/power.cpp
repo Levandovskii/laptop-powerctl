@@ -1,12 +1,15 @@
 #include "laptop-powerctl/power.hpp"
 
+#include <algorithm>
 #include <array>
+#include <charconv>
 #include <format>
 #include <print>
 #include <string>
 #include <unistd.h>
 #include <vector>
 
+#include "laptop-powerctl/brightness.hpp"
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/exec.hpp"
 #include "laptop-powerctl/gpu.hpp"
@@ -161,6 +164,52 @@ bool applyGpuStep(const Config& config,
     return !dryRun;
 }
 
+std::string_view brightnessFor(const Config& config, PowerSource source) {
+    switch (source) {
+    case PowerSource::Ac:
+        return config.acBrightness;
+    case PowerSource::Battery:
+        return config.batteryBrightness;
+    case PowerSource::Unknown:
+        return "keep";
+    }
+    return "keep";
+}
+
+bool applyBrightnessStep(const Config& config,
+                         const std::filesystem::path& sysfsRoot,
+                         PowerSource source,
+                         bool dryRun) {
+    const std::string_view value = brightnessFor(config, source);
+    if (value == "keep")
+        return false;
+    int percent{};
+    const auto [pointer, error] = std::from_chars(value.data(), value.data() + value.size(), percent);
+    if (error != std::errc{} || pointer != value.data() + value.size())
+        return false;
+    const auto device = backlightFind(sysfsRoot, config.backlight);
+    if (!device) {
+        logWarn("cannot find a backlight: {}", describe(device.error()));
+        return !dryRun;
+    }
+    const int target = std::clamp(percent, 1, 100);
+    if (dryRun) {
+        std::println("would set brightness {}% on {}", target, device->name);
+        return false;
+    }
+    const std::vector<std::string> args{
+        helperExecutable().string(),
+        "brightness-set",
+        device->name,
+        std::to_string(target),
+    };
+    if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0) {
+        logWarn("failed to set brightness {}% on {}", target, device->name);
+        return true;
+    }
+    return false;
+}
+
 void notifyApplied(const Config& config, PowerSource source) {
     const std::string summary = source == PowerSource::Battery ? "Power: battery" : "Power: AC";
     const std::string body = std::format("profile={}", profileFor(config, source));
@@ -215,6 +264,7 @@ std::expected<void, Error> applyPolicyWithUid(const Config& config,
                                               bool dryRun,
                                               uid_t effectiveUid) {
     const bool profileFailed = !applyProfile(config, source, dryRun);
+    const bool brightnessFailed = applyBrightnessStep(config, sysfsRoot, source, dryRun);
 
     if (const auto pmResult = pmApply(config, sysfsRoot, source, dryRun); !pmResult)
         logWarn("pm step failed: {}", describe(pmResult.error()));
@@ -225,12 +275,13 @@ std::expected<void, Error> applyPolicyWithUid(const Config& config,
     const HookReport hooks = runHooks(config, sourceName(source), dryRun, effectiveUid);
     const bool hookFailed = hooks.failed;
 
-    if (config.notify && !dryRun && !profileFailed && !gpuFailed && !hookFailed)
+    if (config.notify && !dryRun && !profileFailed && !brightnessFailed && !gpuFailed &&
+        !hookFailed)
         notifyApplied(config, source);
-    if (!dryRun && !profileFailed && !gpuFailed && !hookFailed)
+    if (!dryRun && !profileFailed && !brightnessFailed && !gpuFailed && !hookFailed)
         printAppliedSummary(config, source, effectiveUid, hooks);
 
-    if (profileFailed || gpuFailed || hookFailed)
+    if (profileFailed || brightnessFailed || gpuFailed || hookFailed)
         return std::unexpected(Error::Spawn);
     return {};
 }
@@ -246,12 +297,16 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     const std::string profile{profileFor(config, source)};
     if (json) {
         std::println(R"({{"source":"{}","profile":"{}","gpu":"{}","ac_gpu":"{}",)"
-                     R"("battery_gpu":"{}","hook_timeout":{}}})",
+                     R"("battery_gpu":"{}","ac_brightness":"{}","battery_brightness":"{}",)"
+                     R"("backlight":"{}","hook_timeout":{}}})",
                      sourceName(source),
                      jsonEscape(profile),
                      gpuActionName(gpuActionFor(config, source)),
                      jsonEscape(config.acGpu),
                      jsonEscape(config.batteryGpu),
+                     jsonEscape(config.acBrightness),
+                     jsonEscape(config.batteryBrightness),
+                     jsonEscape(config.backlight),
                      config.hookTimeout);
         return;
     }
@@ -268,6 +323,9 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     std::println("gpu: {}", paintOut(gpuAction, gpuAction == "keep" ? COLOR_DIM : COLOR_GREEN));
     std::println("ac_gpu: {}", config.acGpu);
     std::println("battery_gpu: {}", config.batteryGpu);
+    std::println("ac_brightness: {}", config.acBrightness);
+    std::println("battery_brightness: {}", config.batteryBrightness);
+    std::println("backlight: {}", config.backlight.empty() ? "auto" : config.backlight);
     std::println("hook_timeout: {}", config.hookTimeout);
 }
 

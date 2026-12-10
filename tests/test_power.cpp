@@ -441,6 +441,60 @@ TEST_CASE("a failing gpu off marks the apply failed") {
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
 }
 
+TEST_CASE("a policy dry run prints the brightness step") {
+    const HookTree tree;
+    const auto sysfs = tree.root / "sys-backlight";
+    std::filesystem::create_directories(sysfs / "class/backlight/intel_backlight");
+    std::ofstream{sysfs / "class/backlight/intel_backlight/brightness"} << "50\n";
+    std::ofstream{sysfs / "class/backlight/intel_backlight/max_brightness"} << "100\n";
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.acBrightness = "40";
+
+    const StreamCapture capture{STDOUT_FILENO};
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(capture.text().find("would set brightness 40% on intel_backlight") !=
+            std::string::npos);
+    REQUIRE(readText(tree.calls).find("brightness-set") == std::string::npos);
+}
+
+TEST_CASE("the policy applies the brightness for the source") {
+    const HookTree tree;
+    const auto sysfs = tree.root / "sys-backlight";
+    std::filesystem::create_directories(sysfs / "class/backlight/intel_backlight");
+    std::ofstream{sysfs / "class/backlight/intel_backlight/brightness"} << "50\n";
+    std::ofstream{sysfs / "class/backlight/intel_backlight/max_brightness"} << "100\n";
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.acBrightness = "40";
+
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(readText(tree.calls).find("brightness-set intel_backlight 40") != std::string::npos);
+}
+
+TEST_CASE("a brightness failure marks the apply failed") {
+    const HookTree tree;
+    const auto sysfs = tree.root / "sys-no-backlight";
+    std::filesystem::create_directories(sysfs / "module/snd_hda_intel/parameters");
+    std::ofstream{sysfs / "module/snd_hda_intel/parameters/power_save"} << "0\n";
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.acBrightness = "40";
+
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
+    REQUIRE(readText(tree.calls).find("pm-set audio_power_save 0") != std::string::npos);
+}
+
 TEST_CASE("the hooks run after the knobs") {
     HookTree tree;
     tree.addHook("10-test.sh", "echo hook-ran >> \"$LOGFILE\"\n");
