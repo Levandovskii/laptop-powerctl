@@ -1631,6 +1631,67 @@ TEST_CASE("brightness set writes an absolute and a relative value") {
     REQUIRE(log.find("brightness-set intel_backlight 61") != std::string::npos);
 }
 
+TEST_CASE("brightness reads a zero device as zero percent") {
+    const CliEnv env;
+    const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-zero", 0, 496);
+
+    const auto text = env.run({"--root", sysfs.string(), "brightness"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("brightness: 0%") != std::string::npos);
+
+    const auto json = env.run({"--root", sysfs.string(), "brightness", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"percent\":0,") != std::string::npos);
+}
+
+TEST_CASE("brightness set accepts a trailing percent sign") {
+    const CliEnv env;
+    const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-percent", 350, 496);
+
+    const auto absolute = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "40%"});
+    REQUIRE(absolute.has_value());
+    REQUIRE(absolute->status == 0);
+    REQUIRE(absolute->text.find("brightness: 40%") != std::string::npos);
+
+    const auto up = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "+10%"});
+    REQUIRE(up.has_value());
+    REQUIRE(up->status == 0);
+    REQUIRE(up->text.find("brightness: 81%") != std::string::npos);
+
+    const auto down = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "-10%"});
+    REQUIRE(down.has_value());
+    REQUIRE(down->status == 0);
+    REQUIRE(down->text.find("brightness: 61%") != std::string::npos);
+
+    const auto log = env.log(env.helperLog);
+    REQUIRE(log.find("brightness-set intel_backlight 40") != std::string::npos);
+    REQUIRE(log.find("brightness-set intel_backlight 81") != std::string::npos);
+    REQUIRE(log.find("brightness-set intel_backlight 61") != std::string::npos);
+}
+
+TEST_CASE("brightness set rejects a misplaced percent sign") {
+    const CliEnv env;
+    const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-percent-bad", 350, 496);
+
+    for (const std::string value : {"4%0", "%40", "%%40", "%"}) {
+        const auto output = env.run({"--config",
+                                     env.config.string(),
+                                     "--root",
+                                     sysfs.string(),
+                                     "brightness",
+                                     "set",
+                                     value});
+        REQUIRE(output.has_value());
+        REQUIRE(output->status == 2);
+    }
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
 TEST_CASE("brightness set clamps the result") {
     const CliEnv env;
     const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-clamp", 350, 496);

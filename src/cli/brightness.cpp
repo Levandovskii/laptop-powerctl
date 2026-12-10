@@ -22,7 +22,7 @@ int percentOf(int current, int maximum) {
     if (maximum <= 0)
         return 100;
     const std::int64_t scaled = (static_cast<std::int64_t>(current) * 100 + maximum / 2) / maximum;
-    return static_cast<int>(std::clamp<std::int64_t>(scaled, 1, 100));
+    return static_cast<int>(std::clamp<std::int64_t>(scaled, 0, 100));
 }
 
 void printBrightness(std::string_view name, int percent, int maximum, bool json) {
@@ -36,6 +36,10 @@ void printBrightness(std::string_view name, int percent, int maximum, bool json)
 }
 
 std::expected<int, Error> parseTarget(std::string_view text, int current) {
+    if (text.empty())
+        return std::unexpected(Error::Usage);
+    if (text.back() == '%')
+        text.remove_suffix(1);
     if (text.empty())
         return std::unexpected(Error::Usage);
     const bool relative = text.front() == '+' || text.front() == '-';
