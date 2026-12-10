@@ -109,62 +109,74 @@ struct Operation {
     std::string_view name;
     std::size_t argumentCount;
     int (*run)(Arguments, const laptop_powerctl::GpuPaths&);
+    bool mutating;
 };
 
 constexpr Operation OP_GPU_OFF{
     .name = "gpu-off",
     .argumentCount = 0,
     .run = handleGpuOff,
+    .mutating = true,
 };
 constexpr Operation OP_GPU_ON{
     .name = "gpu-on",
     .argumentCount = 0,
     .run = handleGpuOn,
+    .mutating = true,
 };
 constexpr Operation OP_GPU_UNLOAD{
     .name = "gpu-unload",
     .argumentCount = 0,
     .run = handleGpuUnload,
+    .mutating = true,
 };
 constexpr Operation OP_GPU_LOAD{
     .name = "gpu-load",
     .argumentCount = 0,
     .run = handleGpuLoad,
+    .mutating = true,
 };
 constexpr Operation OP_PM_SET{
     .name = "pm-set",
     .argumentCount = 2,
     .run = handlePmSet,
+    .mutating = true,
 };
 constexpr Operation OP_GPU_PM{
     .name = "gpu-pm",
     .argumentCount = 1,
     .run = handleGpuRuntimePm,
+    .mutating = true,
 };
 constexpr Operation OP_PROFILE_SET{
     .name = "profile-set",
     .argumentCount = 1,
     .run = handleProfileSet,
+    .mutating = true,
 };
 constexpr Operation OP_PPD_ACTION{
     .name = "ppd-action",
     .argumentCount = 2,
     .run = handlePpdAction,
+    .mutating = true,
 };
 constexpr Operation OP_USB_AUTOSUSPEND{
     .name = "usb-autosuspend",
     .argumentCount = 1,
     .run = handleUsbAutosuspend,
+    .mutating = true,
 };
 constexpr Operation OP_CPU_POWER{
     .name = "cpu-power",
     .argumentCount = 0,
     .run = handleCpuPower,
+    .mutating = false,
 };
 constexpr Operation OP_BRIGHTNESS_SET{
     .name = "brightness-set",
     .argumentCount = 2,
     .run = handleBrightnessSet,
+    .mutating = true,
 };
 constexpr std::array OPERATIONS{
     OP_GPU_OFF,
@@ -206,12 +218,28 @@ int main(int argc, char** argv) {
         std::array<std::string_view, 2> storage{};
         for (std::size_t index = 0; index < provided; ++index)
             storage[index] = argv[index + 2];
-        const auto lock = laptop_powerctl::helperLockAcquire(paths.runDir);
-        if (!lock) {
-            std::println(stderr, "laptop-powerctl-helper: another operation is in progress");
-            return exitCodeFor(lock.error());
+        int lockDescriptor = -1;
+        if (operation.mutating) {
+            const auto lock = laptop_powerctl::helperLockAcquire(paths.runDir);
+            if (!lock) {
+                if (lock.error() == laptop_powerctl::Error::Busy) {
+                    std::println(stderr,
+                                 "laptop-powerctl-helper: another operation is in progress");
+                    return 3;
+                }
+                std::println(stderr,
+                             "laptop-powerctl-helper: cannot take the helper lock: {} "
+                             "(the helper must be installed setuid root)",
+                             laptop_powerctl::describe(lock.error()));
+                return exitCodeFor(lock.error());
+            }
+            lockDescriptor = *lock;
         }
-        return operation.run(std::span<const std::string_view>{storage.data(), provided}, paths);
+        const int status =
+            operation.run(std::span<const std::string_view>{storage.data(), provided}, paths);
+        if (lockDescriptor >= 0)
+            ::close(lockDescriptor);
+        return status;
     }
     printUsage(argv[0]);
     return 2;

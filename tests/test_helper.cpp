@@ -778,6 +778,40 @@ TEST_CASE("helper cpu power fails without a powercap tree") {
     REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
 }
 
+TEST_CASE("helper cpu power ignores the helper lock") {
+    TempDir directory;
+    const auto package = directory.path / "sys/class/powercap/intel-rapl:0";
+    std::filesystem::create_directories(package);
+    writeText(package / "name", "package-0\n");
+    writeText(package / "max_energy_range_uj", "262143328850\n");
+    writeText(package / "energy_uj", "1000000\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = directory.path / "sys";
+    paths.runDir = directory.path / "run";
+
+    const pid_t pid = fork();
+    REQUIRE(pid >= 0);
+    if (pid == 0) {
+        const auto lock =
+            laptop_powerctl::helperLockAcquire(paths.runDir, std::chrono::milliseconds{1000});
+        if (!lock)
+            _exit(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds{500});
+        _exit(0);
+    }
+
+    std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    const auto result = laptop_powerctl::helperCpuPower(paths);
+    int status = 0;
+    while (::waitpid(pid, &status, 0) == -1) {
+        if (errno != EINTR)
+            FAIL("waitpid failed");
+    }
+    REQUIRE(WIFEXITED(status));
+    REQUIRE(WEXITSTATUS(status) == 0);
+    REQUIRE(result.has_value());
+}
+
 TEST_CASE("helper rejects a wrong argument count") {
     const std::vector<std::string> command{LAPTOP_POWERCTL_HELPER_BINARY};
     const auto status = laptop_powerctl::runCommandStatus(command);
