@@ -855,7 +855,7 @@ TEST_CASE("policy apply json reports success and failure") {
     const auto failure = env.run({"--config",
                                   config.string(),
                                   "--root",
-                                  env.sysType.string(),
+                                  "tests/fixtures/sys_gpu_unloaded",
                                   "policy",
                                   "apply",
                                   "--source",
@@ -875,7 +875,7 @@ TEST_CASE("quiet suppresses warnings while errors still print") {
     const auto loud = env.run({"--config",
                                config.string(),
                                "--root",
-                               env.sysType.string(),
+                               "tests/fixtures/sys_gpu_unloaded",
                                "policy",
                                "apply",
                                "--source",
@@ -888,7 +888,7 @@ TEST_CASE("quiet suppresses warnings while errors still print") {
     const auto quietRun = env.run({"--config",
                                    config.string(),
                                    "--root",
-                                   env.sysType.string(),
+                                   "tests/fixtures/sys_gpu_unloaded",
                                    "policy",
                                    "apply",
                                    "--source",
@@ -1040,6 +1040,60 @@ TEST_CASE("gpu off reports an already off gpu without the helper") {
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("dGPU is already off (D3cold)") != std::string::npos);
     REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("gpu power and modules are a no-op without a discrete gpu") {
+    const CliEnv env;
+    for (const auto* subcommand : {"off", "on", "unload", "load"}) {
+        const auto output = env.run(
+            {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", subcommand});
+        REQUIRE(output.has_value());
+        REQUIRE(output->status == 0);
+        REQUIRE(output->text.find("no discrete GPU") != std::string::npos);
+    }
+    REQUIRE(env.log(env.helperLog).empty());
+
+    const auto json = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", "off", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"state\":\"none\"") != std::string::npos);
+    REQUIRE(json->text.find("\"vendor\":\"none\"") != std::string::npos);
+}
+
+TEST_CASE("gpu run executes directly without a discrete gpu") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "gpu",
+                                 "run",
+                                 "/bin/sh",
+                                 "-c",
+                                 "exit 7"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 7);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("policy apply ignores a missing discrete gpu") {
+    const CliEnv env;
+    const auto config = env.dir.path / "nogpu.conf";
+    writeFile(config, "BATTERY_GPU = off\nGPU_OFF_METHOD = acpi\n");
+
+    const auto output = env.run({"--config",
+                                 config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "policy",
+                                 "apply",
+                                 "--source",
+                                 "battery"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("cannot power") == std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("gpu-") == std::string::npos);
 }
 
 TEST_CASE("gpu power prints the resulting state") {

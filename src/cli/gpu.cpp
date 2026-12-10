@@ -180,9 +180,9 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
         }
     }
     if (staleNodes > 0)
-        std::println("stale nodes: {}",
-                     laptop_powerctl::paintOut(std::to_string(staleNodes),
-                                               laptop_powerctl::COLOR_YELLOW));
+        std::println(
+            "stale nodes: {}",
+            laptop_powerctl::paintOut(std::to_string(staleNodes), laptop_powerctl::COLOR_YELLOW));
     if (stuck) {
         std::println("stuck: {}", laptop_powerctl::paintOut("yes", laptop_powerctl::COLOR_YELLOW));
         std::println("  └── {}: {}", stuck->name, lowerCase(stuck->state));
@@ -221,9 +221,18 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
     const auto target =
         powerOn ? laptop_powerctl::GpuPowerState::D0 : laptop_powerctl::GpuPowerState::D3cold;
     const auto detected = laptop_powerctl::gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() != laptop_powerctl::Error::NotFound)
+            return reportError(detected.error(), "cannot detect the dGPU");
+        if (json)
+            return gpuStatus(paths, config, true);
+        if (!laptop_powerctl::quiet())
+            std::println("no discrete GPU");
+        return 0;
+    }
     const bool fullyLoaded =
         powerOn && laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Loaded;
-    if (!dryRun && detected && detected->power == target && (!powerOn || fullyLoaded)) {
+    if (!dryRun && detected->power == target && (!powerOn || fullyLoaded)) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
         else if (!laptop_powerctl::quiet())
@@ -258,6 +267,16 @@ int gpuModules(const laptop_powerctl::GpuPaths& paths,
                std::string_view action,
                bool dryRun,
                bool json) {
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() != laptop_powerctl::Error::NotFound)
+            return reportError(detected.error(), "cannot detect the dGPU");
+        if (json)
+            return gpuStatus(paths, config, true);
+        if (!laptop_powerctl::quiet())
+            std::println("no discrete GPU");
+        return 0;
+    }
     const bool load = action == "load";
     const bool already =
         load ? laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Loaded

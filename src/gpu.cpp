@@ -784,15 +784,15 @@ std::string pinWarning(const GpuPaths& paths) {
 
 std::expected<void, Error>
 gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ignorePin) {
-    if (!ignorePin && gpuPinned(paths)) {
-        logWarn("{}", pinWarning(paths));
-        return std::unexpected(Error::Busy);
-    }
     const auto detected = gpuDetect(paths);
     if (!detected) {
         if (detected.error() == Error::NotFound)
-            return std::unexpected(Error::Unsupported);
+            return {};
         return std::unexpected(detected.error());
+    }
+    if (!ignorePin && gpuPinned(paths)) {
+        logWarn("{}", pinWarning(paths));
+        return std::unexpected(Error::Busy);
     }
     const GpuDevice device = *detected;
     if (device.vendor == GpuVendor::None)
@@ -820,15 +820,15 @@ gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ign
 
 std::expected<void, Error>
 gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
-    if (!ignorePin && gpuPinned(paths)) {
-        logWarn("{}", pinWarning(paths));
-        return std::unexpected(Error::Busy);
-    }
     const auto detected = gpuDetect(paths);
     if (!detected) {
         if (detected.error() == Error::NotFound)
-            return std::unexpected(Error::Unsupported);
+            return {};
         return std::unexpected(detected.error());
+    }
+    if (!ignorePin && gpuPinned(paths)) {
+        logWarn("{}", pinWarning(paths));
+        return std::unexpected(Error::Busy);
     }
     const GpuDevice device = *detected;
     if (device.vendor == GpuVendor::None)
@@ -856,7 +856,7 @@ std::expected<void, Error> gpuLoad(const GpuPaths& paths, const Config& config, 
     const auto detected = gpuDetect(paths);
     if (!detected) {
         if (detected.error() == Error::NotFound)
-            return std::unexpected(Error::Unsupported);
+            return {};
         return std::unexpected(detected.error());
     }
     const GpuDevice device = *detected;
@@ -887,7 +887,7 @@ std::expected<void, Error> gpuLoadModules(const GpuPaths& paths, bool dryRun) {
     const auto detected = gpuDetect(paths);
     if (!detected) {
         if (detected.error() == Error::NotFound)
-            return std::unexpected(Error::Unsupported);
+            return {};
         return std::unexpected(detected.error());
     }
     if (detected->vendor == GpuVendor::None)
@@ -900,6 +900,12 @@ std::expected<int, Error>
 gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string> command) {
     if (command.empty())
         return std::unexpected(Error::Usage);
+    const auto detected = gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() == Error::NotFound)
+            return runCommandStatus(command);
+        return std::unexpected(detected.error());
+    }
     const std::string owner = std::to_string(getpid());
     if (!ensurePinDirectory(paths.pinPath)) {
         logError("cannot create the gpu pin directory");

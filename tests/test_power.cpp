@@ -418,8 +418,11 @@ TEST_CASE("a failing gpu off marks the apply failed") {
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     config.batteryGpu = "off";
-    const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Battery, false, ::getuid());
+    const auto result = laptop_powerctl::applyPolicyWithUid(config,
+                                                            "tests/fixtures/sys_gpu_unloaded",
+                                                            laptop_powerctl::PowerSource::Battery,
+                                                            false,
+                                                            ::getuid());
 
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
