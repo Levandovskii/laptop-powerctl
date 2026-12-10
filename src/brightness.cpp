@@ -58,8 +58,7 @@ bool bootVgaDevice(const std::filesystem::path& entry) {
     return boot && *boot == "1";
 }
 
-std::expected<std::vector<std::string>, Error>
-entryNames(const std::filesystem::path& directory) {
+std::expected<std::vector<std::string>, Error> entryNames(const std::filesystem::path& directory) {
     std::error_code error;
     std::filesystem::directory_iterator iterator{directory, error};
     if (error)
@@ -77,8 +76,8 @@ std::filesystem::path brightnessPath(std::string_view name) {
 
 }
 
-std::expected<BacklightDevice, Error>
-backlightFind(const std::filesystem::path& sysfsRoot, std::string_view override) {
+std::expected<BacklightDevice, Error> backlightFind(const std::filesystem::path& sysfsRoot,
+                                                    std::string_view override) {
     const auto directory = sysfsRoot / BACKLIGHT_DIR;
     const auto names = entryNames(directory);
     if (!names)

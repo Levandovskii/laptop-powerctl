@@ -56,9 +56,7 @@ void makeDevice(const std::filesystem::path& root,
     writeText(directory / "max_brightness", std::to_string(maximum));
 }
 
-void makePciDevice(const std::filesystem::path& root,
-                   std::string_view identifier,
-                   int bootVga) {
+void makePciDevice(const std::filesystem::path& root, std::string_view identifier, int bootVga) {
     const auto device = root / "bus/pci/devices" / identifier;
     std::filesystem::create_directories(device);
     writeText(device / "boot_vga", std::to_string(bootVga));
@@ -67,8 +65,8 @@ void makePciDevice(const std::filesystem::path& root,
 void linkDevice(const std::filesystem::path& root,
                 std::string_view name,
                 std::string_view identifier) {
-    std::filesystem::create_directory_symlink(
-        root / "bus/pci/devices" / identifier, root / "class/backlight" / name / "device");
+    std::filesystem::create_directory_symlink(root / "bus/pci/devices" / identifier,
+                                              root / "class/backlight" / name / "device");
 }
 
 }
@@ -188,7 +186,8 @@ TEST_CASE("helper brightness set rejects an invalid percent") {
     const TempDir directory;
     makeDevice(directory.path, "intel_backlight", 50, 200);
 
-    const auto result = laptop_powerctl::helperBrightnessSet(directory.path, "intel_backlight", "x");
+    const auto result =
+        laptop_powerctl::helperBrightnessSet(directory.path, "intel_backlight", "x");
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Invalid);
 }

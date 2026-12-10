@@ -27,8 +27,8 @@ int percentOf(int current, int maximum) {
 
 void printBrightness(std::string_view name, int percent, int maximum, bool json) {
     if (json) {
-        std::println(R"({{"device":"{}","percent":{},"max":{}}})", jsonEscape(name), percent,
-                     maximum);
+        std::println(
+            R"({{"device":"{}","percent":{},"max":{}}})", jsonEscape(name), percent, maximum);
         return;
     }
     std::println("device: {}", name);
@@ -60,19 +60,19 @@ int commandBrightness(const Globals& globals,
     if (arguments.empty() || arguments.front() == "--json") {
         const bool json = !arguments.empty();
         if (arguments.size() > 1) {
-            std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"",
-                         arguments[1]);
+            std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments[1]);
             return 2;
         }
         const auto device = backlightFind(globals.sysfsRoot, config.backlight);
         if (!device)
             return reportError(device.error(), "cannot find a backlight");
-        printBrightness(device->name, percentOf(device->current, device->maximum), device->maximum,
-                        json);
+        printBrightness(
+            device->name, percentOf(device->current, device->maximum), device->maximum, json);
         return 0;
     }
     if (arguments.front() != "set") {
-        std::println(stderr, "laptop-powerctl: error: unknown brightness subcommand \"{}\"",
+        std::println(stderr,
+                     "laptop-powerctl: error: unknown brightness subcommand \"{}\"",
                      arguments.front());
         std::println(stderr, "usage: {} brightness <set> [options]", program);
         return 2;
@@ -111,10 +111,8 @@ int commandBrightness(const Globals& globals,
         std::println("would set brightness {}% on {}", *target, device->name);
         return 0;
     }
-    const std::vector<std::string> command{helperExecutable().string(),
-                                           "brightness-set",
-                                           device->name,
-                                           std::to_string(*target)};
+    const std::vector<std::string> command{
+        helperExecutable().string(), "brightness-set", device->name, std::to_string(*target)};
     if (runCommandInherit(command, std::chrono::milliseconds{10000}) != 0)
         return reportError(Error::Spawn, "cannot set the brightness");
     if (json)

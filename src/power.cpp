@@ -184,7 +184,8 @@ bool applyBrightnessStep(const Config& config,
     if (value == "keep")
         return false;
     int percent{};
-    const auto [pointer, error] = std::from_chars(value.data(), value.data() + value.size(), percent);
+    const auto [pointer, error] =
+        std::from_chars(value.data(), value.data() + value.size(), percent);
     if (error != std::errc{} || pointer != value.data() + value.size())
         return false;
     const auto device = backlightFind(sysfsRoot, config.backlight);

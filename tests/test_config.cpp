@@ -217,9 +217,9 @@ TEST_CASE("brightness keep is the default and an accepted value") {
 }
 
 TEST_CASE("invalid brightness values are reported and keep the defaults") {
-    const auto path = std::filesystem::temp_directory_path() /
-                      ("laptop-powerctl-brightness-invalid-" + std::to_string(::getpid()) +
-                       ".conf");
+    const auto path =
+        std::filesystem::temp_directory_path() /
+        ("laptop-powerctl-brightness-invalid-" + std::to_string(::getpid()) + ".conf");
     {
         std::ofstream file{path};
         file << "AC_BRIGHTNESS = 0\n"

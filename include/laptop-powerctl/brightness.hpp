@@ -16,8 +16,8 @@ struct BacklightDevice {
     int maximum;
 };
 
-std::expected<BacklightDevice, Error>
-backlightFind(const std::filesystem::path& sysfsRoot, std::string_view override);
+std::expected<BacklightDevice, Error> backlightFind(const std::filesystem::path& sysfsRoot,
+                                                    std::string_view override);
 std::expected<void, Error>
 backlightWrite(const std::filesystem::path& sysfsRoot, std::string_view name, int percent);
 

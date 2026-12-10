@@ -109,9 +109,8 @@ std::filesystem::path makeGpuSysfs(const std::filesystem::path& root,
     return sysfs;
 }
 
-std::filesystem::path makeBacklightSysfs(const std::filesystem::path& root,
-                                         int current,
-                                         int maximum) {
+std::filesystem::path
+makeBacklightSysfs(const std::filesystem::path& root, int current, int maximum) {
     const auto sysfs = root / "sys";
     const auto device = sysfs / "class/backlight/intel_backlight";
     writeFile(device / "brightness", std::to_string(current) + "\n");
@@ -378,8 +377,7 @@ TEST_CASE("policy show lists the brightness keys") {
               "BATTERY_BRIGHTNESS = keep\n"
               "BACKLIGHT = intel_backlight\n");
 
-    const auto text =
-        env.run({"--config", config.string(), "policy", "show", "--source", "ac"});
+    const auto text = env.run({"--config", config.string(), "policy", "show", "--source", "ac"});
     REQUIRE(text.has_value());
     REQUIRE(text->status == 0);
     REQUIRE(text->text.find("ac_brightness: 40") != std::string::npos);
@@ -1582,31 +1580,28 @@ TEST_CASE("brightness reads the device as text and JSON") {
     const auto json = env.run({"--root", sysfs.string(), "brightness", "--json"});
     REQUIRE(json.has_value());
     REQUIRE(json->status == 0);
-    REQUIRE(json->text.find(
-                "{\"device\":\"intel_backlight\",\"percent\":71,\"max\":496}") != std::string::npos);
+    REQUIRE(json->text.find("{\"device\":\"intel_backlight\",\"percent\":71,\"max\":496}") !=
+            std::string::npos);
 }
 
 TEST_CASE("brightness set writes an absolute and a relative value") {
     const CliEnv env;
     const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-set", 350, 496);
 
-    const auto absolute =
-        env.run({"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set",
-                 "40"});
+    const auto absolute = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "40"});
     REQUIRE(absolute.has_value());
     REQUIRE(absolute->status == 0);
     REQUIRE(absolute->text.find("brightness: 40%") != std::string::npos);
 
-    const auto up =
-        env.run({"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set",
-                 "+10"});
+    const auto up = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "+10"});
     REQUIRE(up.has_value());
     REQUIRE(up->status == 0);
     REQUIRE(up->text.find("brightness: 81%") != std::string::npos);
 
-    const auto down =
-        env.run({"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set",
-                 "-10"});
+    const auto down = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "-10"});
     REQUIRE(down.has_value());
     REQUIRE(down->status == 0);
     REQUIRE(down->text.find("brightness: 61%") != std::string::npos);
@@ -1621,16 +1616,14 @@ TEST_CASE("brightness set clamps the result") {
     const CliEnv env;
     const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-clamp", 350, 496);
 
-    const auto high =
-        env.run({"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set",
-                 "200"});
+    const auto high = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "200"});
     REQUIRE(high.has_value());
     REQUIRE(high->status == 0);
     REQUIRE(high->text.find("brightness: 100%") != std::string::npos);
 
-    const auto low =
-        env.run({"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set",
-                 "0"});
+    const auto low = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "brightness", "set", "0"});
     REQUIRE(low.has_value());
     REQUIRE(low->status == 0);
     REQUIRE(low->text.find("brightness: 1%") != std::string::npos);
@@ -1641,8 +1634,14 @@ TEST_CASE("brightness set dry run calls nothing") {
     const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-dry", 350, 496);
     const auto brightness = sysfs / "class/backlight/intel_backlight/brightness";
 
-    const auto output = env.run({"--config", env.config.string(), "--root", sysfs.string(),
-                                 "brightness", "set", "40", "--dry-run"});
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 sysfs.string(),
+                                 "brightness",
+                                 "set",
+                                 "40",
+                                 "--dry-run"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("would set brightness 40% on intel_backlight") != std::string::npos);
@@ -1654,8 +1653,14 @@ TEST_CASE("brightness set is quiet on request") {
     const CliEnv env;
     const auto sysfs = makeBacklightSysfs(env.dir.path / "backlight-quiet", 350, 496);
 
-    const auto output = env.runSeparated({"--config", env.config.string(), "--root", sysfs.string(),
-                                          "brightness", "set", "40", "-q"});
+    const auto output = env.runSeparated({"--config",
+                                          env.config.string(),
+                                          "--root",
+                                          sysfs.string(),
+                                          "brightness",
+                                          "set",
+                                          "40",
+                                          "-q"});
     REQUIRE(output.status == 0);
     REQUIRE(output.out.empty());
     REQUIRE(output.err.empty());

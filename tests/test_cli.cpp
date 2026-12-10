@@ -194,9 +194,16 @@ TEST_CASE("completion for an unsupported shell exits 2") {
 TEST_CASE("completion lists every command") {
     const auto zsh = laptop_powerctl::completion("zsh");
     REQUIRE(zsh.has_value());
-    for (const auto* name :
-         {"status", "policy", "gpu", "brightness", "hook", "watch", "config", "version",
-          "completion", "help"})
+    for (const auto* name : {"status",
+                             "policy",
+                             "gpu",
+                             "brightness",
+                             "hook",
+                             "watch",
+                             "config",
+                             "version",
+                             "completion",
+                             "help"})
         REQUIRE(zsh->find(name) != std::string::npos);
     REQUIRE(zsh->find("hook command") != std::string::npos);
     REQUIRE(zsh->find("hook event") != std::string::npos);
