@@ -4,6 +4,14 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-10
+
+### Changed
+
+- `install.sh` no longer prints instructions for installing the niri display
+  example. The example is one optional contribution, not a step of the
+  installation; the README describes it as such.
+
 ## [0.6.0] - 2026-12-10
 
 This release replaces the command-in-config hooks with a hooks directory.

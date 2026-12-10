@@ -163,7 +163,8 @@ run. Hooks run only in a user session: they are skipped when the process runs
 as root, including the boot oneshot, because a root context has no compositor
 session.
 
-Install the example, and inspect and run the hooks by hand:
+The repository ships one example for niri. Copy it only if you want that
+behaviour, then inspect and run the hooks by hand:
 
 ```sh
 mkdir -p ~/.config/laptop-powerctl/hooks.d
@@ -179,9 +180,6 @@ variable refresh rate of the first niri output, keeping the current resolution:
 165 Hz with VRR on for AC, 60 Hz with VRR off on battery. It needs `niri`, `jq`
 and a live `NIRI_SOCKET`. Adjust the rates in the copied script to match the
 panel; run it with `--dry-run` for a manual check.
-
-`install.sh` prints the copy and `chmod` steps but never writes into a user's
-home itself.
 
 ## Discrete GPU
 
