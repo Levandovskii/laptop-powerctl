@@ -53,6 +53,10 @@ int commandHook(const Config& config,
                 std::span<const std::string_view> arguments,
                 std::string_view program);
 int commandCompletion(std::span<const std::string_view> arguments, std::string_view program);
+int commandBrightness(const Globals& globals,
+                      const Config& config,
+                      std::span<const std::string_view> arguments,
+                      std::string_view program);
 int commandWatch(const Globals& globals,
                  const Config& config,
                  std::span<const std::string_view> arguments,

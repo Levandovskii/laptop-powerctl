@@ -53,6 +53,24 @@ const std::vector<CommandHelp>& commandTable() {
                 },
         },
         {
+            .name = "brightness",
+            .synopsis = "brightness [--json]\n"
+                        "brightness set <percent|+step|-step> [--dry-run] [--json]",
+            .description =
+                "Read or set the screen backlight. The device is BACKLIGHT when that key is set, "
+                "otherwise the panel driven by the boot VGA device; the percentage is rounded. "
+                "brightness set takes an absolute percent or a step, clamps the result to 1..100 "
+                "and writes through laptop-powerctl-helper, so the helper must be installed "
+                "setuid.",
+            .examples =
+                {
+                    "laptop-powerctl brightness",
+                    "laptop-powerctl brightness set 40",
+                    "laptop-powerctl brightness set +10",
+                    "laptop-powerctl brightness set -10",
+                },
+        },
+        {
             .name = "hook",
             .synopsis = "hook list\n"
                         "hook run ac|battery",
@@ -198,6 +216,8 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  gpu pin on|off               prevent the dGPU from being powered off");
     std::println(stream,
                  "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");
+    std::println(stream, "  brightness [--json]          backlight device and brightness");
+    std::println(stream, "  brightness set <pct|+n|-n>   set the backlight through the helper");
     std::println(stream, "  hook list                    hooks.d entries and their state");
     std::println(stream, "  hook run <ac|battery>        run the hooks now for one event");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");

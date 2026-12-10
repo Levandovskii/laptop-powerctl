@@ -152,6 +152,20 @@ TEST_CASE("display is not a command anymore") {
     }
 }
 
+TEST_CASE("help and completions name the brightness command") {
+    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "help"};
+    const auto output = laptop_powerctl::runCaptured(command);
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("brightness [--json]") != std::string::npos);
+    REQUIRE(output->text.find("brightness set <pct|+n|-n>") != std::string::npos);
+    for (const auto* shell : {"bash", "zsh", "fish"}) {
+        const auto script = laptop_powerctl::completion(shell);
+        REQUIRE(script.has_value());
+        REQUIRE(script->find("brightness") != std::string::npos);
+    }
+}
+
 TEST_CASE("config path exits 0") {
     REQUIRE(runCli({"config", "path"}) == 0);
 }
@@ -181,7 +195,8 @@ TEST_CASE("completion lists every command") {
     const auto zsh = laptop_powerctl::completion("zsh");
     REQUIRE(zsh.has_value());
     for (const auto* name :
-         {"status", "policy", "gpu", "hook", "watch", "config", "version", "completion", "help"})
+         {"status", "policy", "gpu", "brightness", "hook", "watch", "config", "version",
+          "completion", "help"})
         REQUIRE(zsh->find(name) != std::string::npos);
     REQUIRE(zsh->find("hook command") != std::string::npos);
     REQUIRE(zsh->find("hook event") != std::string::npos);
