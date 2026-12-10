@@ -60,9 +60,20 @@ init_script_installed() {
     [ -f "$init_dir/init.d/laptop-powerctl-boot" ]
 }
 
-report_boot_service() {
+report_systemd_service() {
+    if systemctl is-enabled --quiet laptop-powerctl-boot.service 2>/dev/null; then
+        return 0
+    fi
+    cat <<EOF
+
+To apply the power policy once at boot, enable the systemd unit:
+
+  systemctl enable laptop-powerctl-boot.service
+EOF
+}
+
+report_openrc_service() {
     init_script_installed || return 0
-    command -v rc-update >/dev/null 2>&1 || return 0
     if rc-update show default 2>/dev/null | grep -q laptop-powerctl-boot; then
         return 0
     fi
@@ -72,6 +83,15 @@ To apply the power policy once at boot, add the oneshot to the default runlevel:
 
   rc-update add laptop-powerctl-boot default
 EOF
+}
+
+report_boot_service() {
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        report_systemd_service
+    elif command -v rc-update >/dev/null 2>&1; then
+        report_openrc_service
+    fi
+    return 0
 }
 
 while [ $# -gt 0 ]; do

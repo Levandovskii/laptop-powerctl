@@ -39,6 +39,12 @@ configure_file(
     @ONLY
 )
 
+configure_file(
+    etc/systemd/system/laptop-powerctl-boot.service.in
+    ${CMAKE_BINARY_DIR}/systemd/laptop-powerctl-boot.service
+    @ONLY
+)
+
 add_library(laptop-powerctl_core STATIC
     src/error.cpp
     src/config.cpp
@@ -167,6 +173,8 @@ install(FILES "${CMAKE_BINARY_DIR}/init.d/laptop-powerctl-boot"
             OWNER_READ OWNER_WRITE OWNER_EXECUTE
             GROUP_READ GROUP_EXECUTE
             WORLD_READ WORLD_EXECUTE)
+install(FILES "${CMAKE_BINARY_DIR}/systemd/laptop-powerctl-boot.service"
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/systemd/system)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"

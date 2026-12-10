@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply the laptop power policy once at boot
+After=local-fs.target power-profiles-daemon.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sh -c 'udevadm settle --timeout=30 || true'
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/laptop-powerctl policy apply --source auto
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

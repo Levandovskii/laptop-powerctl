@@ -29,6 +29,12 @@ test -f "$STAGE/etc/laptop-powerctl.conf"
 
 CMAKE_PREFIX=$(sed -n 's/^CMAKE_INSTALL_PREFIX:PATH=//p' "$BUILD_DIR/CMakeCache.txt")
 test -n "$CMAKE_PREFIX"
+CMAKE_LIBDIR=$(sed -n 's/^CMAKE_INSTALL_LIBDIR:PATH=//p' "$BUILD_DIR/CMakeCache.txt")
+test -n "$CMAKE_LIBDIR"
+SYSTEMD_UNIT="$STAGE$CMAKE_PREFIX/$CMAKE_LIBDIR/systemd/system/laptop-powerctl-boot.service"
+test -f "$SYSTEMD_UNIT"
+grep -qF "ExecStart=$CMAKE_PREFIX/bin/laptop-powerctl policy apply --source auto" "$SYSTEMD_UNIT"
+grep -qF 'udevadm settle' "$SYSTEMD_UNIT"
 INIT_SCRIPT="$STAGE/etc/init.d/laptop-powerctl-boot"
 test -x "$INIT_SCRIPT"
 sh -n "$INIT_SCRIPT"
@@ -37,6 +43,7 @@ grep -qF "$CMAKE_PREFIX/bin/laptop-powerctl policy apply --source auto" "$INIT_S
 grep -qF 'udevadm settle' "$INIT_SCRIPT"
 grep -q '^    use power-profiles-daemon$' "$INIT_SCRIPT"
 grep -qF 'rc-update add laptop-powerctl-boot default' "$SRC_DIR/install.sh"
+grep -qF 'systemctl enable laptop-powerctl-boot.service' "$SRC_DIR/install.sh"
 grep -qF 'rc-update add laptop-powerctl-boot default' \
     "$STAGE/usr/local/share/doc/laptop-powerctl/README.md"
 ! grep -qF 'laptop-powerctl-boot boot' "$SRC_DIR/install.sh"
@@ -53,6 +60,7 @@ test ! -e "$STAGE/usr/local/bin/laptop-powerctl-helper"
 test ! -e "$STAGE/usr/local/bin/lpctl"
 test ! -e "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 test ! -e "$STAGE/etc/init.d/laptop-powerctl-boot"
+test ! -e "$SYSTEMD_UNIT"
 test -f "$STAGE/etc/laptop-powerctl.conf"
 
 sh "$SRC_DIR/install.sh" --uninstall --purge --destdir "$STAGE" --build-dir "$BUILD_DIR" >/dev/null
