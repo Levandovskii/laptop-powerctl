@@ -383,7 +383,8 @@ System configuration.
 .I /etc/init.d/laptop-powerctl-boot
 OpenRC oneshot that runs
 .B "laptop-powerctl policy apply --source auto"
-once at boot in the default runlevel, before the display manager.
+once at boot in the default runlevel, before the display manager. It waits up to 30 seconds for
+udev to finish autoloading drivers before applying the policy.
 .TP
 .I ~/.config/laptop-powerctl/config
 User configuration, overrides the system file.

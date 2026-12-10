@@ -11,6 +11,7 @@ depend() {
 
 start() {
     ebegin "Applying the laptop power policy"
+    /usr/bin/udevadm settle --timeout=30 || true
     @CMAKE_INSTALL_FULL_BINDIR@/laptop-powerctl policy apply --source auto
     eend $?
 }

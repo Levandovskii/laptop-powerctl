@@ -34,6 +34,7 @@ test -x "$INIT_SCRIPT"
 sh -n "$INIT_SCRIPT"
 test -x "$STAGE$CMAKE_PREFIX/bin/laptop-powerctl"
 grep -qF "$CMAKE_PREFIX/bin/laptop-powerctl policy apply --source auto" "$INIT_SCRIPT"
+grep -qF 'udevadm settle' "$INIT_SCRIPT"
 grep -q '^    use power-profiles-daemon$' "$INIT_SCRIPT"
 grep -qF 'rc-update add laptop-powerctl-boot default' "$SRC_DIR/install.sh"
 grep -qF 'rc-update add laptop-powerctl-boot default' \
