@@ -25,7 +25,9 @@ according to
 .B AC_GPU
 and
 .BR BATTERY_GPU ,
-and it runs the hook for the source.
+and it runs the hooks from
+.I hooks.d
+for the source.
 .PP
 A profile that was changed by hand, from the graphical control centre or with
 .BR powerprofilesctl (1),
@@ -69,7 +71,7 @@ and the resolved GPU state.
 .TP
 .B policy show [\-\-json]
 Print the resolved policy: source, profile, the GPU action for the source, the GPU power settings,
-and the hooks for both sources.
+and the hook timeout.
 .TP
 .B gpu status [\-\-json]
 Print the vendor, the resolved power method
@@ -160,6 +162,20 @@ is propagated.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
 started or the GPU cannot be prepared, laptop-powerctl exits with 1.
+.TP
+.B hook list
+Print the hooks directory and every entry with its state:
+.BR ok ,
+.B "not executable"
+or
+.BR skipped .
+A missing directory is not an error and is reported as
+.BR "no hooks" .
+.TP
+.BI "hook run " "ac|battery"
+Run the hooks now for the given event with the configured profile and GPU setting for that
+source, and with the same output prefix and exit status as the policy application: the command
+exits 1 when any hook failed.
 .TP
 .B watch [\-\-once]
 Follow the power source in the foreground. Only one instance may run; the second exits with
@@ -263,7 +279,7 @@ standard error. Field names are stable:
 .IR source ", " capacity ", " state ", " charging ", " profile ", " gpu.state ", " gpu.power ", " gpu.method ", " charge_types ", " charge_type
 .TP
 .B policy show
-.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
+.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_timeout
 .TP
 .B gpu status
 .IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " stale_nodes ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason ", " stuck_module .
@@ -300,17 +316,9 @@ Keys and defaults:
 .B AC_PROFILE\fR (balanced), .B BATTERY_PROFILE\fR (power-saver)
 PPD profile per source.
 .TP
-.B HOOK_ON_AC\fR (empty), .B HOOK_ON_BATTERY\fR (empty)
-Shell command run after the other settings when the source is resolved. An empty value runs
-nothing. The command is started with
-.BR /bin/sh " \-c"
-and its standard output and standard error are printed to standard error, one
-.B hook:
-prefix per line, capped at 4 KiB. A non-zero exit status or a timeout marks the policy
-application as failed; the built-in settings stay applied. Hooks do not run as root.
-.TP
 .B HOOK_TIMEOUT\fR (10)
-Timeout for one hook in seconds, clamped to 1..600.
+Timeout for one hook in seconds, clamped to 1..600. See
+.BR HOOKS .
 .TP
 .B AC_GPU\fR (keep), .B BATTERY_GPU\fR (keep)
 Power the discrete GPU on, off or leave it untouched for that source. Values:
@@ -379,6 +387,48 @@ Show a desktop notification after each applied policy, using
 .TP
 .B POLL_INTERVAL_MS\fR (2000)
 Watch polling interval, clamped to at least 200.
+.SH HOOKS
+Hooks live in
+.I ${XDG_CONFIG_HOME:-$HOME/.config}/laptop-powerctl/hooks.d/
+and run after the built-in settings when the policy for a source is applied. Only regular files
+whose name does not start with a dot and that have an executable bit are used; subdirectories
+and other entries are skipped. Hooks run in filename byte order.
+.PP
+A hook is executed directly, without a shell. Its standard input is
+.IR /dev/null ,
+its working directory is
+.B $HOME
+(or
+.I /
+when
+.B HOME
+is unset), and it inherits the current environment plus:
+.TP
+.B LAPTOP_POWERCTL_EVENT
+.B ac
+or
+.BR battery .
+.TP
+.B LAPTOP_POWERCTL_PROFILE
+The profile configured for that source.
+.TP
+.B LAPTOP_POWERCTL_GPU
+.BR on ,
+.B off
+or
+.BR keep .
+.PP
+Standard output and standard error are printed to standard error, one line per line, prefixed
+with
+.BR "hook <filename>: " .
+Each hook runs in its own process group and is limited by
+.BR HOOK_TIMEOUT ;
+on timeout the whole group is killed. A non-zero exit status or a timeout marks the policy
+application as failed, while the built-in settings stay applied and the remaining hooks still
+run.
+.PP
+Hooks run only in a user context. They are skipped when the process runs as root, including the
+boot oneshot, because a root context has no compositor session to talk to.
 .SH FILES
 .TP
 .I /etc/laptop-powerctl.conf
@@ -415,6 +465,10 @@ busy.
 .TP
 .I ~/.config/laptop-powerctl/config
 User configuration, overrides the system file.
+.TP
+.I ~/.config/laptop-powerctl/hooks.d
+Executable hooks, run after the built-in settings. See
+.BR HOOKS .
 .TP
 .I $XDG_RUNTIME_DIR/laptop-powerctl-watch.lock
 Holds the PID of the running daemon and its exclusive lock. When
@@ -473,14 +527,18 @@ Apply the slower profile on battery, switch the output with the installed exampl
 follow the source:
 .RS 4
 .nf
-# ~/.config/laptop-powerctl/config
-HOOK_ON_AC = /usr/local/share/laptop-powerctl/examples/display-niri.sh 165 on
-HOOK_ON_BATTERY = /usr/local/share/laptop-powerctl/examples/display-niri.sh 60 off
+mkdir \-p ~/.config/laptop-powerctl/hooks.d
+cp /usr/local/share/laptop-powerctl/examples/display-niri.sh \\
+    ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
+chmod +x ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
+laptop-powerctl watch
 .fi
 .RE
 .PP
+Run the hooks once, without waiting for a source change:
+.PP
 .RS 4
-laptop-powerctl watch
+laptop-powerctl hook run battery
 .RE
 .PP
 Run one CUDA program and release the GPU afterwards:
@@ -525,8 +583,13 @@ and
 Variable refresh rate and the output mode are not part of the policy: a display change belongs to
 the session, so use a hook such as
 .I /usr/local/share/laptop-powerctl/examples/display-niri.sh
-instead. Hooks run as the desktop user and are skipped when the process runs as root, because a
-root context has no compositor session to talk to.
+in
+.I ~/.config/laptop-powerctl/hooks.d
+instead. The example reads
+.B LAPTOP_POWERCTL_EVENT
+and selects 165 Hz with VRR on for AC or 60 Hz with VRR off for battery. Hooks run as the desktop
+user and are skipped when the process runs as root, because a root context has no compositor
+session to talk to.
 .PP
 The firmware exposes the charge types
 .IR Standard ,

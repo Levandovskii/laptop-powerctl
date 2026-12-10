@@ -4,6 +4,42 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-10
+
+This release replaces the command-in-config hooks with a hooks directory.
+
+### Changed
+
+- Hooks are executable files in
+  `${XDG_CONFIG_HOME:-$HOME/.config}/laptop-powerctl/hooks.d/`, run in
+  filename byte order after the built-in settings. Each file is executed
+  directly, without a shell, from `$HOME` with standard input on `/dev/null`;
+  its output is printed to standard error prefixed with `hook <filename>: `.
+  Subdirectories and non-executable files are skipped.
+- Hooks receive `LAPTOP_POWERCTL_EVENT`, `LAPTOP_POWERCTL_PROFILE` and
+  `LAPTOP_POWERCTL_GPU` in the environment. A non-zero exit or a timeout still
+  marks the policy application as failed, but the remaining hooks run.
+- The example `contrib/display-niri.sh` is event-driven and argument-free: it
+  reads `LAPTOP_POWERCTL_EVENT` and selects 165 Hz with VRR on for AC or 60 Hz
+  with VRR off for battery. `install.sh` prints the copy and `chmod` steps for
+  `~/.config/laptop-powerctl/hooks.d/` instead of writing into a user's home.
+- The execution layer takes a `SpawnOptions` working directory, environment and
+  process-group flag, built with `posix_spawn`; the existing captured runner is
+  unchanged for its callers.
+
+### Removed
+
+- The `HOOK_ON_AC` and `HOOK_ON_BATTERY` configuration keys. They are now
+  unknown keys. `HOOK_TIMEOUT` remains the per-hook timeout.
+
+### Added
+
+- `laptop-powerctl hook list` shows the hooks directory and every entry as
+  `ok`, `not executable` or `skipped`; a missing directory prints `no hooks`.
+- `laptop-powerctl hook run ac|battery` runs the hooks now with the configured
+  profile and GPU setting and exits 1 when any hook failed.
+- The commands appear in help, the bash/zsh/fish completions and the man page.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

@@ -4,13 +4,13 @@ Power policy and discrete GPU control for laptops.
 
 `laptop-powerctl` follows the power source and applies the policy for it: the
 power-profiles-daemon profile, kernel power knobs, the discrete GPU state and
-an optional user hook. A small daemon watches AC and battery; a setuid helper
-performs the privileged steps.
+the hooks from `hooks.d`. A small daemon watches AC and battery; a setuid
+helper performs the privileged steps.
 
 ## Features
 
 - AC/battery policy with a manual profile override until the source changes.
-- User hooks per power source, run after the built-in settings.
+- Executable hooks in `hooks.d`, run after the built-in settings.
 - Power for the discrete GPU per source: runtime PM with D3cold support, the
   legacy ACPI `_OFF`/`_ON` path, or nothing; AMD support is experimental.
 - `gpu on`, `gpu off`, `gpu load`, `gpu unload`, `gpu pin` and `gpu run`.
@@ -138,24 +138,50 @@ laptop-powerctl config validate
 
 ## Hooks
 
-`HOOK_ON_AC` and `HOOK_ON_BATTERY` name a shell command that runs after the
-built-in settings for the resolved source. An empty key runs nothing. A hook
-runs in the user session and is skipped when the process runs as root; a hook
-that fails or exceeds `HOOK_TIMEOUT` seconds (default 10, clamped to 1..600)
-marks the policy application as failed, while the built-in settings stay
-applied. The captured output is printed as `hook: <line>`.
+Hooks are executable files in
+`${XDG_CONFIG_HOME:-$HOME/.config}/laptop-powerctl/hooks.d/`, run after the
+built-in settings for the resolved source. Only regular files with a name that
+does not start with `.` and with an executable bit are used; subdirectories and
+other files are skipped. Hooks run in filename byte order.
 
-The installed example changes the refresh rate and variable refresh rate of the
-niri output, keeping the current resolution; it needs `niri`, `jq` and a live
-`NIRI_SOCKET`. The recommended lines, with the default prefix:
+Each hook is executed directly, without a shell, with `/dev/null` as standard
+input, `$HOME` as the working directory (or `/` when `HOME` is unset), and the
+current environment plus:
 
-```conf
-HOOK_ON_AC = /usr/local/share/laptop-powerctl/examples/display-niri.sh 165 on
-HOOK_ON_BATTERY = /usr/local/share/laptop-powerctl/examples/display-niri.sh 60 off
+| Variable | Value |
+| --- | --- |
+| `LAPTOP_POWERCTL_EVENT` | `ac` or `battery` |
+| `LAPTOP_POWERCTL_PROFILE` | the configured profile for that source |
+| `LAPTOP_POWERCTL_GPU` | `on`, `off` or `keep` for that source |
+
+Standard output and standard error are captured and printed to standard error,
+one line per line, prefixed with `hook <filename>: `. `HOOK_TIMEOUT` seconds
+(default 10, clamped to 1..600) limit each hook; on timeout the whole process
+group is killed. A non-zero exit or a timeout marks the policy application as
+failed, while the built-in settings stay applied and the remaining hooks still
+run. Hooks run only in a user session: they are skipped when the process runs
+as root, including the boot oneshot, because a root context has no compositor
+session.
+
+Install the example, and inspect and run the hooks by hand:
+
+```sh
+mkdir -p ~/.config/laptop-powerctl/hooks.d
+cp /usr/local/share/laptop-powerctl/examples/display-niri.sh \
+    ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
+chmod +x ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
+laptop-powerctl hook list
+laptop-powerctl hook run battery
 ```
 
-Adjust the refresh rates to your panel. The script accepts `on`, `off` or
-`keep` as the second argument and `--dry-run` as the third.
+The example reads `LAPTOP_POWERCTL_EVENT` and sets the refresh rate and
+variable refresh rate of the first niri output, keeping the current resolution:
+165 Hz with VRR on for AC, 60 Hz with VRR off on battery. It needs `niri`, `jq`
+and a live `NIRI_SOCKET`. Adjust the rates in the copied script to match the
+panel; run it with `--dry-run` for a manual check.
+
+`install.sh` prints the copy and `chmod` steps but never writes into a user's
+home itself.
 
 ## Discrete GPU
 
