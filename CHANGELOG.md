@@ -4,6 +4,23 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-10
+
+Fixes three failures found on real hardware after 0.4.0.
+
+### Fixed
+
+- The boot oneshot waits for udev to settle, up to 30 seconds, before it
+  applies the policy. Without it the oneshot could power the GPU off while udev
+  was still loading `nvidia`, which left a half-initialised driver.
+- A module stuck in the `Unloading` state is detected before `delete_module` is
+  called, so the helper no longer blocks in an uninterruptible sleep; it
+  reports that a reboot is required. `gpu status` shows `stuck_module` and
+  `safe_to_off: false` with reason `stuck`.
+- GPU operations in the helper are serialised with a lock file in
+  `/run/laptop-powerctl`, so the watch and a manual `gpu off` can no longer
+  unload the same module at the same time.
+
 ## [0.4.0] - 2026-12-09
 
 This release makes the tool the full power policy for the machine:
