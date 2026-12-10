@@ -1,3 +1,4 @@
+#include "laptop-powerctl/brightness.hpp"
 #include "laptop-powerctl/pm.hpp"
 
 #include <array>
@@ -25,7 +26,8 @@ void printUsage(std::string_view program) {
     std::println(
         stderr,
         "usage: {} gpu-off|gpu-on|gpu-unload|gpu-load|gpu-pm <auto|on>|pm-set <key> <value>|"
-        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|cpu-power",
+        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|cpu-power|"
+        "brightness-set <name> <percent>",
         program);
 }
 
@@ -85,6 +87,12 @@ int handleGpuRuntimePm(Arguments arguments, const laptop_powerctl::GpuPaths& pat
 int handleUsbAutosuspend(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     const auto result =
         laptop_powerctl::helperUsbAutosuspend(paths.sysfsRoot, arguments[0] == "auto");
+    return result ? 0 : exitCodeFor(result.error());
+}
+
+int handleBrightnessSet(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    const auto result =
+        laptop_powerctl::helperBrightnessSet(paths.sysfsRoot, arguments[0], arguments[1]);
     return result ? 0 : exitCodeFor(result.error());
 }
 
@@ -153,6 +161,11 @@ constexpr Operation OP_CPU_POWER{
     .argumentCount = 0,
     .run = handleCpuPower,
 };
+constexpr Operation OP_BRIGHTNESS_SET{
+    .name = "brightness-set",
+    .argumentCount = 2,
+    .run = handleBrightnessSet,
+};
 constexpr std::array OPERATIONS{
     OP_GPU_OFF,
     OP_GPU_ON,
@@ -164,6 +177,7 @@ constexpr std::array OPERATIONS{
     OP_PPD_ACTION,
     OP_USB_AUTOSUSPEND,
     OP_CPU_POWER,
+    OP_BRIGHTNESS_SET,
 };
 
 }
