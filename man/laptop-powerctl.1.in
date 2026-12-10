@@ -390,6 +390,12 @@ OpenRC oneshot that runs
 once at boot in the default runlevel, before the display manager. It waits up to 30 seconds for
 udev to finish autoloading drivers before applying the policy.
 .TP
+.I /run/laptop-powerctl/laptop-powerctl-helper.lock
+Exclusive lock held by
+.B laptop-powerctl-helper
+for the duration of an operation. A second invocation waits up to 10 seconds and then exits as
+busy.
+.TP
 .I ~/.config/laptop-powerctl/config
 User configuration, overrides the system file.
 .TP

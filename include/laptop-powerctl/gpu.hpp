@@ -36,6 +36,7 @@ struct GpuPaths {
     std::filesystem::path sysfsRoot{"/sys"};
     std::filesystem::path procRoot{"/proc"};
     std::filesystem::path devRoot{"/dev"};
+    std::filesystem::path runDir{"/run/laptop-powerctl"};
     std::filesystem::path pinPath;
     std::filesystem::path helperPath{helperExecutable()};
     std::filesystem::path modprobePath{"/sbin/modprobe"};

@@ -608,6 +608,92 @@ TEST_CASE("helper sanitizes the environment before dispatch") {
     unsetenv("PYTHONPATH");
 }
 
+TEST_CASE("the helper lock serialises two operations") {
+    TempDir directory;
+    const auto runDir = directory.path / "run";
+    const auto first = laptop_powerctl::helperLockAcquire(runDir, std::chrono::milliseconds{1000});
+    REQUIRE(first.has_value());
+    REQUIRE(std::filesystem::is_directory(runDir));
+    const auto mode = std::filesystem::status(runDir).permissions() & std::filesystem::perms::all;
+    REQUIRE(mode == (std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
+                     std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
+                     std::filesystem::perms::others_exec));
+
+    const auto second = laptop_powerctl::helperLockAcquire(runDir, std::chrono::milliseconds{100});
+    REQUIRE_FALSE(second.has_value());
+    REQUIRE(second.error() == laptop_powerctl::Error::Busy);
+
+    ::close(*first);
+    const auto third = laptop_powerctl::helperLockAcquire(runDir, std::chrono::milliseconds{100});
+    REQUIRE(third.has_value());
+    ::close(*third);
+}
+
+TEST_CASE("a waiting helper lock is granted when the holder releases") {
+    TempDir directory;
+    const auto runDir = directory.path / "run";
+    const auto first = laptop_powerctl::helperLockAcquire(runDir, std::chrono::milliseconds{1000});
+    REQUIRE(first.has_value());
+    std::jthread releaser{[descriptor = *first] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        ::close(descriptor);
+    }};
+
+    const auto second = laptop_powerctl::helperLockAcquire(runDir, std::chrono::milliseconds{2000});
+    releaser.join();
+    REQUIRE(second.has_value());
+    ::close(*second);
+}
+
+TEST_CASE("a stale helper lock file does not block") {
+    TempDir directory;
+    const auto lockPath = directory.path / "laptop-powerctl-helper.lock";
+    writeText(lockPath, "12345\n");
+
+    const auto lock =
+        laptop_powerctl::helperLockAcquire(directory.path, std::chrono::milliseconds{100});
+    REQUIRE(lock.has_value());
+    ::close(*lock);
+    REQUIRE(readText(lockPath) == "12345\n");
+}
+
+TEST_CASE("two helper lock holders never interleave") {
+    TempDir directory;
+    const auto log = directory.path / "order.log";
+    const auto append = [&log](std::string_view text) {
+        std::ofstream file{log, std::ios::app | std::ios::binary};
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
+    };
+
+    const pid_t pid = fork();
+    REQUIRE(pid >= 0);
+    if (pid == 0) {
+        const auto lock =
+            laptop_powerctl::helperLockAcquire(directory.path, std::chrono::milliseconds{5000});
+        if (!lock)
+            _exit(1);
+        append("child\n");
+        std::this_thread::sleep_for(std::chrono::milliseconds{150});
+        append("child-end\n");
+        _exit(0);
+    }
+
+    std::this_thread::sleep_for(std::chrono::milliseconds{50});
+    const auto lock =
+        laptop_powerctl::helperLockAcquire(directory.path, std::chrono::milliseconds{5000});
+    REQUIRE(lock.has_value());
+    append("parent\n");
+    ::close(*lock);
+    int status = 0;
+    while (::waitpid(pid, &status, 0) == -1) {
+        if (errno != EINTR)
+            FAIL("waitpid failed");
+    }
+    REQUIRE(WIFEXITED(status));
+    REQUIRE(WEXITSTATUS(status) == 0);
+    REQUIRE(readText(log) == "child\nchild-end\nparent\n");
+}
+
 TEST_CASE("helper rejects a wrong argument count") {
     const std::vector<std::string> command{LAPTOP_POWERCTL_HELPER_BINARY};
     const auto status = laptop_powerctl::runCommandStatus(command);

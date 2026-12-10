@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <climits>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +14,7 @@
 #include <grp.h>
 #include <print>
 #include <string>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/sysmacros.h>
@@ -209,6 +211,31 @@ bool callerAllowed() {
         }
     }
     return false;
+}
+
+std::expected<int, Error> helperLockAcquire(const std::filesystem::path& runDir,
+                                            std::chrono::milliseconds timeout) {
+    std::error_code error;
+    std::filesystem::create_directories(runDir, error);
+    if (error || ::chmod(runDir.c_str(), 0755) != 0)
+        return std::unexpected(Error::Io);
+    const auto path = runDir / "laptop-powerctl-helper.lock";
+    const int descriptor = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
+    if (descriptor < 0)
+        return std::unexpected(Error::Io);
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (::flock(descriptor, LOCK_EX | LOCK_NB) != 0) {
+        if (errno != EWOULDBLOCK && errno != EINTR) {
+            ::close(descriptor);
+            return std::unexpected(Error::Io);
+        }
+        if (std::chrono::steady_clock::now() >= deadline) {
+            ::close(descriptor);
+            return std::unexpected(Error::Busy);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    }
+    return descriptor;
 }
 
 std::expected<void, Error> helperGpuRuntimePm(const GpuPaths& paths, bool automatic) {

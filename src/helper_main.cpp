@@ -177,6 +177,11 @@ int main(int argc, char** argv) {
         std::array<std::string_view, 2> storage{};
         for (std::size_t index = 0; index < provided; ++index)
             storage[index] = argv[index + 2];
+        const auto lock = laptop_powerctl::helperLockAcquire(paths.runDir);
+        if (!lock) {
+            std::println(stderr, "laptop-powerctl-helper: another operation is in progress");
+            return exitCodeFor(lock.error());
+        }
         return operation.run(std::span<const std::string_view>{storage.data(), provided}, paths);
     }
     printUsage(argv[0]);

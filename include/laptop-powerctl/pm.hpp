@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <expected>
 #include <filesystem>
@@ -36,6 +37,9 @@ std::expected<void, Error> helperGpuRuntimePm(const GpuPaths& paths, bool automa
 
 void sanitizeEnvironment();
 bool callerAllowed();
+std::expected<int, Error>
+helperLockAcquire(const std::filesystem::path& runDir,
+                  std::chrono::milliseconds timeout = std::chrono::milliseconds{10000});
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths);
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths);
 std::expected<void, Error> helperGpuUnload(const GpuPaths& paths);
