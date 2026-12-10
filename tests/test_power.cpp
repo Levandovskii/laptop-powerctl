@@ -486,6 +486,7 @@ TEST_CASE("a brightness failure marks the apply failed") {
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     config.acBrightness = "40";
+    config.backlight = "intel_backlight";
 
     const auto result = laptop_powerctl::applyPolicyWithUid(
         config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
@@ -493,6 +494,39 @@ TEST_CASE("a brightness failure marks the apply failed") {
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
     REQUIRE(readText(tree.calls).find("pm-set audio_power_save 0") != std::string::npos);
+}
+
+TEST_CASE("a missing auto backlight is only a warning") {
+    const HookTree tree;
+    const auto sysfs = tree.root / "sys-no-auto-backlight";
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.acBrightness = "40";
+    REQUIRE(config.backlight.empty());
+
+    const StreamCapture capture{STDERR_FILENO};
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(capture.text().find("skipping the brightness step") != std::string::npos);
+    REQUIRE(readText(tree.calls).find("brightness-set") == std::string::npos);
+}
+
+TEST_CASE("a missing auto backlight passes a dry run") {
+    const HookTree tree;
+    const auto sysfs = tree.root / "sys-no-auto-backlight-dry";
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.acBrightness = "40";
+
+    const StreamCapture capture{STDERR_FILENO};
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(capture.text().find("skipping the brightness step") != std::string::npos);
+    REQUIRE(capture.text().find("would set brightness") == std::string::npos);
 }
 
 TEST_CASE("the hooks run after the knobs") {

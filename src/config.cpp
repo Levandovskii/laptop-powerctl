@@ -6,6 +6,7 @@
 #include <fstream>
 #include <string_view>
 
+#include "laptop-powerctl/brightness.hpp"
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/log.hpp"
 #include "laptop-powerctl/version.hpp"
@@ -89,6 +90,8 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
         else
             config.batteryBrightness = value;
     } else if (key == "BACKLIGHT") {
+        if (!value.empty() && !backlightNameValid(value))
+            return KeyResult::Invalid;
         config.backlight = value;
     } else {
         return KeyResult::Unknown;

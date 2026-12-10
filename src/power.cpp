@@ -190,7 +190,12 @@ bool applyBrightnessStep(const Config& config,
         return false;
     const auto device = backlightFind(sysfsRoot, config.backlight);
     if (!device) {
-        logWarn("cannot find a backlight: {}", describe(device.error()));
+        if (config.backlight.empty()) {
+            logWarn("cannot find a backlight, skipping the brightness step: {}",
+                    describe(device.error()));
+            return false;
+        }
+        logWarn("cannot find the configured backlight: {}", describe(device.error()));
         return !dryRun;
     }
     const int target = std::clamp(percent, 1, 100);
@@ -307,7 +312,8 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
                      jsonEscape(config.batteryGpu),
                      jsonEscape(config.acBrightness),
                      jsonEscape(config.batteryBrightness),
-                     jsonEscape(config.backlight),
+                     jsonEscape(config.backlight.empty() ? std::string_view{"auto"}
+                                                         : std::string_view{config.backlight}),
                      config.hookTimeout);
         return;
     }

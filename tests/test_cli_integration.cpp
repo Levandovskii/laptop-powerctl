@@ -348,7 +348,7 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(policy->text.find("\"hook_timeout\":5") != std::string::npos);
     REQUIRE(policy->text.find("\"ac_brightness\":\"keep\"") != std::string::npos);
     REQUIRE(policy->text.find("\"battery_brightness\":\"keep\"") != std::string::npos);
-    REQUIRE(policy->text.find("\"backlight\":\"\"") != std::string::npos);
+    REQUIRE(policy->text.find("\"backlight\":\"auto\"") != std::string::npos);
     REQUIRE(policy->text.find("hook_on_ac") == std::string::npos);
     REQUIRE(policy->text.find("hook_on_battery") == std::string::npos);
 

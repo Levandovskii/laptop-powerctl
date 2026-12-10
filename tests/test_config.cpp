@@ -249,6 +249,26 @@ TEST_CASE("a non-numeric brightness value is invalid") {
     REQUIRE(config->acBrightness == "keep");
 }
 
+TEST_CASE("an invalid backlight name is reported") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-backlight-name-" + std::to_string(::getpid()) + ".conf");
+    {
+        std::ofstream file{path};
+        file << "BACKLIGHT = ../x\n";
+    }
+    const auto config = laptop_powerctl::loadConfig({path});
+    std::filesystem::remove(path);
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.size() == 1);
+    REQUIRE(config->invalidKeys.at(0) == "BACKLIGHT");
+    REQUIRE(config->backlight.empty());
+
+    const auto empty = laptop_powerctl::loadConfig({});
+    REQUIRE(empty.has_value());
+    REQUIRE(empty->invalidKeys.empty());
+    REQUIRE(empty->backlight.empty());
+}
+
 TEST_CASE("sample configuration is valid") {
     const auto config = laptop_powerctl::loadConfig({"etc/laptop-powerctl.conf"});
     REQUIRE(config.has_value());

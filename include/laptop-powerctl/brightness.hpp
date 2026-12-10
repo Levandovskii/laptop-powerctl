@@ -18,6 +18,7 @@ struct BacklightDevice {
 
 std::expected<BacklightDevice, Error> backlightFind(const std::filesystem::path& sysfsRoot,
                                                     std::string_view override);
+bool backlightNameValid(std::string_view name);
 std::expected<void, Error>
 backlightWrite(const std::filesystem::path& sysfsRoot, std::string_view name, int percent);
 

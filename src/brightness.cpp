@@ -13,15 +13,6 @@ namespace {
 
 constexpr std::string_view BACKLIGHT_DIR{"class/backlight"};
 
-bool validName(std::string_view name) {
-    if (name.empty())
-        return false;
-    return std::ranges::all_of(name, [](char symbol) {
-        return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') ||
-               (symbol >= '0' && symbol <= '9') || symbol == '_' || symbol == '-';
-    });
-}
-
 std::optional<int> readNumber(const std::filesystem::path& directory, std::string_view name) {
     const auto text = readSysfs(directory, name);
     if (!text)
@@ -76,6 +67,15 @@ std::filesystem::path brightnessPath(std::string_view name) {
 
 }
 
+bool backlightNameValid(std::string_view name) {
+    if (name.empty())
+        return false;
+    return std::ranges::all_of(name, [](char symbol) {
+        return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') ||
+               (symbol >= '0' && symbol <= '9') || symbol == '_' || symbol == '-';
+    });
+}
+
 std::expected<BacklightDevice, Error> backlightFind(const std::filesystem::path& sysfsRoot,
                                                     std::string_view override) {
     const auto directory = sysfsRoot / BACKLIGHT_DIR;
@@ -83,7 +83,7 @@ std::expected<BacklightDevice, Error> backlightFind(const std::filesystem::path&
     if (!names)
         return std::unexpected(names.error());
     if (!override.empty()) {
-        if (!validName(override))
+        if (!backlightNameValid(override))
             return std::unexpected(Error::NotFound);
         if (std::ranges::find(*names, override) == names->end())
             return std::unexpected(Error::NotFound);
@@ -108,7 +108,7 @@ std::expected<BacklightDevice, Error> backlightFind(const std::filesystem::path&
 
 std::expected<void, Error>
 backlightWrite(const std::filesystem::path& sysfsRoot, std::string_view name, int percent) {
-    if (!validName(name))
+    if (!backlightNameValid(name))
         return std::unexpected(Error::Invalid);
     const auto directory = sysfsRoot / BACKLIGHT_DIR / std::string{name};
     const auto maximum = readNumber(directory, "max_brightness");
