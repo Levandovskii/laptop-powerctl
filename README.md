@@ -51,16 +51,38 @@ helper, the man page, completions, the hook example, the OpenRC oneshot and
 `/etc/laptop-powerctl.conf`. It does not edit `~/.config`; it reports only the
 user steps that are still missing.
 
-### Boot
+### Boot service
 
-`install.sh` installs an OpenRC oneshot that applies the policy once at boot,
+`install.sh` installs a oneshot service that applies the policy once at boot,
 before the display manager. The discrete GPU is then already off when a
-compositor starts, so its DRM nodes never appear. Add the service to the
-default runlevel once:
+compositor starts, so its DRM nodes never appear. The service waits up to 30
+seconds for udev to settle first; the wait is skipped when `udevadm` is not
+available.
+
+Both init systems are installed side by side. Enable the one the machine runs:
 
 ```sh
+# OpenRC
 rc-update add laptop-powerctl-boot default
+# systemd
+systemctl enable laptop-powerctl-boot.service
 ```
+
+`install.sh` prints the command that is still missing for the running init and
+never enables the service itself. The unit is installed under the libdir of the
+prefix, `/usr/local/lib/systemd/system` when the libdir is `lib`; with a prefix
+other than `/usr/local`, copy it to `/etc/systemd/system` before enabling it.
+
+| Dependency | Needed for |
+| --- | --- |
+| `power-profiles-daemon` | required: the PPD profile is part of every policy |
+| `acpi_call` | optional: `GPU_OFF_METHOD = acpi` |
+| `nvidia-smi` | optional: GPU draw on NVIDIA, shown by `status` and `gpu status` |
+| `notify-send` | optional: desktop notification after a policy |
+| `udev` | optional: the boot wait; it is skipped when `udevadm` is missing |
+
+A profile changed by hand is deliberate: set it with `powerprofilesctl set
+<profile>`, and the running watch keeps it until the power source changes.
 
 The oneshot covers boot only. The user session starts the watch, which follows
 AC and battery changes afterwards. For niri, add this line to

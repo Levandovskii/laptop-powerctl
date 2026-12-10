@@ -4,6 +4,25 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-10
+
+### Added
+
+- A systemd oneshot, `laptop-powerctl-boot.service`, installed under
+  `<prefix>/lib/systemd/system` next to the OpenRC script. `install.sh` detects
+  the running init and prints the matching enable command; it never enables the
+  service itself.
+
+### Changed
+
+- `modprobe` is resolved through `PATH` instead of a hardcoded
+  `/sbin/modprobe`, and the OpenRC script no longer calls `/usr/bin/udevadm`
+  directly. This fixes eudev and split-usr systems; the helper still runs
+  external tools with a fixed `PATH` of `/usr/sbin:/sbin:/usr/bin:/bin`.
+- The README documents both boot services and their dependencies, and states
+  that a manual `powerprofilesctl set <profile>` is kept until the power source
+  changes.
+
 ## [0.4.2] - 2026-12-10
 
 ### Changed

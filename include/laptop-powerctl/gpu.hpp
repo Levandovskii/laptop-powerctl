@@ -39,7 +39,7 @@ struct GpuPaths {
     std::filesystem::path runDir{"/run/laptop-powerctl"};
     std::filesystem::path pinPath;
     std::filesystem::path helperPath{helperExecutable()};
-    std::filesystem::path modprobePath{"/sbin/modprobe"};
+    std::filesystem::path modprobePath{"modprobe"};
     std::filesystem::path nvidiaSmiPath{"nvidia-smi"};
 };
 

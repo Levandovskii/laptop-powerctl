@@ -51,7 +51,7 @@ constexpr PmKnob KNOB_USB_CHARGING{
 };
 constexpr std::array KNOBS{KNOB_AUDIO, KNOB_WIFI, KNOB_USB_CHARGING};
 
-constexpr std::string_view MODPROBE{"/sbin/modprobe"};
+constexpr std::string_view MODPROBE{"modprobe"};
 constexpr auto MODPROBE_TIMEOUT = std::chrono::milliseconds{30000};
 
 std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {

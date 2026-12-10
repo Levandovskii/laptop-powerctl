@@ -388,7 +388,24 @@ System configuration.
 OpenRC oneshot that runs
 .B "laptop-powerctl policy apply --source auto"
 once at boot in the default runlevel, before the display manager. It waits up to 30 seconds for
-udev to finish autoloading drivers before applying the policy.
+udev to finish autoloading drivers before applying the policy, and skips the wait when
+.B udevadm
+is not on the
+.B PATH
+of the init system.
+.TP
+.I @CMAKE_INSTALL_FULL_LIBDIR@/systemd/system/laptop-powerctl-boot.service
+systemd oneshot that runs the same command once at boot, ordered after
+.B local-fs.target
+and
+.IR power-profiles-daemon.service ,
+and before the display manager. It waits up to 30 seconds for udev to finish autoloading drivers.
+A non-standard install prefix needs the unit copied from
+.I @CMAKE_INSTALL_FULL_LIBDIR@/systemd/system
+to
+.I /etc/systemd/system
+before
+.BR "systemctl enable laptop-powerctl-boot.service" .
 .TP
 .I /run/laptop-powerctl/laptop-powerctl-helper.lock
 Exclusive lock held by
