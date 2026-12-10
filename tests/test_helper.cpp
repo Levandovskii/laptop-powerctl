@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
@@ -8,6 +9,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -692,6 +694,88 @@ TEST_CASE("two helper lock holders never interleave") {
     REQUIRE(WIFEXITED(status));
     REQUIRE(WEXITSTATUS(status) == 0);
     REQUIRE(readText(log) == "child\nchild-end\nparent\n");
+}
+
+TEST_CASE("helper cpu power reports the package delta") {
+    TempDir directory;
+    const auto package = directory.path / "class/powercap/intel-rapl:0";
+    const auto energy = package / "energy_uj";
+    std::filesystem::create_directories(package);
+    writeText(package / "name", "package-0\n");
+    writeText(package / "max_energy_range_uj", "262143328850\n");
+    writeText(energy, "1000000\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = directory.path;
+
+    std::jthread writer{[&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{50});
+        writeText(energy, "1500000\n");
+    }};
+    const auto result = laptop_powerctl::helperCpuPower(paths);
+    writer.join();
+
+    REQUIRE(result.has_value());
+    REQUIRE(*result == Catch::Approx(5.0).epsilon(0.15));
+}
+
+TEST_CASE("helper cpu power accounts for a counter wrap") {
+    TempDir directory;
+    const auto package = directory.path / "class/powercap/intel-rapl:0";
+    const auto energy = package / "energy_uj";
+    std::filesystem::create_directories(package);
+    writeText(package / "name", "package-0\n");
+    writeText(package / "max_energy_range_uj", "10000000\n");
+    writeText(energy, "9000000\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = directory.path;
+
+    std::jthread writer{[&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{50});
+        writeText(energy, "1000000\n");
+    }};
+    const auto result = laptop_powerctl::helperCpuPower(paths);
+    writer.join();
+
+    REQUIRE(result.has_value());
+    REQUIRE(*result == Catch::Approx(20.0).epsilon(0.15));
+}
+
+TEST_CASE("helper cpu power sums every package") {
+    TempDir directory;
+    const std::array<std::string, 2> names{"intel-rapl:0", "intel-rapl:1"};
+    std::vector<std::filesystem::path> energies;
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        const auto package = directory.path / "class/powercap" / names[index];
+        const auto energy = package / "energy_uj";
+        std::filesystem::create_directories(package);
+        writeText(package / "name", std::format("package-{}\n", index));
+        writeText(package / "max_energy_range_uj", "262143328850\n");
+        writeText(energy, "1000000\n");
+        energies.push_back(energy);
+    }
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = directory.path;
+
+    std::jthread writer{[&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{50});
+        for (const auto& energy : energies)
+            writeText(energy, "1500000\n");
+    }};
+    const auto result = laptop_powerctl::helperCpuPower(paths);
+    writer.join();
+
+    REQUIRE(result.has_value());
+    REQUIRE(*result == Catch::Approx(10.0).epsilon(0.15));
+}
+
+TEST_CASE("helper cpu power fails without a powercap tree") {
+    TempDir directory;
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = directory.path;
+
+    const auto result = laptop_powerctl::helperCpuPower(paths);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
 }
 
 TEST_CASE("helper rejects a wrong argument count") {

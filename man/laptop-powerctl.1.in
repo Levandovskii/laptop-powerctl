@@ -443,7 +443,8 @@ binary, usable by the wheel or sudo group. Accepts
 .BI "gpu-pm " "auto|on" ,
 .BI "pm-set " "key value" ,
 .BI "profile-set " "name" ,
-.BI "usb-autosuspend " "auto|on" .
+.BI "usb-autosuspend " "auto|on" ,
+.BR cpu-power .
 The
 .B profile-set
 operation changes the PPD profile as root, which works even when polkit refuses the change.

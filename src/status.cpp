@@ -5,13 +5,13 @@
 #include <cctype>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <optional>
 #include <print>
 #include <string>
 #include <string_view>
-#include <thread>
 
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/exec.hpp"
@@ -71,19 +71,25 @@ std::optional<double> batteryPowerWatts(const std::filesystem::path& root,
     return std::nullopt;
 }
 
-std::optional<double> cpuPowerWatts(const std::filesystem::path& root) {
-    const std::filesystem::path package{"class/powercap/intel-rapl:0"};
-    const auto energyPath = (package / "energy_uj").string();
-    const auto first = readInt64(root, energyPath);
-    if (!first)
+std::optional<double> cpuPowerFromHelper(const GpuPaths& paths) {
+    if (!sysfsExists(paths.sysfsRoot, "class/powercap"))
         return std::nullopt;
-    constexpr auto SAMPLE_INTERVAL = std::chrono::milliseconds{100};
-    std::this_thread::sleep_for(SAMPLE_INTERVAL);
-    const auto second = readInt64(root, energyPath);
-    if (!second || *second < *first)
+    const std::array<std::string, 2> command{paths.helperPath.string(), "cpu-power"};
+    const auto captured = runCaptured(command, std::chrono::milliseconds{250});
+    if (!captured || captured->status != 0)
         return std::nullopt;
-    constexpr double SAMPLE_SECONDS = static_cast<double>(SAMPLE_INTERVAL.count()) / 1000.0;
-    return static_cast<double>(*second - *first) / 1'000'000.0 / SAMPLE_SECONDS;
+    std::string_view text = captured->text;
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())) != 0)
+        text.remove_suffix(1);
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())) != 0)
+        text.remove_prefix(1);
+    if (text.empty())
+        return std::nullopt;
+    double watts{};
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), watts);
+    if (error != std::errc{} || pointer != text.data() + text.size() || !std::isfinite(watts))
+        return std::nullopt;
+    return watts;
 }
 
 std::string capacityText(const std::optional<int>& value) {
@@ -151,6 +157,8 @@ std::optional<std::string> trimLine(std::string text) {
 std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sysfsRoot,
                                                  const Config& config) {
     StatusReport report;
+    GpuPaths gpuPaths;
+    gpuPaths.sysfsRoot = sysfsRoot;
     if (const auto mains = findAcSupply(sysfsRoot))
         report.online = readOr(sysfsRoot, (*mains / "online").string());
     if (const auto battery = findPowerSupply(sysfsRoot, "Battery")) {
@@ -159,13 +167,11 @@ std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sy
         report.chargeTypes = readOr(sysfsRoot, (*battery / "charge_types").string());
         report.power = batteryPowerWatts(sysfsRoot, *battery);
     }
-    report.cpuPower = cpuPowerWatts(sysfsRoot);
+    report.cpuPower = cpuPowerFromHelper(gpuPaths);
     const std::array<std::string, 2> command{"powerprofilesctl", "get"};
     const auto captured = runCaptured(command);
     if (captured && captured->status == 0)
         report.profile = trimLine(captured->text);
-    GpuPaths gpuPaths;
-    gpuPaths.sysfsRoot = sysfsRoot;
     const auto device = gpuDetect(gpuPaths);
     if (!device) {
         if (device.error() != Error::NotFound)

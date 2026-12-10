@@ -44,6 +44,7 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths);
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths);
 std::expected<void, Error> helperGpuUnload(const GpuPaths& paths);
 std::expected<void, Error> helperGpuLoad(const GpuPaths& paths);
+std::expected<double, Error> helperCpuPower(const GpuPaths& paths);
 std::size_t staleNvidiaNodes(const GpuPaths& paths);
 void cleanupStaleNvidiaNodes(const GpuPaths& paths);
 std::expected<void, Error>

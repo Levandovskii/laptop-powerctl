@@ -1096,6 +1096,59 @@ TEST_CASE("policy apply ignores a missing discrete gpu") {
     REQUIRE(env.log(env.helperLog).find("gpu-") == std::string::npos);
 }
 
+TEST_CASE("status reads cpu power through the helper") {
+    const CliEnv env;
+    auto sysfs = makeGpuSysfs(env.dir.path / "cpu", "0x10de", true, false, false);
+    std::filesystem::create_directories(sysfs / "class/powercap");
+    writeFile(env.helper,
+              "#!/bin/sh\n"
+              "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
+              "echo 6.1\n",
+              0755);
+
+    const auto json =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"cpu_w\":6.1") != std::string::npos);
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("cpu: 6.1 W") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("cpu-power") != std::string::npos);
+}
+
+TEST_CASE("status omits cpu power when the helper fails") {
+    const CliEnv env;
+    auto sysfs = makeGpuSysfs(env.dir.path / "cpufail", "0x10de", true, false, false);
+    std::filesystem::create_directories(sysfs / "class/powercap");
+    writeFile(env.helper, "#!/bin/sh\nexit 1\n", 0755);
+
+    const auto json =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"cpu_w\":null") != std::string::npos);
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("cpu:") == std::string::npos);
+}
+
+TEST_CASE("status skips the helper without a powercap tree") {
+    const CliEnv env;
+    const auto output =
+        env.run({"--config", env.config.string(), "--root", env.sysType.string(), "status"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("cpu:") == std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("cpu-power") == std::string::npos);
+}
+
 TEST_CASE("gpu power prints the resulting state") {
     CliEnv env;
     const auto offSysfs = makeGpuSysfs(env.dir.path / "offgpu", "0x10de", true, true, false);

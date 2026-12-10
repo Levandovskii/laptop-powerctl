@@ -25,7 +25,7 @@ void printUsage(std::string_view program) {
     std::println(
         stderr,
         "usage: {} gpu-off|gpu-on|gpu-unload|gpu-load|gpu-pm <auto|on>|pm-set <key> <value>|"
-        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>",
+        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|cpu-power",
         program);
 }
 
@@ -88,6 +88,15 @@ int handleUsbAutosuspend(Arguments arguments, const laptop_powerctl::GpuPaths& p
     return result ? 0 : exitCodeFor(result.error());
 }
 
+int handleCpuPower(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    (void)arguments;
+    const auto result = laptop_powerctl::helperCpuPower(paths);
+    if (!result)
+        return exitCodeFor(result.error());
+    std::println("{:.1f}", *result);
+    return 0;
+}
+
 struct Operation {
     std::string_view name;
     std::size_t argumentCount;
@@ -139,6 +148,11 @@ constexpr Operation OP_USB_AUTOSUSPEND{
     .argumentCount = 1,
     .run = handleUsbAutosuspend,
 };
+constexpr Operation OP_CPU_POWER{
+    .name = "cpu-power",
+    .argumentCount = 0,
+    .run = handleCpuPower,
+};
 constexpr std::array OPERATIONS{
     OP_GPU_OFF,
     OP_GPU_ON,
@@ -149,6 +163,7 @@ constexpr std::array OPERATIONS{
     OP_PROFILE_SET,
     OP_PPD_ACTION,
     OP_USB_AUTOSUSPEND,
+    OP_CPU_POWER,
 };
 
 }

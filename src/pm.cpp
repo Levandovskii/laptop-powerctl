@@ -7,6 +7,7 @@
 #include <charconv>
 #include <chrono>
 #include <climits>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
@@ -619,6 +620,80 @@ std::expected<void, Error> helperGpuLoad(const GpuPaths& paths) {
         }
     }
     return {};
+}
+
+namespace {
+
+std::optional<std::int64_t> readInt64Attribute(const std::filesystem::path& directory,
+                                               std::string_view name) {
+    const auto text = readSysfs(directory, name);
+    if (!text)
+        return std::nullopt;
+    std::int64_t value{};
+    const auto [pointer, error] = std::from_chars(text->data(), text->data() + text->size(), value);
+    if (error != std::errc{} || pointer != text->data() + text->size())
+        return std::nullopt;
+    return value;
+}
+
+std::vector<std::filesystem::path> packageDirectories(const GpuPaths& paths) {
+    std::error_code error;
+    const std::filesystem::directory_iterator iterator{paths.sysfsRoot / "class/powercap", error};
+    if (error)
+        return {};
+    std::vector<std::filesystem::path> packages;
+    for (const auto& entry : iterator) {
+        const std::string name = entry.path().filename().string();
+        if (!name.starts_with("intel-rapl:"))
+            continue;
+        const auto label = readSysfs(entry.path(), "name");
+        if (label) {
+            if (label->starts_with("package"))
+                packages.push_back(entry.path());
+        } else if (name == "intel-rapl:0") {
+            packages.push_back(entry.path());
+        }
+    }
+    return packages;
+}
+
+struct PackageSample {
+    std::int64_t energy{0};
+    std::int64_t maximum{0};
+};
+
+}
+
+std::expected<double, Error> helperCpuPower(const GpuPaths& paths) {
+    const auto packages = packageDirectories(paths);
+    if (packages.empty())
+        return std::unexpected(Error::Unsupported);
+    std::vector<PackageSample> first;
+    first.reserve(packages.size());
+    for (const auto& package : packages) {
+        const auto energy = readInt64Attribute(package, "energy_uj");
+        const auto maximum = readInt64Attribute(package, "max_energy_range_uj");
+        if (!energy || !maximum)
+            return std::unexpected(Error::Unsupported);
+        first.push_back(PackageSample{.energy = *energy, .maximum = *maximum});
+    }
+    const auto start = std::chrono::steady_clock::now();
+    std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    std::int64_t total{0};
+    for (std::size_t index = 0; index < packages.size(); ++index) {
+        const auto energy = readInt64Attribute(packages[index], "energy_uj");
+        if (!energy)
+            return std::unexpected(Error::Unsupported);
+        std::int64_t delta = *energy - first[index].energy;
+        if (delta < 0)
+            delta += first[index].maximum;
+        total += delta;
+    }
+    const double seconds = std::chrono::duration<double>{elapsed}.count();
+    if (seconds <= 0.0)
+        return std::unexpected(Error::Unsupported);
+    return static_cast<double>(total) / 1'000'000.0 / seconds;
 }
 
 std::expected<void, Error>

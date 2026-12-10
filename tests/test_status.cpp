@@ -1,6 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
@@ -8,7 +7,6 @@
 #include <fstream>
 #include <iterator>
 #include <string>
-#include <thread>
 #include <unistd.h>
 
 #include "laptop-powerctl/status.hpp"
@@ -73,13 +71,6 @@ void writeAttribute(const std::filesystem::path& root,
     const auto path = root / relative;
     std::filesystem::create_directories(path.parent_path());
     std::ofstream{path, std::ios::trunc} << value << '\n';
-}
-
-std::thread scheduleEnergy(const std::filesystem::path& path, const std::string& value) {
-    return std::thread{[path, value] {
-        std::this_thread::sleep_for(std::chrono::milliseconds{20});
-        std::ofstream{path, std::ios::trunc} << value << '\n';
-    }};
 }
 
 }
@@ -178,48 +169,6 @@ TEST_CASE("the battery is selected by type and not by name") {
 
     const auto json = captureStatusJson(tree.path);
     REQUIRE(json.find("\"power_w\":3.0") != std::string::npos);
-}
-
-TEST_CASE("rapl package power is reported as a child of the power line") {
-    TempTree tree{"rapl"};
-    const std::string energy{"class/powercap/intel-rapl:0/energy_uj"};
-    writeAttribute(tree.path, energy, "1000000");
-    writeAttribute(tree.path, "class/powercap/intel-rapl:0/max_energy_range_uj", "262143328850");
-
-    auto writer = scheduleEnergy(tree.path / energy, "1500000");
-    const auto text = captureStatus(tree.path, laptop_powerctl::Config{}, false);
-    writer.join();
-    REQUIRE(text.find("  └── cpu: 5.0 W") != std::string::npos);
-
-    writeAttribute(tree.path, energy, "1000000");
-    auto jsonWriter = scheduleEnergy(tree.path / energy, "1500000");
-    const auto json = captureStatusJson(tree.path);
-    jsonWriter.join();
-    REQUIRE(json.find("\"cpu_w\":5.0") != std::string::npos);
-}
-
-TEST_CASE("the rapl fixture adds a cpu child") {
-    const auto text =
-        captureStatus("tests/fixtures/sys_power_cap", laptop_powerctl::Config{}, false);
-    REQUIRE(text.find("  └── cpu: 0.0 W") != std::string::npos);
-}
-
-TEST_CASE("a wrapped rapl counter is unavailable") {
-    TempTree tree{"rapl-wrap"};
-    const std::string energy{"class/powercap/intel-rapl:0/energy_uj"};
-    writeAttribute(tree.path, energy, "5000000");
-    writeAttribute(tree.path, "class/powercap/intel-rapl:0/max_energy_range_uj", "262143328850");
-
-    auto writer = scheduleEnergy(tree.path / energy, "1000000");
-    const auto text = captureStatus(tree.path, laptop_powerctl::Config{}, false);
-    writer.join();
-    REQUIRE(text.find("cpu:") == std::string::npos);
-
-    writeAttribute(tree.path, energy, "5000000");
-    auto jsonWriter = scheduleEnergy(tree.path / energy, "1000000");
-    const auto json = captureStatusJson(tree.path);
-    jsonWriter.join();
-    REQUIRE(json.find("\"cpu_w\":null") != std::string::npos);
 }
 
 TEST_CASE("no powercap tree hides the cpu child") {
