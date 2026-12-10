@@ -2,9 +2,12 @@
 
 #include <chrono>
 #include <expected>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "laptop-powerctl/error.hpp"
 
@@ -22,9 +25,18 @@ struct CommandOutput {
     std::string text;
 };
 
+struct SpawnOptions {
+    std::filesystem::path workingDirectory;
+    std::vector<std::pair<std::string, std::string>> environment;
+    bool ownProcessGroup{false};
+};
+
 std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args);
 std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args,
                                                 std::chrono::milliseconds timeout);
+std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args,
+                                                std::chrono::milliseconds timeout,
+                                                const SpawnOptions& options);
 bool commandExists(std::string_view name);
 
 }
