@@ -21,6 +21,9 @@ struct Config {
     std::string batteryProfile{"power-saver"};
     std::string acGpu{"keep"};
     std::string batteryGpu{"keep"};
+    std::string acBrightness{"keep"};
+    std::string batteryBrightness{"keep"};
+    std::string backlight;
     std::string gpuOffMethod{"auto"};
     bool audioPowerSave{true};
     bool wifiPowerSave{false};

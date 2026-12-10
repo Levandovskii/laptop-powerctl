@@ -175,6 +175,80 @@ TEST_CASE("booleans accept words") {
     REQUIRE(config->usbAutosuspend);
 }
 
+TEST_CASE("brightness keys are parsed") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-brightness-keys-" + std::to_string(::getpid()) + ".conf");
+    {
+        std::ofstream file{path};
+        file << "AC_BRIGHTNESS = 40\n"
+                "BATTERY_BRIGHTNESS = 100\n"
+                "BACKLIGHT = intel_backlight\n";
+    }
+    const auto config = laptop_powerctl::loadConfig({path});
+    std::filesystem::remove(path);
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.empty());
+    REQUIRE(config->acBrightness == "40");
+    REQUIRE(config->batteryBrightness == "100");
+    REQUIRE(config->backlight == "intel_backlight");
+    REQUIRE(config->origins.at("AC_BRIGHTNESS") == path.string());
+    REQUIRE(config->origins.at("BACKLIGHT") == path.string());
+}
+
+TEST_CASE("brightness keep is the default and an accepted value") {
+    const auto defaults = laptop_powerctl::loadConfig({});
+    REQUIRE(defaults.has_value());
+    REQUIRE(defaults->acBrightness == "keep");
+    REQUIRE(defaults->batteryBrightness == "keep");
+    REQUIRE(defaults->backlight.empty());
+
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-brightness-keep-" + std::to_string(::getpid()) + ".conf");
+    {
+        std::ofstream file{path};
+        file << "AC_BRIGHTNESS = keep\nBATTERY_BRIGHTNESS = keep\n";
+    }
+    const auto config = laptop_powerctl::loadConfig({path});
+    std::filesystem::remove(path);
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.empty());
+    REQUIRE(config->acBrightness == "keep");
+    REQUIRE(config->batteryBrightness == "keep");
+}
+
+TEST_CASE("invalid brightness values are reported and keep the defaults") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-brightness-invalid-" + std::to_string(::getpid()) +
+                       ".conf");
+    {
+        std::ofstream file{path};
+        file << "AC_BRIGHTNESS = 0\n"
+                "BATTERY_BRIGHTNESS = 101\n";
+    }
+    const auto config = laptop_powerctl::loadConfig({path});
+    std::filesystem::remove(path);
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.size() == 2);
+    REQUIRE(config->invalidKeys.at(0) == "AC_BRIGHTNESS");
+    REQUIRE(config->invalidKeys.at(1) == "BATTERY_BRIGHTNESS");
+    REQUIRE(config->acBrightness == "keep");
+    REQUIRE(config->batteryBrightness == "keep");
+}
+
+TEST_CASE("a non-numeric brightness value is invalid") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-brightness-word-" + std::to_string(::getpid()) + ".conf");
+    {
+        std::ofstream file{path};
+        file << "AC_BRIGHTNESS = half\n";
+    }
+    const auto config = laptop_powerctl::loadConfig({path});
+    std::filesystem::remove(path);
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.size() == 1);
+    REQUIRE(config->acBrightness == "keep");
+}
+
 TEST_CASE("sample configuration is valid") {
     const auto config = laptop_powerctl::loadConfig({"etc/laptop-powerctl.conf"});
     REQUIRE(config.has_value());
@@ -186,4 +260,7 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->acGpu == "keep");
     REQUIRE(config->batteryGpu == "off");
     REQUIRE(config->gpuOffMethod == "acpi");
+    REQUIRE(config->acBrightness == "keep");
+    REQUIRE(config->batteryBrightness == "keep");
+    REQUIRE(config->backlight.empty());
 }
