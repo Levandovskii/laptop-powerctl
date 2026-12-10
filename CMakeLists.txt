@@ -174,7 +174,7 @@ install(FILES "${CMAKE_BINARY_DIR}/init.d/laptop-powerctl-boot"
             GROUP_READ GROUP_EXECUTE
             WORLD_READ WORLD_EXECUTE)
 install(FILES "${CMAKE_BINARY_DIR}/systemd/laptop-powerctl-boot.service"
-        DESTINATION ${CMAKE_INSTALL_LIBDIR}/systemd/system)
+        DESTINATION lib/systemd/system)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"

@@ -394,14 +394,14 @@ is not on the
 .B PATH
 of the init system.
 .TP
-.I @CMAKE_INSTALL_FULL_LIBDIR@/systemd/system/laptop-powerctl-boot.service
+.I @CMAKE_INSTALL_PREFIX@/lib/systemd/system/laptop-powerctl-boot.service
 systemd oneshot that runs the same command once at boot, ordered after
 .B local-fs.target
 and
 .IR power-profiles-daemon.service ,
 and before the display manager. It waits up to 30 seconds for udev to finish autoloading drivers.
 A non-standard install prefix needs the unit copied from
-.I @CMAKE_INSTALL_FULL_LIBDIR@/systemd/system
+.I @CMAKE_INSTALL_PREFIX@/lib/systemd/system
 to
 .I /etc/systemd/system
 before

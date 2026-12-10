@@ -31,7 +31,7 @@ CMAKE_PREFIX=$(sed -n 's/^CMAKE_INSTALL_PREFIX:PATH=//p' "$BUILD_DIR/CMakeCache.
 test -n "$CMAKE_PREFIX"
 CMAKE_LIBDIR=$(sed -n 's/^CMAKE_INSTALL_LIBDIR:PATH=//p' "$BUILD_DIR/CMakeCache.txt")
 test -n "$CMAKE_LIBDIR"
-SYSTEMD_UNIT="$STAGE$CMAKE_PREFIX/$CMAKE_LIBDIR/systemd/system/laptop-powerctl-boot.service"
+SYSTEMD_UNIT="$STAGE$CMAKE_PREFIX/lib/systemd/system/laptop-powerctl-boot.service"
 test -f "$SYSTEMD_UNIT"
 grep -qF "ExecStart=$CMAKE_PREFIX/bin/laptop-powerctl policy apply --source auto" "$SYSTEMD_UNIT"
 grep -qF 'udevadm settle' "$SYSTEMD_UNIT"
