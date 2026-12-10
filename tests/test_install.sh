@@ -45,6 +45,7 @@ grep -qF 'command -v udevadm' "$INIT_SCRIPT"
 grep -q '^    use power-profiles-daemon$' "$INIT_SCRIPT"
 grep -qF 'rc-update add laptop-powerctl-boot default' "$SRC_DIR/install.sh"
 grep -qF 'systemctl enable laptop-powerctl-boot.service' "$SRC_DIR/install.sh"
+grep -qF '~/.config/laptop-powerctl/hooks.d/10-display-niri.sh' "$SRC_DIR/install.sh"
 grep -qF 'rc-update add laptop-powerctl-boot default' \
     "$STAGE/usr/local/share/doc/laptop-powerctl/README.md"
 ! grep -qF 'laptop-powerctl-boot boot' "$SRC_DIR/install.sh"

@@ -94,6 +94,18 @@ report_boot_service() {
     return 0
 }
 
+report_hook_step() {
+    cat <<EOF
+
+To install the example display hook, copy it as your desktop user:
+
+  mkdir -p ~/.config/laptop-powerctl/hooks.d
+  cp "$PREFIX/share/laptop-powerctl/examples/display-niri.sh" \\
+      ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
+  chmod +x ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
+EOF
+}
+
 while [ $# -gt 0 ]; do
     case $1 in
         --prefix)
@@ -311,6 +323,7 @@ echo
 echo "Installed laptop-powerctl in $PREFIX."
 
 report_boot_service
+report_hook_step
 
 if pgrep -f '[l]aptop-powerctl watch' >/dev/null 2>&1; then
     echo

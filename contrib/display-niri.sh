@@ -1,22 +1,35 @@
 #!/bin/sh
-# Example power hook for niri: set the refresh rate and VRR of the first
-# connected output. Keeps the current resolution, changes only the refresh.
+# Example hook for niri: set the refresh rate and VRR of the first connected
+# output. The power event comes from LAPTOP_POWERCTL_EVENT.
 #
-#   display-niri.sh 60 off
-#   display-niri.sh 165 on
+#   LAPTOP_POWERCTL_EVENT=ac display-niri.sh
+#   LAPTOP_POWERCTL_EVENT=battery display-niri.sh --dry-run
 #
 # Requires: niri, jq, and a live NIRI_SOCKET in the environment.
 
 set -eu
 
-hz=${1:?usage: display-niri.sh <refresh-hz> <vrr on|off|keep> [--dry-run]}
-vrr=${2:-keep}
-dry_run=${3:-}
-
-case "$vrr" in
-    on|off|keep) ;;
+dry_run=0
+case "${1:-}" in
+    --dry-run) dry_run=1 ;;
+    "") ;;
     *)
-        echo "display-niri.sh: vrr must be on, off or keep" >&2
+        echo "usage: display-niri.sh [--dry-run]" >&2
+        exit 2
+        ;;
+esac
+
+case "${LAPTOP_POWERCTL_EVENT:-}" in
+    ac)
+        hz=165
+        vrr=on
+        ;;
+    battery)
+        hz=60
+        vrr=off
+        ;;
+    *)
+        echo "display-niri.sh: LAPTOP_POWERCTL_EVENT must be ac or battery" >&2
         exit 2
         ;;
 esac
@@ -48,11 +61,11 @@ mode=$(printf '%s' "$json" | jq -r \
     exit 1
 }
 
-if [ "$dry_run" = "--dry-run" ]; then
+if [ "$dry_run" -eq 1 ]; then
     echo "would run: niri msg output $name mode $mode"
-    [ "$vrr" = keep ] || echo "would run: niri msg output $name vrr $vrr"
+    echo "would run: niri msg output $name vrr $vrr"
     exit 0
 fi
 
 niri msg output "$name" mode "$mode"
-[ "$vrr" = keep ] || niri msg output "$name" vrr "$vrr"
+niri msg output "$name" vrr "$vrr"
