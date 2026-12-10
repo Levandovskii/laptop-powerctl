@@ -523,15 +523,21 @@ Preview what happens when the charger is removed:
 laptop-powerctl policy apply --source battery \-\-dry-run
 .RE
 .PP
-Apply the slower profile on battery, switch the output with the installed example hook and
-follow the source:
+Apply the slower profile on battery and follow the source:
+.PP
+.RS 4
+laptop-powerctl watch
+.RE
+.PP
+The repository ships one optional example hook for niri that switches the refresh rate and
+variable refresh rate with the source. Copy it only if you want that behaviour:
+.PP
 .RS 4
 .nf
 mkdir \-p ~/.config/laptop-powerctl/hooks.d
 cp /usr/local/share/laptop-powerctl/examples/display-niri.sh \\
     ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
 chmod +x ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
-laptop-powerctl watch
 .fi
 .RE
 .PP

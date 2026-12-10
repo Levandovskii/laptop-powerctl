@@ -4,6 +4,13 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-12-10
+
+### Changed
+
+- The man page no longer presents the niri display example as part of the normal
+  setup. It is one optional example, described as such, like in the README.
+
 ## [0.6.1] - 2026-12-10
 
 ### Changed

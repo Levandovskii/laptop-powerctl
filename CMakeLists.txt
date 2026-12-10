@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(laptop-powerctl VERSION 0.6.1 LANGUAGES CXX)
+project(laptop-powerctl VERSION 0.6.2 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CTest)
