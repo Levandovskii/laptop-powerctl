@@ -426,8 +426,8 @@ TEST_CASE("gpu status names the holders of the device") {
     const auto oneText =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(oneText.has_value());
-    REQUIRE(oneText->text.find(std::format("busy: yes (pid {}, holder)", first.pid)) !=
-            std::string::npos);
+    REQUIRE(oneText->text.find("busy: yes") != std::string::npos);
+    REQUIRE(oneText->text.find(std::format("pid {}: holder", first.pid)) != std::string::npos);
 
     Holder second = startHolder();
     const auto two =
@@ -439,9 +439,9 @@ TEST_CASE("gpu status names the holders of the device") {
     const auto twoText =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(twoText.has_value());
-    REQUIRE(twoText->text.find(
-                std::format("busy: yes (pid {}, holder; pid {}, holder)", pids[0], pids[1])) !=
-            std::string::npos);
+    REQUIRE(twoText->text.find("busy: yes") != std::string::npos);
+    REQUIRE(twoText->text.find(std::format("pid {}: holder", pids[0])) != std::string::npos);
+    REQUIRE(twoText->text.find(std::format("pid {}: holder", pids[1])) != std::string::npos);
 }
 
 TEST_CASE("dry run names every setting and never the helper") {
@@ -726,7 +726,7 @@ TEST_CASE("gpu status reports stale nvidia nodes") {
     const auto staleText =
         env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(staleText.has_value());
-    REQUIRE(staleText->text.find("stale nodes: yes (1)") != std::string::npos);
+    REQUIRE(staleText->text.find("stale nodes: 1") != std::string::npos);
 }
 
 TEST_CASE("gpu status reports a module stuck in unloading") {
@@ -750,7 +750,8 @@ TEST_CASE("gpu status reports a module stuck in unloading") {
         env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(text.has_value());
     REQUIRE(text->status == 0);
-    REQUIRE(text->text.find("stuck: nvidia_drm (unloading)") != std::string::npos);
+    REQUIRE(text->text.find("stuck: yes") != std::string::npos);
+    REQUIRE(text->text.find("nvidia_drm: unloading") != std::string::npos);
 }
 
 TEST_CASE("gpu status keeps a live module out of the stuck line") {
@@ -932,7 +933,7 @@ TEST_CASE("quiet keeps read commands and json output") {
         {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", "status", "-q"});
     REQUIRE(status.has_value());
     REQUIRE(status->status == 0);
-    REQUIRE(status->text.find("state:") != std::string::npos);
+    REQUIRE(status->text.find("driver:") != std::string::npos);
 
     const auto json = env.run({"--config",
                                env.config.string(),

@@ -4,6 +4,15 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-10
+
+### Changed
+
+- The text output no longer uses parentheses. The GPU block and the list of
+  processes that hold the device are trees, and `gpu status` names the module
+  state `driver:` so that `state:` always means the PCI power state. The JSON
+  output is unchanged.
+
 ## [0.4.1] - 2026-12-10
 
 Fixes three failures found on real hardware after 0.4.0.

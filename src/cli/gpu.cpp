@@ -102,19 +102,6 @@ std::string busyJson(const laptop_powerctl::GpuPaths& paths, const std::vector<p
     return entries;
 }
 
-std::string busyText(const laptop_powerctl::GpuPaths& paths, const std::vector<pid_t>& busy) {
-    std::string entries;
-    for (const auto pid : sortedPids(busy)) {
-        if (!entries.empty())
-            entries += "; ";
-        if (const auto name = processName(paths, pid))
-            entries += std::format("pid {}, {}", pid, *name);
-        else
-            entries += std::format("pid {}", pid);
-    }
-    return entries;
-}
-
 void printGpuJson(const laptop_powerctl::GpuPaths& paths,
                   const laptop_powerctl::GpuDevice& device,
                   const std::vector<pid_t>& busy,
@@ -157,16 +144,14 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                    std::size_t staleNodes) {
     const std::string state = stateText(paths, device);
     const bool idle = state == "unloaded" || state == "suspended" || state == "none";
-    std::println("state: {} {}{}",
+    std::println("driver: {} {}",
                  idle ? laptop_powerctl::markerOff() : laptop_powerctl::markerOn(),
                  laptop_powerctl::paintOut(
-                     state, idle ? laptop_powerctl::COLOR_GREEN : laptop_powerctl::COLOR_YELLOW),
-                 device.pciPath.empty()
-                     ? ""
-                     : std::format(" ({})", laptop_powerctl::gpuPowerStateName(device.power)));
+                     state, idle ? laptop_powerctl::COLOR_GREEN : laptop_powerctl::COLOR_YELLOW));
     std::println("vendor: {}", laptop_powerctl::gpuVendorName(device.vendor));
     std::println("method: {}", laptop_powerctl::gpuMethodName(readiness.method));
     if (!device.pciPath.empty()) {
+        std::println("state: {}", laptop_powerctl::gpuPowerStateName(device.power));
         const auto draw = laptop_powerctl::gpuDrawOf(paths);
         std::println("power: {}",
                      laptop_powerctl::paintOut(laptop_powerctl::gpuPowerText(draw, device.power),
@@ -180,18 +165,28 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                  laptop_powerctl::paintOut(pinned ? "yes" : "no",
                                            pinned ? laptop_powerctl::COLOR_YELLOW
                                                   : laptop_powerctl::COLOR_DIM));
-    if (busy.empty())
+    if (busy.empty()) {
         std::println("busy: no");
-    else
-        std::println("busy: {}",
-                     laptop_powerctl::paintOut(std::format("yes ({})", busyText(paths, busy)),
-                                               laptop_powerctl::COLOR_YELLOW));
+    } else {
+        std::println("busy: {}", laptop_powerctl::paintOut("yes", laptop_powerctl::COLOR_YELLOW));
+        const auto sorted = sortedPids(busy);
+        for (std::size_t index = 0; index < sorted.size(); ++index) {
+            const bool last = index + 1 == sorted.size();
+            const auto name = processName(paths, sorted[index]);
+            if (name)
+                std::println("  {} pid {}: {}", last ? "└──" : "├──", sorted[index], *name);
+            else
+                std::println("  {} pid {}", last ? "└──" : "├──", sorted[index]);
+        }
+    }
     if (staleNodes > 0)
         std::println("stale nodes: {}",
-                     laptop_powerctl::paintOut(std::format("yes ({})", staleNodes),
+                     laptop_powerctl::paintOut(std::to_string(staleNodes),
                                                laptop_powerctl::COLOR_YELLOW));
-    if (stuck)
-        std::println("stuck: {} ({})", stuck->name, lowerCase(stuck->state));
+    if (stuck) {
+        std::println("stuck: {}", laptop_powerctl::paintOut("yes", laptop_powerctl::COLOR_YELLOW));
+        std::println("  └── {}: {}", stuck->name, lowerCase(stuck->state));
+    }
 }
 
 int gpuStatus(const laptop_powerctl::GpuPaths& paths,
