@@ -12,6 +12,7 @@
 #include <functional>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -317,6 +318,32 @@ TEST_CASE("helper gpu off reports a device that stays powered") {
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
     REQUIRE(readText(call) == "0x0\n\\_SB_.PC00.PEG1.PEGP._OFF");
+}
+
+TEST_CASE("helper refuses to unload a module that is stuck unloading") {
+    TempDir directory;
+    const auto proc = directory.path / "proc";
+    std::filesystem::create_directories(proc / "acpi");
+    writeText(proc / "acpi/call", "0x0\n");
+    const std::string modules = "nvidia_drm 100 0 nvidia, Unloading 0x0000000000000000\n"
+                                "nvidia_uvm 100 0 nvidia, Unloading 0x0000000000000000\n";
+    writeText(proc / "modules", modules);
+    auto paths = fixturePaths("sys_mod_loaded", "proc_empty");
+    paths.procRoot = proc;
+
+    std::optional<laptop_powerctl::Error> failure;
+    const std::string text = captureStderr([&] {
+        const auto result = laptop_powerctl::helperGpuOff(paths);
+        if (!result)
+            failure = result.error();
+    });
+
+    REQUIRE(failure.has_value());
+    REQUIRE(*failure == laptop_powerctl::Error::Busy);
+    REQUIRE(text.find("nvidia_drm is stuck in the Unloading state; reboot required") !=
+            std::string::npos);
+    REQUIRE(readText(proc / "modules") == modules);
+    REQUIRE(std::filesystem::exists(FIXTURES / "sys_mod_loaded/module/nvidia_drm"));
 }
 
 TEST_CASE("helper gpu on loads modules when the gpu is already powered") {

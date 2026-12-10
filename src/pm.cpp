@@ -245,12 +245,17 @@ constexpr auto POWER_POLL = std::chrono::milliseconds{50};
 constexpr auto POWER_TIMEOUT = std::chrono::milliseconds{3000};
 constexpr auto BRIDGE_TIMEOUT = std::chrono::milliseconds{1500};
 
-std::optional<std::string> removeModule(const std::filesystem::path& sysfsRoot,
-                                        const std::string& name) {
-    if (!sysfsExists(sysfsRoot, "module/" + name))
+std::string stuckModuleText(const std::string& name, const ModuleStatus& status) {
+    return std::format("{} is stuck in the {} state; reboot required", name, status.state);
+}
+
+std::optional<std::string> removeModule(const GpuPaths& paths, const std::string& name) {
+    if (!sysfsExists(paths.sysfsRoot, "module/" + name))
         return std::nullopt;
     int lastError{0};
     for (int attempt = 0; attempt < UNLOAD_ATTEMPTS; ++attempt) {
+        if (const auto status = moduleStatus(paths.procRoot, name); status && moduleStuck(*status))
+            return stuckModuleText(name, *status);
         if (syscall(SYS_delete_module, name.c_str(), O_NONBLOCK) == 0)
             return std::nullopt;
         lastError = errno;
@@ -426,7 +431,7 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     }
     std::vector<std::string> failures;
     for (const auto& name : unloadOrder()) {
-        if (auto failure = removeModule(paths.sysfsRoot, name))
+        if (auto failure = removeModule(paths, name))
             failures.push_back(*failure);
     }
     if (!failures.empty()) {
@@ -561,7 +566,7 @@ std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
     }
     std::vector<std::string> failures;
     for (const auto& name : unloadOrder()) {
-        if (auto failure = removeModule(paths.sysfsRoot, name))
+        if (auto failure = removeModule(paths, name))
             failures.push_back(*failure);
     }
     if (!failures.empty()) {

@@ -53,7 +53,22 @@ struct GpuReadiness {
     std::string reason;
 };
 
+struct ModuleStatus {
+    std::string state;
+    long refCount{0};
+};
+
+struct StuckModule {
+    std::string name;
+    std::string state;
+};
+
 GpuPaths gpuPathsDefault();
+std::optional<ModuleStatus> moduleStatus(const std::filesystem::path& procRoot,
+                                         std::string_view name);
+bool moduleStuck(const ModuleStatus& status);
+std::optional<StuckModule> gpuStuckModule(const GpuPaths& paths);
+
 std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths);
 std::string_view gpuVendorName(GpuVendor vendor);
 std::string_view gpuMethodName(GpuOffMethod method);

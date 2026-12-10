@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #include "laptop-powerctl/acpi.hpp"
@@ -47,6 +48,21 @@ std::string_view trimSpaces(std::string_view text) {
     while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())) != 0)
         text.remove_suffix(1);
     return text;
+}
+
+std::vector<std::string_view> spaceSeparated(std::string_view line) {
+    std::vector<std::string_view> fields;
+    std::size_t position{0};
+    while (position < line.size()) {
+        while (position < line.size() && line[position] == ' ')
+            ++position;
+        const auto start = position;
+        while (position < line.size() && line[position] != ' ')
+            ++position;
+        if (position > start)
+            fields.push_back(line.substr(start, position - start));
+    }
+    return fields;
 }
 
 GpuVendor vendorFromId(std::string_view identifier) {
@@ -373,14 +389,18 @@ GpuReadiness gpuReadiness(const GpuPaths& paths,
                           const Config& config,
                           const GpuDevice& device,
                           std::span<const pid_t> busy) {
-    (void)paths;
     GpuReadiness readiness;
     const auto method = resolveMethod(config, device);
+    if (method)
+        readiness.method = *method;
+    if (gpuStuckModule(paths)) {
+        readiness.reason = "stuck";
+        return readiness;
+    }
     if (!method) {
         readiness.reason = offUnavailableReason(config, device);
         return readiness;
     }
-    readiness.method = *method;
     if (readiness.method == GpuOffMethod::None) {
         readiness.reason = "method-none";
         return readiness;
@@ -466,7 +486,50 @@ GpuPaths gpuPathsDefault() {
     if (const char* devRoot = std::getenv("LAPTOP_POWERCTL_DEV_ROOT");
         devRoot != nullptr && *devRoot != '\0')
         paths.devRoot = devRoot;
+    if (const char* procRoot = std::getenv("LAPTOP_POWERCTL_PROC_ROOT");
+        procRoot != nullptr && *procRoot != '\0')
+        paths.procRoot = procRoot;
     return paths;
+}
+
+std::optional<ModuleStatus> moduleStatus(const std::filesystem::path& procRoot,
+                                         std::string_view name) {
+    const auto text = readSysfs(procRoot, "modules");
+    if (!text)
+        return std::nullopt;
+    std::size_t offset{0};
+    while (offset < text->size()) {
+        const auto end = text->find('\n', offset);
+        const auto length = end == std::string::npos ? text->size() - offset : end - offset;
+        const auto fields = spaceSeparated(std::string_view{*text}.substr(offset, length));
+        offset = end == std::string::npos ? text->size() : end + 1;
+        if (fields.size() < 5 || fields[0] != name)
+            continue;
+        long refCount{};
+        const auto [pointer, error] =
+            std::from_chars(fields[2].data(), fields[2].data() + fields[2].size(), refCount);
+        if (error != std::errc{} || pointer != fields[2].data() + fields[2].size())
+            return std::nullopt;
+        std::string state{fields[4]};
+        if (refCount < 0 && state == "Live")
+            state = "Unloading";
+        return ModuleStatus{.state = std::move(state), .refCount = refCount};
+    }
+    return std::nullopt;
+}
+
+bool moduleStuck(const ModuleStatus& status) {
+    return status.state != "Live" || status.refCount < 0;
+}
+
+std::optional<StuckModule> gpuStuckModule(const GpuPaths& paths) {
+    for (const auto& name : unloadOrder()) {
+        const auto status = moduleStatus(paths.procRoot, name);
+        if (!status || !moduleStuck(*status))
+            continue;
+        return StuckModule{.name = name, .state = status->state};
+    }
+    return std::nullopt;
 }
 
 GpuState gpuStateOf(const GpuPaths& paths) {

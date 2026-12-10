@@ -94,9 +94,13 @@ case, otherwise it is a short cause such as
 .BR no-pr3 ,
 .BR no-acpi-path ,
 .BR busy ,
-.B driver-bound
+.B driver-bound ,
+.B stuck
 or
 .BR method-none .
+A module that the kernel reports as unloading, or with a negative reference count, is listed as
+.BR stuck_module ;
+it makes safe_to_off false and requires a reboot.
 For an NVIDIA device the state is
 .B loaded
 (the DRM module is present),
@@ -262,7 +266,7 @@ standard error. Field names are stable:
 .IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " hook_on_ac ", " hook_on_battery ", " hook_timeout
 .TP
 .B gpu status
-.IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " stale_nodes ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason .
+.IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " stale_nodes ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason ", " stuck_module .
 Each entry of
 .I busy
 is an object with

@@ -729,6 +729,50 @@ TEST_CASE("gpu status reports stale nvidia nodes") {
     REQUIRE(staleText->text.find("stale nodes: yes (1)") != std::string::npos);
 }
 
+TEST_CASE("gpu status reports a module stuck in unloading") {
+    CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "stuck", "0x10de", true, true, false);
+    const auto proc = env.dir.path / "stuckproc";
+    writeFile(proc / "modules",
+              "nvidia_drm 100 0 nvidia, Unloading 0x0000000000000000\n"
+              "nvidia_uvm 100 0 nvidia, Live 0x0000000000000000\n");
+    env.set("LAPTOP_POWERCTL_PROC_ROOT", proc.string());
+
+    const auto json = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"stuck_module\":\"nvidia_drm\"") != std::string::npos);
+    REQUIRE(json->text.find("\"safe_to_off\":false") != std::string::npos);
+    REQUIRE(json->text.find("\"reason\":\"stuck\"") != std::string::npos);
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("stuck: nvidia_drm (unloading)") != std::string::npos);
+}
+
+TEST_CASE("gpu status keeps a live module out of the stuck line") {
+    CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "live", "0x10de", true, true, false);
+    const auto proc = env.dir.path / "liveproc";
+    writeFile(proc / "modules", "nvidia_drm 100 0 nvidia, Live 0x0000000000000000\n");
+    env.set("LAPTOP_POWERCTL_PROC_ROOT", proc.string());
+
+    const auto json = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"stuck_module\":\"\"") != std::string::npos);
+
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("stuck:") == std::string::npos);
+}
+
 TEST_CASE("global options are accepted after the command") {
     CliEnv env;
     const auto status = env.run({"status", "--root", env.sysType.string()});

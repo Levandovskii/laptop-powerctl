@@ -827,3 +827,64 @@ TEST_CASE("gpu draw is unknown when nvidia-smi is missing") {
     REQUIRE_FALSE(draw.watts.has_value());
     REQUIRE(laptop_powerctl::gpuPowerText(draw, laptop_powerctl::GpuPowerState::D0) == "unknown");
 }
+
+TEST_CASE("a live module is not stuck") {
+    TempDir directory;
+    const auto proc = directory.path / "proc";
+    std::filesystem::create_directories(proc);
+    {
+        std::ofstream file{proc / "modules"};
+        file << "nvidia_drm 100 0 nvidia, Live 0x0000000000000000\n";
+        file << "nvidia 100 2 nvidia_modeset, Live 0x0000000000000000\n";
+    }
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = proc;
+
+    const auto status = laptop_powerctl::moduleStatus(proc, "nvidia_drm");
+    REQUIRE(status.has_value());
+    REQUIRE(status->state == "Live");
+    REQUIRE(status->refCount == 0);
+    REQUIRE_FALSE(laptop_powerctl::moduleStuck(*status));
+    REQUIRE_FALSE(laptop_powerctl::gpuStuckModule(paths).has_value());
+}
+
+TEST_CASE("an unloading module is stuck") {
+    TempDir directory;
+    const auto proc = directory.path / "proc";
+    std::filesystem::create_directories(proc);
+    {
+        std::ofstream file{proc / "modules"};
+        file << "nvidia 100 -1 - Unloading 0x0000000000000000\n";
+    }
+    laptop_powerctl::GpuPaths paths;
+    paths.procRoot = proc;
+
+    const auto status = laptop_powerctl::moduleStatus(proc, "nvidia");
+    REQUIRE(status.has_value());
+    REQUIRE(status->state == "Unloading");
+    REQUIRE(status->refCount == -1);
+    REQUIRE(laptop_powerctl::moduleStuck(*status));
+    const auto stuck = laptop_powerctl::gpuStuckModule(paths);
+    REQUIRE(stuck.has_value());
+    REQUIRE(stuck->name == "nvidia");
+    REQUIRE(stuck->state == "Unloading");
+}
+
+TEST_CASE("a negative refcount alone marks a module stuck") {
+    TempDir directory;
+    const auto proc = directory.path / "proc";
+    std::filesystem::create_directories(proc);
+    {
+        std::ofstream file{proc / "modules"};
+        file << "nvidia 100 -1 - Live 0x0000000000000000\n";
+    }
+
+    const auto status = laptop_powerctl::moduleStatus(proc, "nvidia");
+    REQUIRE(status.has_value());
+    REQUIRE(status->state == "Unloading");
+    REQUIRE(laptop_powerctl::moduleStuck(*status));
+}
+
+TEST_CASE("an unreadable modules file leaves the module unchecked") {
+    REQUIRE_FALSE(laptop_powerctl::moduleStatus(FIXTURES / "not_a_proc", "nvidia").has_value());
+}
