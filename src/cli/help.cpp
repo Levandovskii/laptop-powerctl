@@ -21,9 +21,9 @@ const std::vector<CommandHelp>& commandTable() {
                         "policy show [--json]",
             .description = "A policy is the whole set of settings for one power source: the PPD "
                            "profile, sysfs power knobs, the state of the discrete GPU and the "
-                           "user hook. policy show prints the resolved set, policy apply applies "
-                           "it now. A profile changed by hand is kept until the power source "
-                           "changes.",
+                           "hooks from hooks.d. policy show prints the resolved set and policy "
+                           "apply applies it now. A profile changed by hand is kept until the "
+                           "power source changes.",
             .examples =
                 {
                     "laptop-powerctl policy show",
@@ -51,6 +51,18 @@ const std::vector<CommandHelp>& commandTable() {
                     "laptop-powerctl gpu pin on",
                     "laptop-powerctl gpu run ./train --epochs 3",
                 },
+        },
+        {
+            .name = "hook",
+            .synopsis = "hook list\n"
+                        "hook run ac|battery",
+            .description =
+                "Hooks are executable files in ~/.config/laptop-powerctl/hooks.d, run after the "
+                "built-in settings for the resolved source. A hook is executed directly, without "
+                "a shell, with LAPTOP_POWERCTL_EVENT, LAPTOP_POWERCTL_PROFILE and "
+                "LAPTOP_POWERCTL_GPU in the environment. hook list shows every entry and its "
+                "state; hook run runs the hooks now for one event.",
+            .examples = {"laptop-powerctl hook list", "laptop-powerctl hook run battery"},
         },
         {
             .name = "watch",
@@ -186,6 +198,8 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  gpu pin on|off               prevent the dGPU from being powered off");
     std::println(stream,
                  "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");
+    std::println(stream, "  hook list                    hooks.d entries and their state");
+    std::println(stream, "  hook run <ac|battery>        run the hooks now for one event");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");
     std::println(stream, "  watch status                 report whether the daemon is running");
     std::println(stream, "  watch reload                 ask the running daemon to re-apply");

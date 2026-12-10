@@ -55,10 +55,6 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
         if (!validProfile(value))
             return KeyResult::Invalid;
         config.batteryProfile = value;
-    } else if (key == "HOOK_ON_AC") {
-        config.hookOnAc = value;
-    } else if (key == "HOOK_ON_BATTERY") {
-        config.hookOnBattery = value;
     } else if (key == "COLOR") {
         if (!parseColorMode(value))
             return KeyResult::Invalid;
@@ -132,8 +128,6 @@ std::vector<std::pair<std::string_view, std::string>> configValues(const Config&
     return {
         {"AC_PROFILE", config.acProfile},
         {"BATTERY_PROFILE", config.batteryProfile},
-        {"HOOK_ON_AC", config.hookOnAc},
-        {"HOOK_ON_BATTERY", config.hookOnBattery},
         {"HOOK_TIMEOUT", std::to_string(config.hookTimeout)},
         {"AC_GPU", config.acGpu},
         {"BATTERY_GPU", config.batteryGpu},

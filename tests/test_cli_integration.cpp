@@ -117,6 +117,7 @@ struct CliEnv {
     std::filesystem::path sysGpu;
     std::filesystem::path helper;
     std::filesystem::path hookLog;
+    std::filesystem::path hooksDir;
     std::filesystem::path helperLog;
     std::filesystem::path ppdLog;
     std::filesystem::path notifyLog;
@@ -128,6 +129,7 @@ struct CliEnv {
         sysGpu = fixtures / "sys_gpu_unloaded";
         config = dir.path / "test.conf";
         hookLog = dir.path / "hook.log";
+        hooksDir = dir.path / "hooks.d";
         helperLog = dir.path / "helper.log";
         ppdLog = dir.path / "ppd.log";
         notifyLog = dir.path / "notify.log";
@@ -152,25 +154,25 @@ struct CliEnv {
 
         std::filesystem::create_directories(dir.path / "run");
         std::filesystem::create_directories(dir.path / "config");
-        const std::string hookOnAc = std::format("printf 'ac\\n' >> \"{}\"", hookLog.string());
-        const std::string hookOnBattery =
-            std::format("printf 'battery\\n' >> \"{}\"", hookLog.string());
         writeFile(config,
-                  std::format("AC_PROFILE = performance\n"
-                              "BATTERY_PROFILE = power-saver\n"
-                              "HOOK_ON_AC = {}\n"
-                              "HOOK_ON_BATTERY = {}\n"
-                              "HOOK_TIMEOUT = 5\n"
-                              "TRICKLE_CHARGE = on\n"
-                              "GPU_OFF_METHOD = acpi\n"
-                              "NOTIFY = 1\n"
-                              "POLL_INTERVAL_MS = 2000\n",
-                              hookOnAc,
-                              hookOnBattery));
+                  "AC_PROFILE = performance\n"
+                  "BATTERY_PROFILE = power-saver\n"
+                  "HOOK_TIMEOUT = 5\n"
+                  "TRICKLE_CHARGE = on\n"
+                  "GPU_OFF_METHOD = acpi\n"
+                  "NOTIFY = 1\n"
+                  "POLL_INTERVAL_MS = 2000\n");
+        writeFile(hooksDir / "10-record.sh",
+                  std::format("#!/bin/sh\n"
+                              "printf '%s\\n' \"$LAPTOP_POWERCTL_EVENT\" >> \"{}\"\n"
+                              "printf '%s hook\\n' \"$LAPTOP_POWERCTL_EVENT\"\n",
+                              hookLog.string()),
+                  0755);
 
         set("PATH", bin.string() + ":/usr/bin:/bin");
         set("XDG_RUNTIME_DIR", (dir.path / "run").string());
         set("XDG_CONFIG_HOME", (dir.path / "config").string());
+        set("LAPTOP_POWERCTL_HOOKS_DIR", hooksDir.string());
         set("LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf");
         set("LAPTOP_POWERCTL_HELPER", helper.string());
         set("LAPTOP_POWERCTL_DEV_ROOT", (fixtures / "dev_empty").string());
@@ -335,20 +337,115 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(policy->text.find("\"source\":\"battery\"") != std::string::npos);
     REQUIRE(policy->text.find("\"profile\":\"power-saver\"") != std::string::npos);
     REQUIRE(policy->text.find("\"hook_timeout\":5") != std::string::npos);
-    REQUIRE(policy->text.find("\"hook_on_ac\":\"") != std::string::npos);
-    REQUIRE(policy->text.find("\"hook_on_battery\":\"printf") != std::string::npos);
+    REQUIRE(policy->text.find("hook_on_ac") == std::string::npos);
+    REQUIRE(policy->text.find("hook_on_battery") == std::string::npos);
 
     const auto config = env.run({"--config", env.config.string(), "config", "show", "--json"});
     REQUIRE(config.has_value());
     REQUIRE(config->status == 0);
     REQUIRE(config->text.find("\"AC_PROFILE\"") != std::string::npos);
     REQUIRE(config->text.find("\"BATTERY_PROFILE\"") != std::string::npos);
-    REQUIRE(config->text.find("\"HOOK_ON_AC\"") != std::string::npos);
+    REQUIRE(config->text.find("\"HOOK_ON_AC\"") == std::string::npos);
+    REQUIRE(config->text.find("\"HOOK_ON_BATTERY\"") == std::string::npos);
     REQUIRE(config->text.find("\"HOOK_TIMEOUT\"") != std::string::npos);
     REQUIRE(config->text.find("\"AC_GPU\"") != std::string::npos);
     REQUIRE(config->text.find("\"BATTERY_GPU\"") != std::string::npos);
     REQUIRE(config->text.find("\"GPU_OFF_METHOD\"") != std::string::npos);
     REQUIRE(config->text.find("\"GPU_ECO\"") == std::string::npos);
+}
+
+TEST_CASE("hook list shows every entry and its state") {
+    const CliEnv env;
+    writeFile(env.hooksDir / "30-disabled.sh", "#!/bin/sh\nexit 0\n");
+    std::filesystem::create_directories(env.hooksDir / "40-directory");
+    writeFile(env.hooksDir / ".hidden.sh", "#!/bin/sh\nexit 0\n", 0755);
+
+    const auto output = env.run({"hook", "list"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find(env.hooksDir.string()) != std::string::npos);
+    REQUIRE(output->text.find("10-record.sh  ok") != std::string::npos);
+    REQUIRE(output->text.find("30-disabled.sh  not executable") != std::string::npos);
+    REQUIRE(output->text.find("40-directory  skipped") != std::string::npos);
+    REQUIRE(output->text.find(".hidden.sh  skipped") != std::string::npos);
+}
+
+TEST_CASE("hook list without a directory still succeeds") {
+    CliEnv env;
+    const auto missing = env.dir.path / "missing-hooks";
+    env.set("LAPTOP_POWERCTL_HOOKS_DIR", missing.string());
+
+    const auto output = env.run({"hook", "list"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find(missing.string()) != std::string::npos);
+    REQUIRE(output->text.find("no hooks") != std::string::npos);
+}
+
+TEST_CASE("hook run executes the hooks for the event") {
+    const CliEnv env;
+    const auto output = env.run({"hook", "run", "battery"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("hook 10-record.sh: battery hook") != std::string::npos);
+    REQUIRE(env.log(env.hookLog).find("battery") != std::string::npos);
+    REQUIRE(env.log(env.hookLog).find("ac") == std::string::npos);
+}
+
+TEST_CASE("hook run fails when a hook fails") {
+    const CliEnv env;
+    writeFile(env.hooksDir / "05-fail.sh", "#!/bin/sh\nexit 1\n", 0755);
+    const auto output = env.run({"hook", "run", "ac"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 1);
+    REQUIRE(env.log(env.hookLog).find("ac") != std::string::npos);
+}
+
+TEST_CASE("hook run rejects an unknown event") {
+    const CliEnv env;
+    const auto output = env.run({"hook", "run", "mains"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 2);
+}
+
+TEST_CASE("policy dry run prints hooks without executing them") {
+    const CliEnv env;
+    const auto sentinel = env.dir.path / "hook.sentinel";
+    writeFile(
+        env.hooksDir / "30-sentinel.sh", "#!/bin/sh\ntouch " + sentinel.string() + "\n", 0755);
+
+    const auto output = env.run({"policy", "apply", "--source", "ac", "--dry-run"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("would run hook: 30-sentinel.sh") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(sentinel));
+}
+
+TEST_CASE("the display example follows the power event") {
+    CliEnv env;
+    writeFile(env.dir.path / "bin" / "niri",
+              "#!/bin/sh\n"
+              "cat <<'JSON'\n"
+              R"({"eDP-1":{"current_mode":1,"modes":[)"
+              R"({"width":2560,"height":1600,"refresh_rate":60000},)"
+              R"({"width":2560,"height":1600,"refresh_rate":165000}]}})"
+              "\nJSON\n",
+              0755);
+    env.set("LAPTOP_POWERCTL_EVENT", "ac");
+    const auto ac = laptop_powerctl::runCaptured(
+        std::vector<std::string>{"sh", "contrib/display-niri.sh", "--dry-run"});
+    REQUIRE(ac.has_value());
+    REQUIRE(ac->status == 0);
+    REQUIRE(ac->text.find("mode 2560x1600@165000") != std::string::npos);
+    REQUIRE(ac->text.find("vrr on") != std::string::npos);
+
+    env.set("LAPTOP_POWERCTL_EVENT", "battery");
+    const auto battery = laptop_powerctl::runCaptured(
+        std::vector<std::string>{"sh", "contrib/display-niri.sh", "--dry-run"});
+    REQUIRE(battery.has_value());
+    REQUIRE(battery->status == 0);
+    REQUIRE(battery->text.find("mode 2560x1600@60000") != std::string::npos);
+    REQUIRE(battery->text.find("vrr off") != std::string::npos);
 }
 
 TEST_CASE("gpu status reports the resolved acpi method") {
@@ -458,8 +555,7 @@ TEST_CASE("dry run names every setting and never the helper") {
               "AUDIO_POWER_SAVE = 1\n"
               "USB_AUTOSUSPEND = 1\n"
               "TRICKLE_CHARGE = off\n"
-              "GPU_OFF_METHOD = none\n"
-              "HOOK_ON_AC = printf ac\n");
+              "GPU_OFF_METHOD = none\n");
 
     const auto ac = env.run({"--config",
                              config.string(),
@@ -477,7 +573,7 @@ TEST_CASE("dry run names every setting and never the helper") {
     REQUIRE(ac->text.find("would set usb charging on") != std::string::npos);
     REQUIRE(ac->text.find("would set usb autosuspend on") != std::string::npos);
     REQUIRE(ac->text.find("would set trickle charge off") != std::string::npos);
-    REQUIRE(ac->text.find("would run hook: printf ac") != std::string::npos);
+    REQUIRE(ac->text.find("would run hook: 10-record.sh") != std::string::npos);
     REQUIRE(ac->text.find(env.helper.string()) == std::string::npos);
     REQUIRE(ac->text.find("would run:") == std::string::npos);
 
@@ -801,12 +897,14 @@ TEST_CASE("global options are accepted after the command") {
     REQUIRE(readFile(argLog) == "--root\nx\n");
 }
 
-TEST_CASE("config show marks empty values") {
+TEST_CASE("config show lists the hook timeout but not the removed hook commands") {
     const CliEnv env;
     const auto output = env.run({"--config", "tests/fixtures/system.conf", "config", "show"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
-    REQUIRE(output->text.find("HOOK_ON_AC = (empty)") != std::string::npos);
+    REQUIRE(output->text.find("HOOK_TIMEOUT = 10") != std::string::npos);
+    REQUIRE(output->text.find("HOOK_ON_AC") == std::string::npos);
+    REQUIRE(output->text.find("HOOK_ON_BATTERY") == std::string::npos);
 }
 
 TEST_CASE("gpu power json prints the state and keeps the exit code") {

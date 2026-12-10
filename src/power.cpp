@@ -53,7 +53,8 @@ std::optional<std::filesystem::path> findAcSupply(const std::filesystem::path& s
     return fallback;
 }
 
-PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {    constexpr std::array<std::string_view, 4> AC_TYPES{"Mains", "USB", "USB_PD", "USB_C"};
+PowerSource powerSourceOf(const std::filesystem::path& sysfsRoot) {
+    constexpr std::array<std::string_view, 4> AC_TYPES{"Mains", "USB", "USB_PD", "USB_C"};
     bool offline{false};
     for (const auto type : AC_TYPES) {
         const auto supply = findPowerSupply(sysfsRoot, type);
@@ -188,46 +189,15 @@ void applyPpdTrickle(const Config& config, bool dryRun) {
 
 namespace {
 
-std::string_view hookCommandFor(const Config& config, PowerSource source) {
-    switch (source) {
-    case PowerSource::Ac:
-        return config.hookOnAc;
-    case PowerSource::Battery:
-        return config.hookOnBattery;
-    case PowerSource::Unknown:
-        return {};
-    }
-    return {};
-}
-
-std::expected<void, Error>
-applyHook(const Config& config, PowerSource source, bool dryRun, uid_t effectiveUid) {
-    const std::string_view command = hookCommandFor(config, source);
-    if (command.empty() || !hookRunsAsUser(effectiveUid))
-        return {};
-    if (dryRun) {
-        std::println("would run hook: {}", command);
-        return {};
-    }
-    const HookResult result = runHook(command, std::chrono::seconds{config.hookTimeout});
-    if (result.timedOut) {
-        logWarn("hook timed out after {} s: {}", config.hookTimeout, command);
-        return std::unexpected(Error::Spawn);
-    }
-    if (result.status != 0) {
-        logWarn("hook exited with status {}: {}", result.status, command);
-        return std::unexpected(Error::Spawn);
-    }
-    printHookOutput(result.output);
-    return {};
-}
-
-void printAppliedSummary(const Config& config, PowerSource source, uid_t effectiveUid) {
+void printAppliedSummary(const Config& config,
+                         PowerSource source,
+                         uid_t effectiveUid,
+                         const HookReport& hooks) {
     if (quiet())
         return;
     const std::string_view gpuText = gpuActionName(gpuActionFor(config, source));
     std::string_view hookText{"none"};
-    if (!hookCommandFor(config, source).empty())
+    if (hooks.total != 0)
         hookText = hookRunsAsUser(effectiveUid) ? "ran" : "skipped (root)";
     std::println(stderr,
                  "applied: source={} profile={} gpu={} hook={}",
@@ -252,12 +222,13 @@ std::expected<void, Error> applyPolicyWithUid(const Config& config,
     const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun, source);
     applyPpdTrickle(config, dryRun);
 
-    const bool hookFailed = !applyHook(config, source, dryRun, effectiveUid);
+    const HookReport hooks = runHooks(config, sourceName(source), dryRun, effectiveUid);
+    const bool hookFailed = hooks.failed;
 
     if (config.notify && !dryRun && !profileFailed && !gpuFailed && !hookFailed)
         notifyApplied(config, source);
     if (!dryRun && !profileFailed && !gpuFailed && !hookFailed)
-        printAppliedSummary(config, source, effectiveUid);
+        printAppliedSummary(config, source, effectiveUid, hooks);
 
     if (profileFailed || gpuFailed || hookFailed)
         return std::unexpected(Error::Spawn);
@@ -275,15 +246,12 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     const std::string profile{profileFor(config, source)};
     if (json) {
         std::println(R"({{"source":"{}","profile":"{}","gpu":"{}","ac_gpu":"{}",)"
-                     R"("battery_gpu":"{}","hook_on_ac":"{}","hook_on_battery":"{}",)"
-                     R"("hook_timeout":{}}})",
+                     R"("battery_gpu":"{}","hook_timeout":{}}})",
                      sourceName(source),
                      jsonEscape(profile),
                      gpuActionName(gpuActionFor(config, source)),
                      jsonEscape(config.acGpu),
                      jsonEscape(config.batteryGpu),
-                     jsonEscape(config.hookOnAc),
-                     jsonEscape(config.hookOnBattery),
                      config.hookTimeout);
         return;
     }
@@ -300,9 +268,6 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     std::println("gpu: {}", paintOut(gpuAction, gpuAction == "keep" ? COLOR_DIM : COLOR_GREEN));
     std::println("ac_gpu: {}", config.acGpu);
     std::println("battery_gpu: {}", config.batteryGpu);
-    std::println("hook_on_ac: {}", config.hookOnAc.empty() ? "none" : config.hookOnAc);
-    std::println("hook_on_battery: {}",
-                 config.hookOnBattery.empty() ? "none" : config.hookOnBattery);
     std::println("hook_timeout: {}", config.hookTimeout);
 }
 

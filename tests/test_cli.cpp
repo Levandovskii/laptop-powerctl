@@ -181,8 +181,10 @@ TEST_CASE("completion lists every command") {
     const auto zsh = laptop_powerctl::completion("zsh");
     REQUIRE(zsh.has_value());
     for (const auto* name :
-         {"status", "policy", "gpu", "watch", "config", "version", "completion", "help"})
+         {"status", "policy", "gpu", "hook", "watch", "config", "version", "completion", "help"})
         REQUIRE(zsh->find(name) != std::string::npos);
+    REQUIRE(zsh->find("hook command") != std::string::npos);
+    REQUIRE(zsh->find("hook event") != std::string::npos);
     REQUIRE(zsh->find("display") == std::string::npos);
     REQUIRE(zsh->find("validate") != std::string::npos);
     REQUIRE(zsh->find("_arguments") != std::string::npos);

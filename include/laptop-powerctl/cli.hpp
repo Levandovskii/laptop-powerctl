@@ -49,6 +49,9 @@ int commandGpu(const Globals& globals,
 int commandConfig(const Config& config,
                   std::span<const std::string_view> arguments,
                   std::string_view program);
+int commandHook(const Config& config,
+                std::span<const std::string_view> arguments,
+                std::string_view program);
 int commandCompletion(std::span<const std::string_view> arguments, std::string_view program);
 int commandWatch(const Globals& globals,
                  const Config& config,

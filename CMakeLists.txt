@@ -73,6 +73,7 @@ add_executable(laptop-powerctl
     src/cli/policy.cpp
     src/cli/gpu.cpp
     src/cli/config.cpp
+    src/cli/hook.cpp
     src/cli/watch.cpp
 )
 target_link_libraries(laptop-powerctl PRIVATE laptop-powerctl_core)

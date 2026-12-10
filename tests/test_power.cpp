@@ -377,6 +377,7 @@ struct HookTree {
     std::filesystem::path root;
     std::filesystem::path helper;
     std::filesystem::path calls;
+    std::filesystem::path hooks;
 
     HookTree() {
         root = uniqueTempDir("laptop-powerctl-hook");
@@ -386,6 +387,8 @@ struct HookTree {
         std::filesystem::create_directories(root);
         helper = root / "helper";
         calls = root / "calls.log";
+        hooks = root / "hooks.d";
+        std::filesystem::create_directories(hooks);
         {
             std::ofstream file{helper};
             file << "#!/bin/sh\n"
@@ -396,6 +399,7 @@ struct HookTree {
         setenv("LAPTOP_POWERCTL_HELPER", helper.c_str(), 1);
         setenv("LOGFILE", calls.c_str(), 1);
         setenv("XDG_CONFIG_HOME", root.c_str(), 1);
+        setenv("LAPTOP_POWERCTL_HOOKS_DIR", hooks.c_str(), 1);
         unsetenv("NIRI_SOCKET");
     }
 
@@ -403,8 +407,17 @@ struct HookTree {
         unsetenv("LAPTOP_POWERCTL_HELPER");
         unsetenv("LOGFILE");
         unsetenv("XDG_CONFIG_HOME");
+        unsetenv("LAPTOP_POWERCTL_HOOKS_DIR");
         std::error_code error;
         std::filesystem::remove_all(root, error);
+    }
+
+    void addHook(const std::string& name, const std::string& body) {
+        const auto path = hooks / name;
+        std::ofstream file{path};
+        file << "#!/bin/sh\n" << body;
+        file.close();
+        std::filesystem::permissions(path, std::filesystem::perms::owner_all);
     }
 
     HookTree(const HookTree&) = delete;
@@ -428,11 +441,11 @@ TEST_CASE("a failing gpu off marks the apply failed") {
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
 }
 
-TEST_CASE("the hook runs after the knobs") {
-    const HookTree tree;
+TEST_CASE("the hooks run after the knobs") {
+    HookTree tree;
+    tree.addHook("10-test.sh", "echo hook-ran >> \"$LOGFILE\"\n");
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
-    config.hookOnAc = "echo hook-ran >> \"$LOGFILE\"";
     const auto result = laptop_powerctl::applyPolicyWithUid(
         config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, ::getuid());
     const auto calls = readText(tree.calls);
@@ -449,10 +462,10 @@ TEST_CASE("the hook runs after the knobs") {
 }
 
 TEST_CASE("a failing hook marks the apply failed") {
-    const HookTree tree;
+    HookTree tree;
+    tree.addHook("10-test.sh", "exit 7\n");
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
-    config.hookOnAc = "exit 7";
     const auto result = laptop_powerctl::applyPolicyWithUid(
         config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, ::getuid());
 
@@ -462,26 +475,26 @@ TEST_CASE("a failing hook marks the apply failed") {
 }
 
 TEST_CASE("a dry run does not execute the hook") {
-    const HookTree tree;
+    HookTree tree;
     const auto sentinel = tree.root / "hook.sentinel";
+    tree.addHook("10-test.sh", "touch " + sentinel.string() + "\n");
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
-    config.hookOnAc = "touch " + sentinel.string();
     const StreamCapture capture{STDOUT_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
         config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, true, ::getuid());
 
     REQUIRE(result.has_value());
     REQUIRE_FALSE(std::filesystem::exists(sentinel));
-    REQUIRE(capture.text().find("would run hook: touch " + sentinel.string()) != std::string::npos);
+    REQUIRE(capture.text().find("would run hook: 10-test.sh") != std::string::npos);
 }
 
 TEST_CASE("root skips the hook") {
-    const HookTree tree;
+    HookTree tree;
     const auto sentinel = tree.root / "hook.sentinel";
+    tree.addHook("10-test.sh", "touch " + sentinel.string() + "\n");
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
-    config.hookOnAc = "touch " + sentinel.string();
     const StreamCapture capture{STDERR_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
         config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, 0);

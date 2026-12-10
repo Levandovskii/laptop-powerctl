@@ -19,8 +19,6 @@ TEST_CASE("config defaults") {
     REQUIRE(config.has_value());
     REQUIRE(config->acProfile == "balanced");
     REQUIRE(config->batteryProfile == "power-saver");
-    REQUIRE(config->hookOnAc.empty());
-    REQUIRE(config->hookOnBattery.empty());
     REQUIRE(config->hookTimeout == 10);
     REQUIRE(config->pollIntervalMs == 2000);
     REQUIRE(config->acGpu == "keep");
@@ -98,13 +96,14 @@ TEST_CASE("partial configuration keeps the other defaults") {
     REQUIRE(config->unknownKeys.empty());
 }
 
-TEST_CASE("hooks are parsed") {
+TEST_CASE("removed hook command keys are unknown") {
     const auto config = laptop_powerctl::loadConfig({FIXTURES / "hooks.conf"});
     REQUIRE(config.has_value());
-    REQUIRE(config->hookOnAc == "notify-send \"On AC\"");
-    REQUIRE(config->hookOnBattery == "/usr/local/bin/niri-display 60 off");
+    REQUIRE(config->unknownKeys.size() == 2);
+    REQUIRE(config->unknownKeys.at(0) == "HOOK_ON_AC");
+    REQUIRE(config->unknownKeys.at(1) == "HOOK_ON_BATTERY");
     REQUIRE(config->hookTimeout == 5);
-    REQUIRE(config->origins.at("HOOK_ON_AC") == (FIXTURES / "hooks.conf").string());
+    REQUIRE(config->origins.at("HOOK_TIMEOUT") == (FIXTURES / "hooks.conf").string());
 }
 
 TEST_CASE("hook timeout is clamped") {
@@ -128,17 +127,19 @@ TEST_CASE("the system config path follows the configured sysconfdir") {
     unsetenv("LAPTOP_POWERCTL_SYSTEM_CONFIG");
 }
 
-TEST_CASE("a hash inside a value is kept") {
+TEST_CASE("a hash inside a value is not a comment") {
     const auto path = std::filesystem::temp_directory_path() /
                       ("laptop-powerctl-hash-" + std::to_string(::getpid()) + ".conf");
     {
         std::ofstream file{path};
-        file << "HOOK_ON_AC = /bin/echo '#'\n";
+        file << "AC_PROFILE = balanced # kept in the value\n";
     }
     const auto config = laptop_powerctl::loadConfig({path});
     std::filesystem::remove(path);
     REQUIRE(config.has_value());
-    REQUIRE(config->hookOnAc == "/bin/echo '#'");
+    REQUIRE(config->invalidKeys.size() == 1);
+    REQUIRE(config->invalidKeys.at(0) == "AC_PROFILE");
+    REQUIRE(config->acProfile == "balanced");
 }
 
 TEST_CASE("removed display keys are unknown") {
@@ -181,8 +182,6 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->invalidKeys.empty());
     REQUIRE(config->batteryProfile == "power-saver");
     REQUIRE(config->trickleCharge == "auto");
-    REQUIRE(config->hookOnAc.empty());
-    REQUIRE(config->hookOnBattery.empty());
     REQUIRE(config->hookTimeout == 10);
     REQUIRE(config->acGpu == "keep");
     REQUIRE(config->batteryGpu == "off");

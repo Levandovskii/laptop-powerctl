@@ -12,6 +12,7 @@ const std::vector<std::string_view>& commands() {
         "policy",
         "gpu",
         "gpu-run",
+        "hook",
         "watch",
         "config",
         "version",
@@ -81,6 +82,8 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "--dry-run\" "
                "-- \"$cur\") )\n"
                "            fi ;;\n"
+               "        hook) COMPREPLY=( $(compgen -W \"list run ac battery\" -- \"$cur\") ) "
+               ";;\n"
                "        watch) COMPREPLY=( $(compgen -W \"status reload --once\" -- \"$cur\") ) "
                ";;\n"
                "        config) COMPREPLY=( $(compgen -W \"show path validate --json\" -- "
@@ -101,6 +104,7 @@ _laptop_powerctl_commands() {
         'policy:show or apply the policy for a source'
         'gpu:inspect or control the discrete GPU'
         'gpu-run:run one command with the discrete GPU'
+        'hook:list or run the hooks in hooks.d'
         'watch:follow the AC adapter in the foreground'
         'config:inspect the configuration layers'
         'completion:print a shell completion script'
@@ -169,6 +173,18 @@ _laptop_powerctl_config() {
     esac
 }
 
+_laptop_powerctl_hook() {
+    _arguments -C '1:hook command:->command' '*:: :->args'
+    case $state in
+        command) _values 'hook command' list run ;;
+        args)
+            case $words[1] in
+                run) _values 'hook event' ac battery ;;
+            esac
+            ;;
+    esac
+}
+
 local state
 typeset -A opt_args
     _arguments -C \
@@ -197,6 +213,7 @@ typeset -A opt_args
                     ;;
                 watch) _laptop_powerctl_watch ;;
                 config) _laptop_powerctl_config ;;
+                hook) _laptop_powerctl_hook ;;
                 completion) _values 'shell' bash zsh fish ;;
                 help) _laptop_powerctl_commands ;;
             esac
@@ -205,7 +222,7 @@ typeset -A opt_args
 )ZSH"};
     if (shell == "fish")
         return std::string{R"FISH(# fish completion for laptop-powerctl and its lpctl symlink
-set -l laptop_powerctl_commands status policy gpu gpu-run watch config completion version help
+set -l laptop_powerctl_commands status policy gpu gpu-run hook watch config completion version help
 
 for cmd in laptop-powerctl lpctl
     complete -c $cmd -f
@@ -222,6 +239,7 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_use_subcommand' -a policy -d 'show or apply the policy for a source'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu -d 'inspect or control the discrete GPU'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu-run -d 'run one command with the discrete GPU'
+    complete -c $cmd -n '__fish_use_subcommand' -a hook -d 'list or run the hooks in hooks.d'
     complete -c $cmd -n '__fish_use_subcommand' -a watch -d 'follow the AC adapter in the foreground'
     complete -c $cmd -n '__fish_use_subcommand' -a config -d 'inspect the configuration layers'
     complete -c $cmd -n '__fish_use_subcommand' -a completion -d 'print a shell completion script'
@@ -243,6 +261,9 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from run' -F
     complete -c $cmd -n '__fish_seen_subcommand_from gpu-run' -a '(__fish_complete_command)'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu-run' -F
+
+    complete -c $cmd -n '__fish_seen_subcommand_from hook; and not __fish_seen_subcommand_from list run' -a 'list run' -d 'hook command'
+    complete -c $cmd -n '__fish_seen_subcommand_from hook; and __fish_seen_subcommand_from run' -a 'ac battery' -d 'hook event'
 
     complete -c $cmd -n '__fish_seen_subcommand_from watch; and not __fish_seen_subcommand_from status reload' -a 'status reload' -d 'watch command'
     complete -c $cmd -n '__fish_seen_subcommand_from watch; and not __fish_seen_subcommand_from status reload' -l once -d 'apply the policy once and exit'

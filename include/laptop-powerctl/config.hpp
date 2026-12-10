@@ -19,8 +19,6 @@ struct Config {
 
     std::string acProfile{"balanced"};
     std::string batteryProfile{"power-saver"};
-    std::string hookOnAc;
-    std::string hookOnBattery;
     std::string acGpu{"keep"};
     std::string batteryGpu{"keep"};
     std::string gpuOffMethod{"auto"};
