@@ -22,9 +22,11 @@ std::filesystem::path homeDirectory() {
 
 HookState entryState(const std::filesystem::directory_entry& entry) {
     const auto name = entry.path().filename().string();
+    if (name.starts_with('.'))
+        return HookState::Skipped;
     std::error_code error;
-    const auto status = entry.symlink_status(error);
-    if (error || name.starts_with('.') || !std::filesystem::is_regular_file(status))
+    const auto status = std::filesystem::status(entry.path(), error);
+    if (error || !std::filesystem::is_regular_file(status))
         return HookState::Skipped;
     if (::access(entry.path().c_str(), X_OK) != 0)
         return HookState::NotExecutable;

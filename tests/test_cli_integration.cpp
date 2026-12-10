@@ -430,6 +430,25 @@ TEST_CASE("hook run executes the hooks for the event") {
     REQUIRE(env.log(env.hookLog).find("ac") == std::string::npos);
 }
 
+TEST_CASE("hook run reports that root skips the hooks") {
+    const CliEnv env;
+    std::vector<std::string> command;
+    if (::geteuid() != 0) {
+        const auto probe = laptop_powerctl::runCaptured(
+            std::vector<std::string>{"unshare", "--user", "--map-root-user", "true"});
+        if (!probe || probe->status != 0)
+            SKIP("a root user namespace is not available");
+        command = {"unshare", "--user", "--map-root-user"};
+    }
+    command.push_back(LAPTOP_POWERCTL_BINARY);
+    command.insert(command.end(), {"hook", "run", "ac"});
+    const auto output = laptop_powerctl::runCaptured(command);
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("hooks are skipped as root") != std::string::npos);
+    REQUIRE(env.log(env.hookLog).empty());
+}
+
 TEST_CASE("hook run fails when a hook fails") {
     const CliEnv env;
     writeFile(env.hooksDir / "05-fail.sh", "#!/bin/sh\nexit 1\n", 0755);

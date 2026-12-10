@@ -111,6 +111,59 @@ TEST_CASE("hooks run in filename order and skip hidden and non-executable entrie
     REQUIRE(readText(log) == "first\nsecond\n");
 }
 
+TEST_CASE("a symlink to an executable hook runs") {
+    const TempDir directory;
+    const auto log = directory.path / "symlink.log";
+    const EnvGuard hooks{"LAPTOP_POWERCTL_HOOKS_DIR", (directory.path / "hooks.d").string()};
+    const EnvGuard logVariable{"HOOK_LOG", log.string()};
+    const auto target = directory.path / "display-niri.sh";
+    writeScript(target, "echo linked >> \"$HOOK_LOG\"\n");
+    std::filesystem::create_directories(directory.path / "hooks.d");
+    std::filesystem::create_symlink(target, directory.path / "hooks.d" / "10-display");
+
+    const auto entries = laptop_powerctl::listHooks(directory.path / "hooks.d");
+    REQUIRE(entries.size() == 1);
+    REQUIRE(entries.at(0).state == laptop_powerctl::HookState::Ok);
+
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    const auto report = laptop_powerctl::runHooks(config, "ac", false, ::getuid());
+    REQUIRE(report.total == 1);
+    REQUIRE(report.executed);
+    REQUIRE_FALSE(report.failed);
+    REQUIRE(readText(log) == "linked\n");
+}
+
+TEST_CASE("a broken symlink is skipped") {
+    const TempDir directory;
+    const EnvGuard hooks{"LAPTOP_POWERCTL_HOOKS_DIR", directory.path.string()};
+    const auto link = directory.path / "10-broken";
+    std::filesystem::create_symlink(directory.path / "missing.sh", link);
+
+    const auto entries = laptop_powerctl::listHooks(directory.path);
+    REQUIRE(entries.size() == 1);
+    REQUIRE(entries.at(0).state == laptop_powerctl::HookState::Skipped);
+
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    const auto report = laptop_powerctl::runHooks(config, "ac", false, ::getuid());
+    REQUIRE(report.total == 0);
+    REQUIRE_FALSE(report.executed);
+}
+
+TEST_CASE("a symlink to a non-executable file is not executable") {
+    const TempDir directory;
+    const EnvGuard hooks{"LAPTOP_POWERCTL_HOOKS_DIR", directory.path.string()};
+    const auto target = directory.path / "plain.sh";
+    writeScript(target, "exit 0\n", 0644);
+    std::filesystem::create_symlink(target, directory.path / "10-plain");
+
+    const auto entries = laptop_powerctl::listHooks(directory.path);
+    REQUIRE(entries.size() == 2);
+    REQUIRE(entries.at(0).name == "10-plain");
+    REQUIRE(entries.at(0).state == laptop_powerctl::HookState::NotExecutable);
+    REQUIRE(entries.at(1).name == "plain.sh");
+    REQUIRE(entries.at(1).state == laptop_powerctl::HookState::NotExecutable);
+}
+
 TEST_CASE("a missing hooks directory is a no-op") {
     const TempDir directory;
     const EnvGuard hooks{"LAPTOP_POWERCTL_HOOKS_DIR", (directory.path / "missing").string()};

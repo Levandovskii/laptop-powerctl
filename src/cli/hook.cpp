@@ -28,6 +28,10 @@ int hookList() {
 }
 
 int hookRun(const laptop_powerctl::Config& config, std::string_view event) {
+    if (::geteuid() == 0) {
+        std::println(stderr, "hooks are skipped as root");
+        return 0;
+    }
     const auto report = laptop_powerctl::runHooks(config, event, false, ::geteuid());
     return report.failed ? 1 : 0;
 }
