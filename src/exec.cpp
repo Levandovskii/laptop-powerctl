@@ -99,33 +99,46 @@ int exitStatusOf(int status) {
     return -1;
 }
 
-int waitForChild(pid_t pid, std::chrono::milliseconds timeout, bool group) {
+int waitForChild(pid_t pid,
+                 std::chrono::milliseconds timeout,
+                 bool group,
+                 CommandFinished onFinished = nullptr) {
     if (timeout.count() <= 0) {
         int status = 0;
         while (waitpid(pid, &status, 0) == -1) {
             if (errno != EINTR)
                 return -1;
         }
+        if (onFinished != nullptr)
+            onFinished(pid, group);
         return exitStatusOf(status);
     }
     std::chrono::milliseconds waited{0};
     while (waited < timeout) {
         int status = 0;
-        if (waitpid(pid, &status, WNOHANG) == pid)
+        if (waitpid(pid, &status, WNOHANG) == pid) {
+            if (onFinished != nullptr)
+                onFinished(pid, group);
             return exitStatusOf(status);
+        }
         std::this_thread::sleep_for(POLL_SLICE);
         waited += POLL_SLICE;
     }
     signalChild(pid, SIGTERM, group);
     std::chrono::milliseconds grace{0};
     while (grace < TERM_GRACE) {
-        if (waitpid(pid, nullptr, WNOHANG) == pid)
+        if (waitpid(pid, nullptr, WNOHANG) == pid) {
+            if (onFinished != nullptr)
+                onFinished(pid, group);
             return -1;
+        }
         std::this_thread::sleep_for(POLL_SLICE);
         grace += POLL_SLICE;
     }
     signalChild(pid, SIGKILL, group);
     waitpid(pid, nullptr, 0);
+    if (onFinished != nullptr)
+        onFinished(pid, group);
     return -1;
 }
 
@@ -158,7 +171,8 @@ int runCommandInherit(std::span<const std::string> args, std::chrono::millisecon
 
 std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
                                            std::chrono::milliseconds timeout,
-                                           CommandStarted onStarted) {
+                                           CommandStarted onStarted,
+                                           CommandFinished onFinished) {
     if (args.empty())
         return std::unexpected(Error::Usage);
     const bool ownGroup = timeout.count() > 0;
@@ -183,7 +197,7 @@ std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
         onStarted(pid, ownGroup);
     if (blockSignals)
         sigprocmask(SIG_SETMASK, &previousMask, nullptr);
-    const int status = waitForChild(pid, timeout, ownGroup);
+    const int status = waitForChild(pid, timeout, ownGroup, onFinished);
     if (status < 0)
         return std::unexpected(Error::Spawn);
     return status;

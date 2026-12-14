@@ -51,6 +51,18 @@ void recordChild(pid_t pid, bool ownGroup) {
     gChildGroup = ownGroup ? 1 : 0;
 }
 
+void clearChild(pid_t, bool) {
+    sigset_t blocked{};
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGINT);
+    sigaddset(&blocked, SIGTERM);
+    sigset_t previous{};
+    sigprocmask(SIG_BLOCK, &blocked, &previous);
+    gChildPid = 0;
+    gChildGroup = 0;
+    sigprocmask(SIG_SETMASK, &previous, nullptr);
+}
+
 bool isNumeric(std::string_view text) {
     return !text.empty() &&
            std::ranges::all_of(text, [](char symbol) { return symbol >= '0' && symbol <= '9'; });
@@ -1243,9 +1255,8 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
     struct sigaction previousTerm{};
     sigaction(SIGINT, &forward, &previousInt);
     sigaction(SIGTERM, &forward, &previousTerm);
-    const auto status = runCommandStatus(command, std::chrono::milliseconds{0}, recordChild);
-    gChildPid = 0;
-    gChildGroup = 0;
+    const auto status =
+        runCommandStatus(command, std::chrono::milliseconds{0}, recordChild, clearChild);
     sigaction(SIGINT, &previousInt, nullptr);
     sigaction(SIGTERM, &previousTerm, nullptr);
     const auto unloaded = powered ? gpuUnloadImpl(paths, config, false, true)

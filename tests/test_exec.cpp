@@ -18,6 +18,18 @@ volatile sig_atomic_t gRacePid{0};
 volatile sig_atomic_t gRaceRecorded{0};
 volatile sig_atomic_t gRaceHandled{0};
 volatile sig_atomic_t gSpawnCallbackCalled{0};
+volatile sig_atomic_t gStartedPid{0};
+volatile sig_atomic_t gFinishedPid{0};
+volatile sig_atomic_t gFinishedGroup{0};
+
+void captureStarted(pid_t pid, bool) {
+    gStartedPid = static_cast<sig_atomic_t>(pid);
+}
+
+void captureFinished(pid_t pid, bool ownGroup) {
+    gFinishedPid = static_cast<sig_atomic_t>(pid);
+    gFinishedGroup = ownGroup ? 1 : 0;
+}
 
 void raceTermHandler(int) {
     gRaceHandled = 1;
@@ -157,6 +169,37 @@ TEST_CASE("pending termination arrives after the child callback") {
     REQUIRE(handled);
     REQUIRE(pid > 0);
     REQUIRE(::kill(pid, 0) == -1);
+    REQUIRE(errno == ESRCH);
+}
+
+TEST_CASE("finished callback receives the spawned pid after reaping") {
+    gStartedPid = 0;
+    gFinishedPid = 0;
+    gFinishedGroup = 1;
+    const std::array<std::string, 3> command{"sh", "-c", "exit 4"};
+    const auto result =
+        laptop_powerctl::runCommandStatus(command, {}, captureStarted, captureFinished);
+    REQUIRE(result.has_value());
+    REQUIRE(*result == 4);
+    REQUIRE(gStartedPid > 0);
+    REQUIRE(gFinishedPid == gStartedPid);
+    REQUIRE(gFinishedGroup == 0);
+    REQUIRE(::kill(static_cast<pid_t>(gFinishedPid), 0) == -1);
+    REQUIRE(errno == ESRCH);
+}
+
+TEST_CASE("finished callback runs after a timed out child is killed") {
+    gStartedPid = 0;
+    gFinishedPid = 0;
+    gFinishedGroup = 0;
+    const std::array<std::string, 3> command{"sh", "-c", "sleep 5"};
+    const auto result = laptop_powerctl::runCommandStatus(
+        command, std::chrono::milliseconds{100}, captureStarted, captureFinished);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(gStartedPid > 0);
+    REQUIRE(gFinishedPid == gStartedPid);
+    REQUIRE(gFinishedGroup == 1);
+    REQUIRE(::kill(static_cast<pid_t>(gFinishedPid), 0) == -1);
     REQUIRE(errno == ESRCH);
 }
 
