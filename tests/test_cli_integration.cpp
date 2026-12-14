@@ -1245,6 +1245,17 @@ TEST_CASE("gpu pin is a no-op without a discrete gpu") {
     REQUIRE(env.log(env.helperLog).empty());
 }
 
+TEST_CASE("gpu pin is a no-op for an unsupported vendor") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "intel", "0x8086", false, false, false);
+    const auto on =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "pin", "on"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("no supported discrete GPU") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(env.dir.path / "run" / "laptop-powerctl-gpu.pin"));
+}
+
 TEST_CASE("gpu run executes directly without a discrete gpu") {
     const CliEnv env;
     const auto output = env.run({"--config",

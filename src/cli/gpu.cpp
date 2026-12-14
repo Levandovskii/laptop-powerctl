@@ -325,6 +325,13 @@ int gpuPin(const laptop_powerctl::GpuPaths& paths,
             std::println("no discrete GPU");
         return 0;
     }
+    if (detected->vendor == laptop_powerctl::GpuVendor::None) {
+        if (action == "off")
+            (void)laptop_powerctl::gpuPinWrite(paths, false);
+        if (!laptop_powerctl::quiet())
+            std::println("no supported discrete GPU");
+        return 0;
+    }
     const auto result = laptop_powerctl::gpuPinWrite(paths, action == "on");
     if (!result)
         return reportError(result.error(), "cannot update the pin file");
