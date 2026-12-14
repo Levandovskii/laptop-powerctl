@@ -524,6 +524,23 @@ TEST_CASE("gpu status reports the resolved acpi method") {
             std::string::npos);
 }
 
+TEST_CASE("gpu status text omits the acpi namespace path") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "acpitext", "0x10de", true, true, false);
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("acpi: ") == std::string::npos);
+    REQUIRE(text->text.find("vendor: nvidia") != std::string::npos);
+
+    const auto json = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"acpi_path\":\"\\\\_SB_.PC00.PEG1.PEGP\"") != std::string::npos);
+}
+
 TEST_CASE("gpu status reports device holders as busy") {
     const CliEnv env;
     const auto sysfs = makeGpuSysfs(env.dir.path / "holder", "0x1002", false, false, false);

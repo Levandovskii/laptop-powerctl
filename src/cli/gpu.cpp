@@ -158,8 +158,6 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                                                draw.moduleLoaded ? laptop_powerctl::COLOR_YELLOW
                                                                  : laptop_powerctl::COLOR_GREEN));
     }
-    if (!device.acpiPath.empty())
-        std::println("acpi: {}", device.acpiPath);
     const bool pinned = laptop_powerctl::gpuPinned(paths);
     std::println("pinned: {}",
                  laptop_powerctl::paintOut(pinned ? "yes" : "no",

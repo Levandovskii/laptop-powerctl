@@ -13,6 +13,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   appear only in `config show` as defaults, so an upgraded configuration
   silently kept old behaviour.
 
+### Changed
+
+- The human output no longer prints the ACPI namespace path of the dGPU;
+  `gpu status --json` keeps `acpi_path`.
+
 ### Fixed
 
 - `gpu off` resumes a runtime-suspended GPU before unloading, so a driver-loaded
