@@ -185,11 +185,13 @@ them is fully usable.
 laptop-powerctl charge            # device: BAT0 / limit: 80% / start: 75%
 laptop-powerctl charge set 80     # percent threshold through the helper
 laptop-powerctl charge set on     # Lenovo conservation mode on
-laptop-powerctl charge --json     # {"device":"BAT0","limit":80,"start":75, ...}
+laptop-powerctl charge --json     # JSON: device, limit, start, conservation
 ```
 
-`charge set` is transient: the next `policy apply` restores `CHARGE_LIMIT` and
-`CONSERVATION_MODE`. The start threshold is shown but never written.
+`policy apply` enforces `CHARGE_LIMIT` and `CONSERVATION_MODE` whenever they are
+not `keep`/`auto`; with `keep` or `auto` it leaves the current firmware value
+alone, so a one-off `charge set` stays until another tool changes it. The start
+threshold is shown but never written.
 
 ## Hooks
 

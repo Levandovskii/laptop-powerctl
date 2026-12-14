@@ -64,8 +64,8 @@ const std::vector<CommandHelp>& commandTable() {
                 "auto, on or off for the Lenovo/ideapad conservation_mode attribute, which sets a "
                 "fixed EC limit instead of a percentage. Not every laptop exposes either. charge "
                 "shows the start threshold when the firmware has one; charge set writes through "
-                "laptop-powerctl-helper and is transient, so the next policy apply restores the "
-                "configured values.",
+                "laptop-powerctl-helper, and policy apply enforces the configured values when "
+                "they are not keep or auto, otherwise it leaves the firmware value alone.",
             .examples =
                 {
                     "laptop-powerctl charge",

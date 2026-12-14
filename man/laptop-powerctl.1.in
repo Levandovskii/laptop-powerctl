@@ -210,13 +210,22 @@ write
 .I conservation_mode
 through
 .BR "laptop-powerctl-helper conservation-set" .
-Both need the helper installed setuid; the start threshold is never written. Either write is
-transient: the next
+Both need the helper installed setuid; the start threshold is never written.
 .B policy apply
-restores
+enforces
 .B CHARGE_LIMIT
 and
-.BR CONSERVATION_MODE .
+.B CONSERVATION_MODE
+when they are not
+.B keep
+or
+.BR auto ;
+with
+.B keep
+or
+.B auto
+it leaves the current firmware value alone, so a one-off change stays until another tool
+changes it.
 With
 .B \-\-dry-run
 the action is printed and nothing is called. The confirmation is suppressed by
@@ -341,7 +350,7 @@ standard error. Field names are stable:
 .IR source ", " capacity ", " state ", " charging ", " profile ", " gpu.state ", " gpu.power ", " gpu.method ", " charge_types ", " charge_type
 .TP
 .B policy show
-.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " ac_brightness ", " battery_brightness ", " backlight ", " charge_limit ", " hook_timeout
+.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " ac_brightness ", " battery_brightness ", " backlight ", " charge_limit ", " conservation_mode ", " hook_timeout
 .TP
 .B charge
 .IR device ", " limit ", " start ", " conservation ", " conservation_device .
@@ -456,7 +465,9 @@ is read and shown by
 .B charge
 but never written; use
 .B charge set
-for a one-off change, which the next policy application overwrites.
+for a one-off change, which
+.B policy apply
+overwrites when this key is set.
 .TP
 .B CONSERVATION_MODE\fR (auto)
 Lenovo/ideapad battery conservation for every source: the firmware sets a fixed limit in the
