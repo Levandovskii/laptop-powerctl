@@ -614,6 +614,11 @@ TEST_CASE("helper usb autosuspend device rejects a path in the name") {
     const auto result = laptop_powerctl::helperUsbAutosuspendDevice(paths, "../etc/shadow");
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Invalid);
+    for (const auto* name : {".", "..", ".hidden"}) {
+        const auto rejected = laptop_powerctl::helperUsbAutosuspendDevice(paths, name);
+        REQUIRE_FALSE(rejected.has_value());
+        REQUIRE(rejected.error() == laptop_powerctl::Error::Invalid);
+    }
 }
 
 TEST_CASE("helper usb autosuspend device tolerates a vanished device") {

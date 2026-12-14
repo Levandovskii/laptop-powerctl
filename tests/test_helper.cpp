@@ -654,6 +654,23 @@ TEST_CASE("helper gpu on keeps the record when the device cannot be resumed") {
     REQUIRE(std::filesystem::exists(record));
 }
 
+TEST_CASE("helper gpu load uses the configured modprobe path") {
+    PowerTree tree;
+    auto paths = tree.paths();
+    const auto log = tree.root / "modprobe.log";
+    writeScript(tree.root / "modprobe",
+                std::string{"#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MODPROBE_LOG\"\n"
+                            "mkdir -p \""} +
+                    tree.sys.string() + "/module/$1\"\n");
+    paths.modprobePath = tree.root / "modprobe";
+    setenv("MODPROBE_LOG", log.string().c_str(), 1);
+
+    const auto result = laptop_powerctl::helperGpuLoad(paths);
+    unsetenv("MODPROBE_LOG");
+    REQUIRE(result.has_value());
+    REQUIRE(readText(log) == "nvidia_drm\nnvidia_uvm\n");
+}
+
 TEST_CASE("helper gpu off wakes a runtime-suspended gpu before unloading") {
     PowerTree tree;
     std::filesystem::create_directories(tree.sys / "module/nvidia_drm");
@@ -1005,4 +1022,16 @@ TEST_CASE("helper rejects extra arguments") {
     if (*status == 1)
         SKIP("the test user is not in the wheel or sudo group");
     REQUIRE(*status == 2);
+}
+
+TEST_CASE("helper rejects an invalid usb autosuspend value") {
+    for (const auto* value : {"off", "1", "AUTO", "auto "}) {
+        const std::vector<std::string> command{
+            LAPTOP_POWERCTL_HELPER_BINARY, "usb-autosuspend", value};
+        const auto status = laptop_powerctl::runCommandStatus(command);
+        REQUIRE(status.has_value());
+        if (*status == 1)
+            SKIP("the test user is not in the wheel or sudo group");
+        REQUIRE(*status == 2);
+    }
 }

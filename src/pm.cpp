@@ -52,7 +52,6 @@ constexpr PmKnob KNOB_USB_CHARGING{
 };
 constexpr std::array KNOBS{KNOB_AUDIO, KNOB_WIFI, KNOB_USB_CHARGING};
 
-constexpr std::string_view MODPROBE{"modprobe"};
 constexpr auto MODPROBE_TIMEOUT = std::chrono::milliseconds{30000};
 
 std::expected<void, Error> modprobeRun(const std::vector<std::string>& args) {
@@ -658,7 +657,7 @@ std::expected<void, Error> helperGpuLoad(const GpuPaths& paths) {
     for (const auto& name : loadOrder()) {
         if (sysfsExists(paths.sysfsRoot, "module/" + name))
             continue;
-        const auto result = modprobeRun({std::string{MODPROBE}, name});
+        const auto result = modprobeRun({paths.modprobePath.string(), name});
         if (!result) {
             std::println(stderr, "cannot load {}", name);
             return result;
@@ -806,7 +805,7 @@ std::expected<void, Error> helperUsbAutosuspendClear(const GpuPaths& paths) {
 namespace {
 
 bool usbDeviceNameValid(std::string_view name) {
-    if (name.empty() || name.size() > 64)
+    if (name.empty() || name.size() > 64 || name.front() == '.')
         return false;
     return std::ranges::all_of(name, [](char symbol) {
         return std::isalnum(static_cast<unsigned char>(symbol)) != 0 || symbol == '.' ||

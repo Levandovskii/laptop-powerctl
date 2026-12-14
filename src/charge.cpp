@@ -35,7 +35,7 @@ bool percentValue(int value) {
 }
 
 bool nameValid(std::string_view name, std::string_view extra) {
-    if (name.empty() || name.size() > MAX_NAME_LENGTH)
+    if (name.empty() || name.size() > MAX_NAME_LENGTH || name.front() == '.')
         return false;
     return std::ranges::all_of(name, [extra](char symbol) {
         return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') ||

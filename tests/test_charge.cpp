@@ -159,6 +159,9 @@ TEST_CASE("charge names accept the sysfs alphabet") {
     REQUIRE_FALSE(laptop_powerctl::chargeNameValid(""));
     REQUIRE_FALSE(laptop_powerctl::chargeNameValid("BAT/0"));
     REQUIRE_FALSE(laptop_powerctl::chargeNameValid(std::string(65, 'B')));
+    REQUIRE_FALSE(laptop_powerctl::chargeNameValid("."));
+    REQUIRE_FALSE(laptop_powerctl::chargeNameValid(".."));
+    REQUIRE_FALSE(laptop_powerctl::chargeNameValid(".BAT0"));
 }
 
 TEST_CASE("the helper parses the charge percentage") {
@@ -169,6 +172,8 @@ TEST_CASE("the helper parses the charge percentage") {
     REQUIRE(laptop_powerctl::helperChargeSet(tree.root, "BAT0", "abc").error() ==
             laptop_powerctl::Error::Invalid);
     REQUIRE(laptop_powerctl::helperChargeSet(tree.root, "BAT0", "0").error() ==
+            laptop_powerctl::Error::Invalid);
+    REQUIRE(laptop_powerctl::helperChargeSet(tree.root, "..", "65").error() ==
             laptop_powerctl::Error::Invalid);
 }
 
@@ -190,6 +195,9 @@ TEST_CASE("the conservation device reports the platform attribute") {
     REQUIRE_FALSE(laptop_powerctl::conservationNameValid(""));
     REQUIRE_FALSE(laptop_powerctl::conservationNameValid("VPC/2004"));
     REQUIRE_FALSE(laptop_powerctl::conservationNameValid(std::string(65, 'V')));
+    REQUIRE_FALSE(laptop_powerctl::conservationNameValid("."));
+    REQUIRE_FALSE(laptop_powerctl::conservationNameValid(".."));
+    REQUIRE_FALSE(laptop_powerctl::conservationNameValid(".ideapad"));
 }
 
 TEST_CASE("a machine without a conservation device is unsupported") {
@@ -228,5 +236,9 @@ TEST_CASE("the helper maps on and off to the conservation flag") {
     REQUIRE(laptop_powerctl::helperConservationSet(tree.root, "VPC2004:00", "1").error() ==
             laptop_powerctl::Error::Invalid);
     REQUIRE(laptop_powerctl::helperConservationSet(tree.root, "VPC2004:00", "").error() ==
+            laptop_powerctl::Error::Invalid);
+    REQUIRE(laptop_powerctl::helperConservationSet(tree.root, "..", "on").error() ==
+            laptop_powerctl::Error::Invalid);
+    REQUIRE(laptop_powerctl::helperConservationSet(tree.root, ".", "on").error() ==
             laptop_powerctl::Error::Invalid);
 }

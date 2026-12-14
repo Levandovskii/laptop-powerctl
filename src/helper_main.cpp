@@ -87,7 +87,15 @@ int handleGpuRuntimePm(Arguments arguments, const laptop_powerctl::GpuPaths& pat
     return result ? 0 : exitCodeFor(result.error());
 }
 
+int validateUsbAutosuspend(Arguments arguments) {
+    if (arguments[0] != "auto" && arguments[0] != "on")
+        return 2;
+    return 0;
+}
+
 int handleUsbAutosuspend(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    if (validateUsbAutosuspend(arguments) != 0)
+        return 2;
     const auto result = laptop_powerctl::helperUsbAutosuspend(paths, arguments[0] == "auto");
     return result ? 0 : exitCodeFor(result.error());
 }
@@ -135,6 +143,7 @@ struct Operation {
     std::size_t argumentCount;
     int (*run)(Arguments, const laptop_powerctl::GpuPaths&);
     bool mutating;
+    int (*validate)(Arguments){nullptr};
 };
 
 constexpr Operation OP_GPU_OFF{
@@ -190,6 +199,7 @@ constexpr Operation OP_USB_AUTOSUSPEND{
     .argumentCount = 1,
     .run = handleUsbAutosuspend,
     .mutating = true,
+    .validate = validateUsbAutosuspend,
 };
 constexpr Operation OP_USB_AUTOSUSPEND_DEVICE{
     .name = "usb-autosuspend-device",
@@ -271,6 +281,14 @@ int main(int argc, char** argv) {
         std::array<std::string_view, 2> storage{};
         for (std::size_t index = 0; index < provided; ++index)
             storage[index] = argv[index + 2];
+        const Arguments operationArguments{storage.data(), provided};
+        if (operation.validate != nullptr) {
+            const int code = operation.validate(operationArguments);
+            if (code != 0) {
+                printUsage(argv[0]);
+                return code;
+            }
+        }
         int lockDescriptor = -1;
         if (operation.mutating) {
             const auto lock = laptop_powerctl::helperLockAcquire(paths.runDir);
@@ -288,8 +306,7 @@ int main(int argc, char** argv) {
             }
             lockDescriptor = *lock;
         }
-        const int status =
-            operation.run(std::span<const std::string_view>{storage.data(), provided}, paths);
+        const int status = operation.run(operationArguments, paths);
         if (lockDescriptor >= 0)
             ::close(lockDescriptor);
         return status;
