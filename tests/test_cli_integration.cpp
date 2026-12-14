@@ -750,6 +750,99 @@ TEST_CASE("watch status json reports both states") {
     REQUIRE(unknown->status == 2);
 }
 
+TEST_CASE("cli rejects irrelevant and extra arguments") {
+    const CliEnv env;
+    const auto reject = [&](std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), {"--config", env.config.string()});
+        const auto output = env.run(arguments);
+        REQUIRE(output.has_value());
+        REQUIRE(output->status == 2);
+    };
+
+    reject({"policy", "show", "--dry-run"});
+    const auto show = env.run(
+        {"--config", env.config.string(), "policy", "show", "--source", "battery", "--json"});
+    REQUIRE(show.has_value());
+    REQUIRE(show->status == 0);
+    const auto apply = env.run({"--config",
+                                env.config.string(),
+                                "--root",
+                                env.sysType.string(),
+                                "policy",
+                                "apply",
+                                "--source",
+                                "battery",
+                                "--dry-run",
+                                "--json"});
+    REQUIRE(apply.has_value());
+    REQUIRE(apply->status == 0);
+
+    reject({"config", "path", "--json"});
+    reject({"config", "path", "extra"});
+    reject({"config", "validate", "--json"});
+    reject({"config", "validate", "extra"});
+    const auto configShow = env.run({"--config", env.config.string(), "config", "show", "--json"});
+    REQUIRE(configShow.has_value());
+    REQUIRE(configShow->status == 0);
+    REQUIRE(env.run({"config", "path"})->status == 0);
+    const auto validate = env.run({"--config", "tests/fixtures/system.conf", "config", "validate"});
+    REQUIRE(validate.has_value());
+    REQUIRE(validate->status == 0);
+
+    reject({"gpu", "status", "--dry-run"});
+    reject({"gpu", "status", "extra"});
+    reject({"gpu", "pin", "on", "off"});
+    reject({"gpu", "pin", "on", "--json"});
+    reject({"gpu", "pin", "on", "--dry-run"});
+    reject({"gpu", "pin", "--json"});
+    reject({"gpu", "pin"});
+    const auto gpuStatus = env.run({"--config",
+                                    env.config.string(),
+                                    "--root",
+                                    env.sysType.string(),
+                                    "gpu",
+                                    "status",
+                                    "--json"});
+    REQUIRE(gpuStatus.has_value());
+    REQUIRE(gpuStatus->status == 0);
+    for (const auto* subcommand : {"on", "off", "load", "unload"}) {
+        for (const auto* option : {"--json", "--dry-run"}) {
+            const auto output = env.run({"--config",
+                                         env.config.string(),
+                                         "--root",
+                                         env.sysType.string(),
+                                         "gpu",
+                                         subcommand,
+                                         option});
+            REQUIRE(output.has_value());
+            REQUIRE(output->status == 0);
+        }
+        const auto both = env.run({"--config",
+                                   env.config.string(),
+                                   "--root",
+                                   env.sysType.string(),
+                                   "gpu",
+                                   subcommand,
+                                   "--dry-run",
+                                   "--json"});
+        REQUIRE(both.has_value());
+        REQUIRE(both->status == 0);
+    }
+    const auto gpuPin = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", "pin", "on"});
+    REQUIRE(gpuPin.has_value());
+    REQUIRE(gpuPin->status == 0);
+
+    reject({"version", "unexpected"});
+    REQUIRE(env.run({"version"})->status == 0);
+    reject({"help", "status", "unexpected"});
+    REQUIRE(env.run({"help", "status"})->status == 0);
+
+    reject({"watch", "--once", "reload"});
+    reject({"watch", "reload", "--once"});
+    REQUIRE(env.run({"watch", "status"})->status == 0);
+}
+
 TEST_CASE("gpu status json reports draw") {
     const CliEnv env;
     const auto bin = env.dir.path / "bin";

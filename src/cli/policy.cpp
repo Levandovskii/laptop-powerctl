@@ -34,7 +34,7 @@ int commandPolicy(const Globals& globals,
         const std::string_view current = arguments[index];
         if (current == "--json") {
             json = true;
-        } else if (current == "--dry-run") {
+        } else if (current == "--dry-run" && subcommand == "apply") {
             dryRun = true;
         } else if (current == "--source" && index + 1 < arguments.size()) {
             sourceName = arguments[++index];

@@ -89,6 +89,11 @@ int helpCommand(std::span<const std::string_view> arguments, std::string_view pr
         laptop_powerctl::cli::printUsage(stdout, program);
         return 0;
     }
+    if (arguments.size() > 1) {
+        std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments[1]);
+        std::println(stderr, "usage: {} help [command]", program);
+        return 2;
+    }
     if (laptop_powerctl::cli::findCommand(arguments.front()) != nullptr) {
         laptop_powerctl::cli::printCommandHelp(stdout, arguments.front());
         return 0;
@@ -136,6 +141,12 @@ int dispatch(const Invocation& invocation, std::string_view program) {
     if (invocation.command == "help")
         return helpCommand(arguments, program);
     if (invocation.command == "version") {
+        if (!arguments.empty()) {
+            std::println(
+                stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments.front());
+            std::println(stderr, "usage: {} version", program);
+            return 2;
+        }
         std::println("laptop-powerctl {}", LAPTOP_POWERCTL_VERSION);
         return 0;
     }

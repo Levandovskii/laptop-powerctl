@@ -60,24 +60,31 @@ int commandConfig(const laptop_powerctl::Config& config,
         return 2;
     }
     const std::string_view subcommand = arguments.front();
+    if (subcommand != "show" && subcommand != "path" && subcommand != "validate") {
+        std::println(
+            stderr, "laptop-powerctl: error: unknown config subcommand \"{}\"", subcommand);
+        return 2;
+    }
     bool json{false};
-    for (std::size_t index = 1; index < arguments.size(); ++index) {
-        if (arguments[index] == "--json") {
-            json = true;
-        } else {
-            std::println(
-                stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments[index]);
-            return 2;
+    if (subcommand == "show") {
+        for (std::size_t index = 1; index < arguments.size(); ++index) {
+            if (arguments[index] == "--json") {
+                json = true;
+            } else {
+                std::println(
+                    stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments[index]);
+                return 2;
+            }
         }
+    } else if (arguments.size() > 1) {
+        std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments[1]);
+        return 2;
     }
     if (subcommand == "show")
         return configShow(config, json);
     if (subcommand == "path")
         return configPath();
-    if (subcommand == "validate")
-        return configValidate(config);
-    std::println(stderr, "laptop-powerctl: error: unknown config subcommand \"{}\"", subcommand);
-    return 2;
+    return configValidate(config);
 }
 
 }

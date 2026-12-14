@@ -29,12 +29,17 @@ int parseGpuOptions(std::span<const std::string_view> arguments,
                     GpuOptions& options) {
     for (std::size_t index = 1; index < arguments.size(); ++index) {
         const std::string_view current = arguments[index];
-        if (current == "--json") {
+        if (subcommand == "pin") {
+            if (options.pinAction.empty() && (current == "on" || current == "off")) {
+                options.pinAction = current;
+            } else {
+                std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", current);
+                return 2;
+            }
+        } else if (current == "--json") {
             options.json = true;
-        } else if (current == "--dry-run") {
+        } else if (current == "--dry-run" && subcommand != "status") {
             options.dryRun = true;
-        } else if (subcommand == "pin") {
-            options.pinAction = current;
         } else {
             std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", current);
             return 2;
@@ -393,14 +398,8 @@ int commandGpu(const Globals& globals,
         return gpuPower(paths, config, subcommand, options.dryRun, options.json);
     if (subcommand == "load" || subcommand == "unload")
         return gpuModules(paths, config, subcommand, options.dryRun, options.json);
-    if (subcommand == "pin") {
-        if (options.dryRun) {
-            std::println(stderr, "laptop-powerctl: error: --dry-run is not supported for gpu pin");
-            std::println(stderr, "usage: {} gpu pin on|off", program);
-            return 2;
-        }
+    if (subcommand == "pin")
         return gpuPin(paths, options.pinAction, program);
-    }
     std::println(stderr, "laptop-powerctl: error: unknown gpu subcommand \"{}\"", subcommand);
     return 2;
 }

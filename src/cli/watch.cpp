@@ -43,21 +43,27 @@ int commandWatch(const Globals& globals,
         }
         return 0;
     }
+    if (!arguments.empty() && arguments.front() == "reload") {
+        if (arguments.size() > 1) {
+            std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", arguments[1]);
+            std::println(stderr, "usage: {} watch [--once] | watch reload", program);
+            return 2;
+        }
+        const auto lockPath = laptop_powerctl::watchLockPath();
+        if (!lockPath)
+            return reportError(lockPath.error(), "cannot resolve the watch lock path");
+        const auto result = laptop_powerctl::watchReload(*lockPath);
+        if (!result) {
+            if (result.error() == laptop_powerctl::Error::NotFound)
+                return reportError(result.error(), "no running watch instance");
+            return reportError(result.error(), "cannot signal the watch instance");
+        }
+        return 0;
+    }
     bool once{false};
     for (const auto& current : arguments) {
         if (current == "--once") {
             once = true;
-        } else if (current == "reload") {
-            const auto lockPath = laptop_powerctl::watchLockPath();
-            if (!lockPath)
-                return reportError(lockPath.error(), "cannot resolve the watch lock path");
-            const auto result = laptop_powerctl::watchReload(*lockPath);
-            if (!result) {
-                if (result.error() == laptop_powerctl::Error::NotFound)
-                    return reportError(result.error(), "no running watch instance");
-                return reportError(result.error(), "cannot signal the watch instance");
-            }
-            return 0;
         } else {
             std::println(stderr, "laptop-powerctl: error: unknown argument \"{}\"", current);
             std::println(stderr, "usage: {} watch [--once] | watch reload", program);
