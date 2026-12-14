@@ -423,6 +423,8 @@ to Y on battery. Off by default because it adds latency.
 Set
 .I power/control
 to auto on battery for every USB device. Off by default because some input devices wake slowly.
+Devices plugged in after the policy was applied receive the same value through the installed udev
+rule.
 .TP
 .B COLOR\fR (auto)
 Colour mode: auto, always or never. Precedence: command line, then this key, then auto.

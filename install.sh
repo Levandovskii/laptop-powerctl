@@ -97,6 +97,13 @@ report_boot_service() {
     return 0
 }
 
+reload_udev_rules() {
+    [ "$DRY_RUN" -eq 0 ] || return 0
+    [ -z "$DESTDIR" ] || return 0
+    command -v udevadm >/dev/null 2>&1 || return 0
+    udevadm control --reload-rules 2>/dev/null || :
+}
+
 config_missing_keys() {
     sample=$1
     config=$2
@@ -214,6 +221,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
             rm -f "$target"
         fi
     done < "$MANIFEST"
+    reload_udev_rules
     for file in \
         "$DESTDIR$PREFIX/bin/lpctl" \
         "$DESTDIR$PREFIX/share/bash-completion/completions/lpctl" \
@@ -281,6 +289,15 @@ else
     run "$CMAKE" --install "$BUILD_DIR" --prefix "$PREFIX"
 fi
 
+RULE="$DESTDIR$PREFIX/lib/udev/rules.d/90-laptop-powerctl-usb.rules"
+if [ -f "$RULE" ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "would set the usb helper path in $RULE"
+    else
+        sed -i 's|^RUN+=.*laptop-powerctl-helper.*$|RUN+="'"$PREFIX"'/bin/laptop-powerctl-helper usb-autosuspend-device %k"|' "$RULE"
+    fi
+fi
+
 TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}
 if [ "$TARGET_USER" = "root" ]; then
     TARGET_USER=
@@ -339,6 +356,8 @@ if [ -n "$DESTDIR" ]; then
     echo "Staged under $DESTDIR. Set root:<wheel|sudo> and mode 4750 on $PREFIX/bin/laptop-powerctl-helper; no user configuration was touched."
     exit 0
 fi
+
+reload_udev_rules
 
 echo
 echo "Installed laptop-powerctl in $PREFIX."

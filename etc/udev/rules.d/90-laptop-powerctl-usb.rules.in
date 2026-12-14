@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", RUN+="@LAPTOP_POWERCTL_HELPER@ usb-autosuspend-device %k"

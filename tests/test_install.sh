@@ -35,6 +35,9 @@ SYSTEMD_UNIT="$STAGE$CMAKE_PREFIX/lib/systemd/system/laptop-powerctl-boot.servic
 test -f "$SYSTEMD_UNIT"
 grep -qF "ExecStart=$CMAKE_PREFIX/bin/laptop-powerctl policy apply --source auto" "$SYSTEMD_UNIT"
 grep -qF 'udevadm settle' "$SYSTEMD_UNIT"
+UDEV_RULE="$STAGE$CMAKE_PREFIX/lib/udev/rules.d/90-laptop-powerctl-usb.rules"
+test -f "$UDEV_RULE"
+grep -qF "RUN+=\"$CMAKE_PREFIX/bin/laptop-powerctl-helper usb-autosuspend-device %k\"" "$UDEV_RULE"
 INIT_SCRIPT="$STAGE/etc/init.d/laptop-powerctl-boot"
 test -x "$INIT_SCRIPT"
 sh -n "$INIT_SCRIPT"
@@ -73,6 +76,7 @@ test ! -e "$STAGE/usr/local/bin/lpctl"
 test ! -e "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 test ! -e "$STAGE/etc/init.d/laptop-powerctl-boot"
 test ! -e "$SYSTEMD_UNIT"
+test ! -e "$UDEV_RULE"
 test -f "$STAGE/etc/laptop-powerctl.conf"
 
 sh "$SRC_DIR/install.sh" --uninstall --purge --destdir "$STAGE" --build-dir "$BUILD_DIR" >/dev/null

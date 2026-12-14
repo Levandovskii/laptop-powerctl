@@ -738,26 +738,55 @@ helperPmSet(const std::filesystem::path& sysfsRoot, std::string_view key, std::s
     return std::unexpected(Error::Invalid);
 }
 
-std::expected<void, Error> helperUsbAutosuspend(const std::filesystem::path& sysfsRoot,
-                                                bool autosuspend) {
+std::expected<void, Error> helperUsbAutosuspend(const GpuPaths& paths, bool autosuspend) {
     const std::string value = autosuspend ? "auto" : "on";
-    const auto devices = sysfsRoot / "bus/usb/devices";
-    std::error_code error;
-    std::filesystem::directory_iterator iterator{devices, error};
-    if (error)
-        return {};
     bool failures{false};
-    for (const auto& entry : iterator) {
-        const auto relative =
-            std::filesystem::path{"bus/usb/devices"} / entry.path().filename() / "power/control";
-        if (!sysfsExists(sysfsRoot, relative.string()))
-            continue;
-        if (!writeSysfs(sysfsRoot, relative.string(), value)) {
-            std::println(stderr, "cannot write {}", relative.string());
-            failures = true;
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{paths.sysfsRoot / "bus/usb/devices", error};
+    if (!error) {
+        for (const auto& entry : iterator) {
+            const auto relative = std::filesystem::path{"bus/usb/devices"} /
+                                  entry.path().filename() / "power/control";
+            if (!sysfsExists(paths.sysfsRoot, relative.string()))
+                continue;
+            if (!writeSysfs(paths.sysfsRoot, relative.string(), value)) {
+                std::println(stderr, "cannot write {}", relative.string());
+                failures = true;
+            }
         }
     }
+    std::error_code directoryError;
+    std::filesystem::create_directories(paths.runDir, directoryError);
+    if (directoryError || !writeSysfs(paths.runDir, "usb-autosuspend", value))
+        return std::unexpected(Error::Io);
     return failures ? std::unexpected(Error::Io) : std::expected<void, Error>{};
+}
+
+namespace {
+
+bool usbDeviceNameValid(std::string_view name) {
+    if (name.empty() || name.size() > 64)
+        return false;
+    return std::ranges::all_of(name, [](char symbol) {
+        return std::isalnum(static_cast<unsigned char>(symbol)) != 0 || symbol == '.' ||
+               symbol == '_' || symbol == ':' || symbol == '-';
+    });
+}
+
+}
+
+std::expected<void, Error> helperUsbAutosuspendDevice(const GpuPaths& paths,
+                                                      std::string_view name) {
+    if (!usbDeviceNameValid(name))
+        return std::unexpected(Error::Invalid);
+    const auto state = readSysfs(paths.runDir, "usb-autosuspend");
+    if (!state || (*state != "auto" && *state != "on"))
+        return {};
+    const auto relative =
+        std::filesystem::path{"bus/usb/devices"} / std::string{name} / "power/control";
+    if (!sysfsExists(paths.sysfsRoot, relative.string()))
+        return {};
+    return writeSysfs(paths.sysfsRoot, relative.string(), *state);
 }
 
 }

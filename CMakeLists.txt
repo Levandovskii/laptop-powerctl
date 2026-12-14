@@ -45,6 +45,13 @@ configure_file(
     @ONLY
 )
 
+set(LAPTOP_POWERCTL_HELPER "${CMAKE_INSTALL_FULL_BINDIR}/laptop-powerctl-helper")
+configure_file(
+    etc/udev/rules.d/90-laptop-powerctl-usb.rules.in
+    ${CMAKE_BINARY_DIR}/udev/90-laptop-powerctl-usb.rules
+    @ONLY
+)
+
 add_library(laptop-powerctl_core STATIC
     src/error.cpp
     src/config.cpp
@@ -182,6 +189,8 @@ install(FILES "${CMAKE_BINARY_DIR}/init.d/laptop-powerctl-boot"
             WORLD_READ WORLD_EXECUTE)
 install(FILES "${CMAKE_BINARY_DIR}/systemd/laptop-powerctl-boot.service"
         DESTINATION lib/systemd/system)
+install(FILES "${CMAKE_BINARY_DIR}/udev/90-laptop-powerctl-usb.rules"
+        DESTINATION lib/udev/rules.d)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"

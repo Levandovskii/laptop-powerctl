@@ -26,8 +26,8 @@ void printUsage(std::string_view program) {
     std::println(
         stderr,
         "usage: {} gpu-off|gpu-on|gpu-unload|gpu-load|gpu-pm <auto|on>|pm-set <key> <value>|"
-        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|cpu-power|"
-        "brightness-set <name> <percent>",
+        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|"
+        "usb-autosuspend-device <name>|cpu-power|brightness-set <name> <percent>",
         program);
 }
 
@@ -85,8 +85,12 @@ int handleGpuRuntimePm(Arguments arguments, const laptop_powerctl::GpuPaths& pat
 }
 
 int handleUsbAutosuspend(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
-    const auto result =
-        laptop_powerctl::helperUsbAutosuspend(paths.sysfsRoot, arguments[0] == "auto");
+    const auto result = laptop_powerctl::helperUsbAutosuspend(paths, arguments[0] == "auto");
+    return result ? 0 : exitCodeFor(result.error());
+}
+
+int handleUsbAutosuspendDevice(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    const auto result = laptop_powerctl::helperUsbAutosuspendDevice(paths, arguments[0]);
     return result ? 0 : exitCodeFor(result.error());
 }
 
@@ -166,6 +170,12 @@ constexpr Operation OP_USB_AUTOSUSPEND{
     .run = handleUsbAutosuspend,
     .mutating = true,
 };
+constexpr Operation OP_USB_AUTOSUSPEND_DEVICE{
+    .name = "usb-autosuspend-device",
+    .argumentCount = 1,
+    .run = handleUsbAutosuspendDevice,
+    .mutating = true,
+};
 constexpr Operation OP_CPU_POWER{
     .name = "cpu-power",
     .argumentCount = 0,
@@ -188,6 +198,7 @@ constexpr std::array OPERATIONS{
     OP_PROFILE_SET,
     OP_PPD_ACTION,
     OP_USB_AUTOSUSPEND,
+    OP_USB_AUTOSUSPEND_DEVICE,
     OP_CPU_POWER,
     OP_BRIGHTNESS_SET,
 };
