@@ -153,6 +153,8 @@ TEST_CASE("notification is skipped silently without a session bus") {
 }
 
 TEST_CASE("notification passes the summary and body to notify-send") {
+    if (::geteuid() == 0)
+        SKIP("notifications are unavailable to root");
     const TempDir dir;
     const auto log = dir.path / "notify.log";
     writeScript(dir.path / "bin" / "notify-send",
@@ -168,6 +170,8 @@ TEST_CASE("notification passes the summary and body to notify-send") {
 }
 
 TEST_CASE("notification reports a failing notify-send") {
+    if (::geteuid() == 0)
+        SKIP("notifications are unavailable to root");
     const TempDir dir;
     writeScript(dir.path / "bin" / "notify-send", "exit 1\n");
     const PathGuard path{dir.path / "bin"};
@@ -179,6 +183,8 @@ TEST_CASE("notification reports a failing notify-send") {
 }
 
 TEST_CASE("notification is unavailable without notify-send") {
+    if (::geteuid() == 0)
+        SKIP("notifications are unavailable to root");
     const TempDir dir;
     const PathGuard path{dir.path};
     const EnvGuard bus{"DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/test-bus"};
