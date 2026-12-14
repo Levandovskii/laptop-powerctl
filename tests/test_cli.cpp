@@ -327,6 +327,57 @@ TEST_CASE("completion lists every command") {
     REQUIRE_FALSE(laptop_powerctl::completion("tcsh").has_value());
 }
 
+TEST_CASE("completion scripts advertise the supported options") {
+    const auto bash = laptop_powerctl::completion("bash");
+    REQUIRE(bash.has_value());
+    REQUIRE(bash->find("completion) COMPREPLY=( $(compgen -W \"bash zsh fish\"") !=
+            std::string::npos);
+    REQUIRE(bash->find("--json --dry-run --source") != std::string::npos);
+    REQUIRE(bash->find("policy) COMPREPLY=( $(compgen -W \"apply show $options\"") !=
+            std::string::npos);
+    REQUIRE(bash->find("watch) COMPREPLY=( $(compgen -W \"status reload --once --json\"") !=
+            std::string::npos);
+
+    const auto zsh = laptop_powerctl::completion("zsh");
+    REQUIRE(zsh.has_value());
+    const auto policyStart = zsh->find("_laptop_powerctl_policy()");
+    const auto policyEnd = zsh->find("_laptop_powerctl_gpu()");
+    REQUIRE(policyStart != std::string::npos);
+    REQUIRE(policyEnd != std::string::npos);
+    REQUIRE(policyEnd > policyStart);
+    const std::string policy = zsh->substr(policyStart, policyEnd - policyStart);
+    const auto applyStart = policy.find("apply)");
+    const auto showStart = policy.find("show)");
+    REQUIRE(applyStart != std::string::npos);
+    REQUIRE(showStart != std::string::npos);
+    REQUIRE(showStart > applyStart);
+    const std::string apply = policy.substr(applyStart, showStart - applyStart);
+    const std::string show = policy.substr(showStart);
+    REQUIRE(apply.find("'--source=") != std::string::npos);
+    REQUIRE(apply.find("'--dry-run[") != std::string::npos);
+    REQUIRE(apply.find("'--json[print JSON]'") != std::string::npos);
+    REQUIRE(show.find("'--source=") != std::string::npos);
+    REQUIRE(show.find("'--json[print JSON]'") != std::string::npos);
+    const auto watchStart = zsh->find("_laptop_powerctl_watch()");
+    const auto watchEnd = zsh->find("_laptop_powerctl_config()");
+    REQUIRE(watchStart != std::string::npos);
+    REQUIRE(watchEnd != std::string::npos);
+    REQUIRE(watchEnd > watchStart);
+    const std::string watch = zsh->substr(watchStart, watchEnd - watchStart);
+    REQUIRE(watch.find("status) _arguments '--json[print JSON]'") != std::string::npos);
+
+    const auto fish = laptop_powerctl::completion("fish");
+    REQUIRE(fish.has_value());
+    REQUIRE(fish->find("__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from "
+                       "apply' -l json") != std::string::npos);
+    REQUIRE(fish->find("__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from "
+                       "show' -l json") != std::string::npos);
+    REQUIRE(fish->find("__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from "
+                       "show' -l source") != std::string::npos);
+    REQUIRE(fish->find("__fish_seen_subcommand_from watch; and __fish_seen_subcommand_from "
+                       "status' -l json") != std::string::npos);
+}
+
 TEST_CASE("man page lists every helper operation") {
     std::ifstream man{LAPTOP_POWERCTL_MAN_PAGE};
     const std::string text{std::istreambuf_iterator<char>{man}, std::istreambuf_iterator<char>{}};

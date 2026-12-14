@@ -88,11 +88,12 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "-- \"$cur\") ) ;;\n"
                "        hook) COMPREPLY=( $(compgen -W \"list run ac battery\" -- \"$cur\") ) "
                ";;\n"
-               "        watch) COMPREPLY=( $(compgen -W \"status reload --once\" -- \"$cur\") ) "
-               ";;\n"
+               "        watch) COMPREPLY=( $(compgen -W \"status reload --once --json\" -- "
+               "\"$cur\") ) ;;\n"
                "        config) COMPREPLY=( $(compgen -W \"show path validate --json\" -- "
                "\"$cur\") ) ;;\n"
-               "        completion) COMPREPLY=( $(compgen -W \"bash zsh\" -- \"$cur\") ) ;;\n"
+               "        completion) COMPREPLY=( $(compgen -W \"bash zsh fish\" -- \"$cur\") ) "
+               ";;\n"
                "        help) COMPREPLY=( $(compgen -W \"$commands\" -- \"$cur\") ) ;;\n"
                "        *) COMPREPLY=( $(compgen -W \"$subcommands $options\" -- \"$cur\") ) ;;\n"
                "    esac\n"
@@ -127,9 +128,13 @@ _laptop_powerctl_policy() {
             case $words[1] in
                 apply)
                     _arguments '--source=[power source]:source:(ac battery auto)' \
-                               '--dry-run[print the actions without applying]'
+                               '--dry-run[print the actions without applying]' \
+                               '--json[print JSON]'
                     ;;
-                show) _arguments '--json[print JSON]' ;;
+                show)
+                    _arguments '--source=[power source]:source:(ac battery auto)' \
+                               '--json[print JSON]'
+                    ;;
             esac
             ;;
     esac
@@ -179,6 +184,11 @@ _laptop_powerctl_watch() {
         command)
             _values 'watch command' status reload
             _arguments '--once[apply the policy once and exit]'
+            ;;
+        args)
+            case $words[1] in
+                status) _arguments '--json[print JSON]' ;;
+            esac
             ;;
     esac
 }
@@ -275,6 +285,8 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_seen_subcommand_from policy; and not __fish_seen_subcommand_from apply show' -a 'apply show' -d 'policy command'
     complete -c $cmd -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from apply' -l source -r -a 'ac battery auto' -d 'power source'
     complete -c $cmd -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from apply' -l dry-run -d 'print the actions without applying'
+    complete -c $cmd -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from apply' -l json -d 'print JSON'
+    complete -c $cmd -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from show' -l source -r -a 'ac battery auto' -d 'power source'
     complete -c $cmd -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from show' -l json -d 'print JSON'
 
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and not __fish_seen_subcommand_from status on off load unload pin run' -a 'status on off load unload pin run' -d 'gpu command'
@@ -297,6 +309,7 @@ for cmd in laptop-powerctl lpctl
 
     complete -c $cmd -n '__fish_seen_subcommand_from watch; and not __fish_seen_subcommand_from status reload' -a 'status reload' -d 'watch command'
     complete -c $cmd -n '__fish_seen_subcommand_from watch; and not __fish_seen_subcommand_from status reload' -l once -d 'apply the policy once and exit'
+    complete -c $cmd -n '__fish_seen_subcommand_from watch; and __fish_seen_subcommand_from status' -l json -d 'print JSON'
 
     complete -c $cmd -n '__fish_seen_subcommand_from config; and not __fish_seen_subcommand_from show path validate' -a 'show path validate' -d 'config command'
     complete -c $cmd -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from show' -l json -d 'print JSON'
