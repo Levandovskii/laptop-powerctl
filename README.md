@@ -251,6 +251,11 @@ it.
 pin, command and power-off around one command. See `man laptop-powerctl` for
 details.
 
+Under a running compositor the compositor keeps the DRM node open, so the final
+power-off can be refused with exit code 3 and the GPU stays on; `gpu run` is
+meant for boot, before the compositor starts, or for a session without one. The
+exit status of the command is still propagated.
+
 ## Shell completion
 
 ```sh

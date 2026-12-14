@@ -4,6 +4,31 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A udev rule plus the `/run/laptop-powerctl/usb-autosuspend` state file: a USB
+  device plugged in after the policy was applied now receives the same
+  autosuspend value instead of keeping the kernel default.
+
+### Changed
+
+- `gpu run` warns when other processes already hold the dGPU; the documentation
+  explains that under a running compositor the final power-off can be refused
+  and the GPU stays on.
+
+### Fixed
+
+- `gpu status` reports `safe_to_off` honestly for AMD under runtime PM, where a
+  bound driver is normal.
+- AMD power draw is read from the `amdgpu` hwmon node instead of a misleading
+  `unknown`.
+- `gpu load`, `gpu unload` and the helper module operations are no-ops on AMD
+  instead of manipulating the NVIDIA module stack.
+- `gpu off` under runtime PM uses the power state for the already-off shortcut,
+  so a suspended AMD device is not powered off again.
+
 ## [0.8.0] - 2026-12-14
 
 ### Added

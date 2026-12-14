@@ -91,8 +91,12 @@ and
 .BR reason ;
 safe_to_off is true only when the method is not
 .BR none ,
-no driver is bound to any function and no process holds a device node. reason is empty in that
-case, otherwise it is a short cause such as
+no process holds a device node and, for the
+.B acpi
+method, no driver is bound to any function. The
+.B runtime-pm
+method treats a bound driver as normal, because the driver suspends the device itself. reason is
+empty in that case, otherwise it is a short cause such as
 .BR no-pr3 ,
 .BR no-acpi-path ,
 .BR busy ,
@@ -133,7 +137,8 @@ the command prints the resulting state on standard output.
 .TP
 .B gpu load|unload [\-\-dry-run]
 Load or unload the NVIDIA modules only, independently of the power settings and of
-.BR GPU_OFF_METHOD .
+.BR GPU_OFF_METHOD ;
+the command is a no-op on an AMD device.
 .B gpu unload
 is refused with exit code 3 while the GPU is pinned or in use. A module that the driver itself
 refuses to release is reported with the kernel error; if no process holds the device, reboot
@@ -158,7 +163,9 @@ Resolve the power method, power the GPU on, write a process pin, run the command
 standard streams, release the pin and power the GPU off again. When no method resolves, the
 command falls back to loading the modules and unloading them afterwards. A cleanup failure is
 printed as a warning and does not change the command exit status. The exit status of the command
-is propagated.
+is propagated. Under a running compositor the compositor keeps the DRM node open, so the final
+power-off can be refused with exit code 3 and the GPU stays on; use this command from boot or
+before the compositor starts, or from a session without one.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
 started or the GPU cannot be prepared, laptop-powerctl exits with 1.
@@ -615,7 +622,13 @@ for the module-only variant, after which the device stays unavailable until
 or
 .B "gpu on"
 restores it. AMD support uses runtime PM and is experimental:
-it has not been verified on hardware.
+it has not been verified on hardware. The draw is read from the
+.B amdgpu
+hwmon node when the platform exposes one, and
+.B gpu load
+and
+.B gpu unload
+do not apply to AMD modules.
 .PP
 Changing the PPD profile needs polkit action
 .BR org.freedesktop.UPower.PowerProfiles.switch-profile
