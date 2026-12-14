@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <sys/types.h>
 #include <utility>
 #include <vector>
 
@@ -15,11 +16,14 @@ namespace laptop_powerctl {
 
 constexpr std::chrono::milliseconds DEFAULT_TIMEOUT{5000};
 
+using CommandStarted = void (*)(pid_t pid, bool ownGroup);
+
 int runCommand(std::span<const std::string> args, std::chrono::milliseconds timeout);
 int runCommandInherit(std::span<const std::string> args, std::chrono::milliseconds timeout);
 std::expected<int, Error>
 runCommandStatus(std::span<const std::string> args,
-                 std::chrono::milliseconds timeout = std::chrono::milliseconds{0});
+                 std::chrono::milliseconds timeout = std::chrono::milliseconds{0},
+                 CommandStarted onStarted = nullptr);
 struct CommandOutput {
     int status{0};
     std::string text;

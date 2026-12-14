@@ -357,6 +357,79 @@ TEST_CASE("gpu run powers on, runs and powers off") {
     REQUIRE_FALSE(laptop_powerctl::gpuPinned(paths));
 }
 
+TEST_CASE("gpu run forwards sigterm to the child and cleans up") {
+    TempDir directory;
+    const auto systemDir = directory.path / "sys";
+    std::filesystem::create_directories(systemDir / "module");
+    std::filesystem::create_directories(systemDir / "class/drm");
+    const auto device = systemDir / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device);
+    {
+        std::ofstream{device / "vendor"} << "0x1002\n";
+        std::ofstream{device / "class"} << "0x030000\n";
+        std::ofstream{device / "boot_vga"} << "0\n";
+    }
+    const auto helper = directory.path / "helper";
+    {
+        std::ofstream file{helper};
+        file << "#!/bin/sh\nexit 0\n";
+    }
+    std::filesystem::permissions(helper,
+                                 std::filesystem::perms::owner_exec |
+                                     std::filesystem::perms::owner_read |
+                                     std::filesystem::perms::owner_write);
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = systemDir;
+    paths.procRoot = FIXTURES / "proc_empty";
+    paths.pinPath = directory.path / "gpu.pin";
+    paths.helperPath = helper;
+    const auto childPidFile = directory.path / "child.pid";
+    const std::vector<std::string> command{
+        "sh", "-c", std::format("echo $$ > \"{}\"; exec sleep 60", childPidFile.string())};
+    const pid_t runner = ::fork();
+    REQUIRE(runner >= 0);
+    if (runner == 0) {
+        const auto result = laptop_powerctl::gpuRun(paths, laptop_powerctl::Config{}, command);
+        if (!result)
+            _exit(2);
+        _exit(*result == 128 + SIGTERM ? 0 : 1);
+    }
+    pid_t childPid = 0;
+    for (int attempt = 0; attempt < 400 && childPid <= 0; ++attempt) {
+        std::ifstream file{childPidFile};
+        if (file)
+            file >> childPid;
+        if (childPid <= 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    REQUIRE(childPid > 0);
+    REQUIRE(::kill(runner, SIGTERM) == 0);
+    int status = 0;
+    bool reaped = false;
+    for (int attempt = 0; attempt < 600; ++attempt) {
+        const pid_t done = ::waitpid(runner, &status, WNOHANG);
+        if (done == runner) {
+            reaped = true;
+            break;
+        }
+        if (done == -1 && errno != EINTR)
+            break;
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    if (!reaped) {
+        ::kill(runner, SIGKILL);
+        ::waitpid(runner, &status, 0);
+    }
+    if (::kill(childPid, 0) == 0)
+        ::kill(childPid, SIGKILL);
+    REQUIRE(reaped);
+    REQUIRE(WIFEXITED(status));
+    REQUIRE(WEXITSTATUS(status) == 0);
+    REQUIRE(::kill(childPid, 0) == -1);
+    REQUIRE(errno == ESRCH);
+    REQUIRE_FALSE(std::filesystem::exists(paths.pinPath));
+}
+
 TEST_CASE("gpu run reports sigint and still cleans up") {
     TempDir directory;
     const auto systemDir = directory.path / "sys";

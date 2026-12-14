@@ -149,13 +149,16 @@ int runCommandInherit(std::span<const std::string> args, std::chrono::millisecon
 }
 
 std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
-                                           std::chrono::milliseconds timeout) {
+                                           std::chrono::milliseconds timeout,
+                                           CommandStarted onStarted) {
     if (args.empty())
         return std::unexpected(Error::Usage);
     const bool ownGroup = timeout.count() > 0;
     pid_t pid = 0;
     if (spawnChild(pid, args, nullptr, ownGroup) != 0)
         return std::unexpected(Error::Spawn);
+    if (onStarted != nullptr)
+        onStarted(pid, ownGroup);
     const int status = waitForChild(pid, timeout, ownGroup);
     if (status < 0)
         return std::unexpected(Error::Spawn);

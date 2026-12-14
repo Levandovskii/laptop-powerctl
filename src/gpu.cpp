@@ -33,8 +33,22 @@ namespace {
 constexpr auto HELPER_TIMEOUT = std::chrono::milliseconds{30000};
 constexpr auto DRAW_TIMEOUT = std::chrono::milliseconds{500};
 
-void ignoreSignal(int signalNumber) {
-    (void)signalNumber;
+volatile sig_atomic_t gChildPid{0};
+volatile sig_atomic_t gChildGroup{0};
+
+void forwardSignal(int signalNumber) {
+    const auto pid = static_cast<pid_t>(gChildPid);
+    if (pid <= 0)
+        return;
+    if (gChildGroup != 0)
+        kill(-pid, signalNumber);
+    else
+        kill(pid, signalNumber);
+}
+
+void recordChild(pid_t pid, bool ownGroup) {
+    gChildPid = static_cast<sig_atomic_t>(pid);
+    gChildGroup = ownGroup ? 1 : 0;
 }
 
 bool isNumeric(std::string_view text) {
@@ -993,17 +1007,19 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
         closePin(descriptor, paths.pinPath, owner);
         return std::unexpected(loaded.error());
     }
-    struct sigaction ignore{};
-    ignore.sa_handler = ignoreSignal;
-    sigemptyset(&ignore.sa_mask);
-    sigaction(SIGINT, &ignore, nullptr);
-    sigaction(SIGTERM, &ignore, nullptr);
-    const auto status = runCommandStatus(command);
-    struct sigaction restore{};
-    restore.sa_handler = SIG_DFL;
-    sigemptyset(&restore.sa_mask);
-    sigaction(SIGINT, &restore, nullptr);
-    sigaction(SIGTERM, &restore, nullptr);
+    struct sigaction forward{};
+    forward.sa_handler = forwardSignal;
+    sigemptyset(&forward.sa_mask);
+    forward.sa_flags = 0;
+    struct sigaction previousInt{};
+    struct sigaction previousTerm{};
+    sigaction(SIGINT, &forward, &previousInt);
+    sigaction(SIGTERM, &forward, &previousTerm);
+    const auto status = runCommandStatus(command, std::chrono::milliseconds{0}, recordChild);
+    gChildPid = 0;
+    gChildGroup = 0;
+    sigaction(SIGINT, &previousInt, nullptr);
+    sigaction(SIGTERM, &previousTerm, nullptr);
     const auto unloaded = powered ? gpuUnloadImpl(paths, config, false, true)
                                   : gpuUnloadModulesImpl(paths, false, true);
     if (!unloaded)
