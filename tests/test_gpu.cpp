@@ -1,18 +1,25 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <sys/file.h>
+#include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
 #include "laptop-powerctl/gpu.hpp"
+#include "laptop-powerctl/pm.hpp"
 
 namespace {
 
@@ -532,6 +539,32 @@ TEST_CASE("amd device uses runtime pm") {
             laptop_powerctl::GpuOffMethod::RuntimePm);
 }
 
+TEST_CASE("acpi method is refused on amd") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x1002");
+    tree.addAcpi(device);
+    tree.setPowerState(device, "D0");
+    auto config = laptop_powerctl::Config{};
+    config.gpuOffMethod = "acpi";
+
+    const auto resolved = laptop_powerctl::gpuResolveMethod(tree.paths(), config);
+    REQUIRE_FALSE(resolved.has_value());
+    REQUIRE(resolved.error() == laptop_powerctl::Error::Unsupported);
+
+    const auto detected = laptop_powerctl::gpuDetect(tree.paths());
+    REQUIRE(detected.has_value());
+    const auto readiness = laptop_powerctl::gpuReadiness(tree.paths(), config, *detected, {});
+    REQUIRE_FALSE(readiness.safeToOff);
+    REQUIRE(readiness.reason == "acpi-unsupported");
+
+    const auto off = laptop_powerctl::helperGpuOff(tree.paths());
+    REQUIRE_FALSE(off.has_value());
+    REQUIRE(off.error() == laptop_powerctl::Error::Unsupported);
+    const auto on = laptop_powerctl::helperGpuOn(tree.paths());
+    REQUIRE_FALSE(on.has_value());
+    REQUIRE(on.error() == laptop_powerctl::Error::Unsupported);
+}
+
 TEST_CASE("a slot collects all of its functions") {
     GpuTree tree;
     const auto device = tree.addGpu("0000:01:00.0", "0x10de");
@@ -685,6 +718,9 @@ TEST_CASE("readiness reports busy and bound devices") {
     REQUIRE(readiness.safeToOff);
     REQUIRE(readiness.reason.empty());
 
+    {
+        std::ofstream{device / "vendor"} << "0x10de\n";
+    }
     auto acpiConfig = config;
     acpiConfig.gpuOffMethod = "acpi";
     readiness =

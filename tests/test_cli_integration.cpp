@@ -1609,6 +1609,26 @@ TEST_CASE("policy apply refuses an unknown power source") {
     REQUIRE(show->text.find("source: unknown") != std::string::npos);
 }
 
+TEST_CASE("gpu off rejects the acpi method on amd") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "amdacpi", "0x1002", true, false, false);
+    const auto config = env.dir.path / "amdacpi.conf";
+    writeFile(config, "GPU_OFF_METHOD = acpi\n");
+
+    const auto off =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "off", "--dry-run"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 1);
+    REQUIRE(env.log(env.helperLog).empty());
+
+    const auto status =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(status->text.find("\"safe_to_off\":false") != std::string::npos);
+    REQUIRE(status->text.find("\"reason\":\"acpi-unsupported\"") != std::string::npos);
+}
+
 TEST_CASE("gpu status reports a missing method") {
     CliEnv env;
     env.set("LAPTOP_POWERCTL_PROC_ROOT", "tests/fixtures/proc_empty");

@@ -345,6 +345,8 @@ std::expected<GpuOffMethod, Error> resolveMethod(const Config& config, const Gpu
         return std::unexpected(Error::Unsupported);
     }
     if (config.gpuOffMethod == "acpi") {
+        if (device.vendor == GpuVendor::Amd)
+            return std::unexpected(Error::Unsupported);
         if (!acpiPathValid(device.acpiPath))
             return std::unexpected(Error::Unsupported);
         return GpuOffMethod::Acpi;
@@ -357,6 +359,8 @@ std::expected<GpuOffMethod, Error> resolveMethod(const Config& config, const Gpu
 std::string offUnavailableReason(const Config& config, const GpuDevice& device) {
     if (config.gpuOffMethod == "none")
         return "method-none";
+    if (config.gpuOffMethod == "acpi" && device.vendor == GpuVendor::Amd)
+        return "acpi-unsupported";
     if (config.gpuOffMethod == "acpi" && !acpiPathValid(device.acpiPath))
         return "no-acpi-path";
     if (config.gpuOffMethod == "runtime-pm")

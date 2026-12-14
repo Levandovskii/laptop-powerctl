@@ -457,6 +457,8 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     if (!detected)
         return std::unexpected(detected.error());
     const GpuDevice& device = *detected;
+    if (device.vendor == GpuVendor::Amd)
+        return std::unexpected(Error::Unsupported);
     if (device.power == GpuPowerState::D3cold) {
         if (gpuStateOf(paths) == GpuState::Unloaded) {
             cleanupStaleNvidiaNodes(paths);
@@ -531,6 +533,8 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
     if (!detected)
         return std::unexpected(detected.error());
     const GpuDevice& device = *detected;
+    if (device.vendor == GpuVendor::Amd)
+        return std::unexpected(Error::Unsupported);
     if (device.power == GpuPowerState::D3cold) {
         if (!acpiPathValid(device.acpiPath))
             return std::unexpected(Error::Unsupported);
