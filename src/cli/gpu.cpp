@@ -229,9 +229,8 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
         return 0;
     }
     const auto driverState = laptop_powerctl::gpuStateOf(paths);
-    const bool settled =
-        powerOn ? driverState == laptop_powerctl::GpuState::Loaded
-                : driverState == laptop_powerctl::GpuState::Unloaded;
+    const bool settled = powerOn ? driverState == laptop_powerctl::GpuState::Loaded
+                                 : driverState == laptop_powerctl::GpuState::Unloaded;
     if (!dryRun && detected->power == target && settled) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
