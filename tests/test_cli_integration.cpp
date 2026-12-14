@@ -83,6 +83,39 @@ std::string readFile(const std::filesystem::path& path) {
     return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
 }
 
+std::string requireSingleJsonObject(std::string_view text) {
+    REQUIRE_FALSE(text.empty());
+    REQUIRE(text.back() == '\n');
+    const auto body = text.substr(0, text.size() - 1);
+    REQUIRE(body.find('\n') == std::string_view::npos);
+    REQUIRE(body.front() == '{');
+    REQUIRE(body.back() == '}');
+    int depth{0};
+    bool inString{false};
+    bool escaped{false};
+    for (const char symbol : body) {
+        if (inString) {
+            if (escaped)
+                escaped = false;
+            else if (symbol == '\\')
+                escaped = true;
+            else if (symbol == '"')
+                inString = false;
+            continue;
+        }
+        if (symbol == '"')
+            inString = true;
+        else if (symbol == '{')
+            ++depth;
+        else if (symbol == '}')
+            --depth;
+        REQUIRE(depth >= 0);
+    }
+    REQUIRE_FALSE(inString);
+    REQUIRE(depth == 0);
+    return std::string{body};
+}
+
 void addProcHolder(const std::filesystem::path& procRoot,
                    pid_t pid,
                    std::string_view name,
@@ -614,6 +647,104 @@ TEST_CASE("dry run names every setting and never the helper") {
     REQUIRE(battery->text.find("would set usb charging off") != std::string::npos);
     REQUIRE(battery->text.find("would set usb autosuspend auto") != std::string::npos);
     REQUIRE(battery->text.find(env.helper.string()) == std::string::npos);
+}
+
+TEST_CASE("json dry runs write only json to stdout and plans to stderr") {
+    const CliEnv env;
+    const auto policy = env.runSeparated({"--config",
+                                          env.config.string(),
+                                          "--root",
+                                          env.sysType.string(),
+                                          "policy",
+                                          "apply",
+                                          "--source",
+                                          "ac",
+                                          "--dry-run",
+                                          "--json"});
+    REQUIRE(policy.status == 0);
+    REQUIRE(
+        requireSingleJsonObject(policy.out) ==
+        R"({"source":"ac","ok":true,"gpu":{"state":"none","power":"unknown","method":"none"}})");
+    REQUIRE(policy.err.find("would set profile performance") != std::string::npos);
+    REQUIRE(policy.err.find("would set trickle charge on") != std::string::npos);
+
+    const auto sysfs = makeGpuSysfs(env.dir.path / "jsongpu", "0x10de", true, true, false);
+    const auto expectedGpu = std::string{R"({"state":"loaded","power":"unknown","method":"acpi"})"};
+    for (const auto* subcommand : {"on", "off", "load", "unload"}) {
+        const auto result = env.runSeparated({"--config",
+                                              env.config.string(),
+                                              "--root",
+                                              sysfs.string(),
+                                              "gpu",
+                                              subcommand,
+                                              "--dry-run",
+                                              "--json"});
+        REQUIRE(result.status == 0);
+        REQUIRE(requireSingleJsonObject(result.out) == expectedGpu);
+        REQUIRE(result.err.find("would ") != std::string::npos);
+    }
+    REQUIRE(env.log(env.helperLog).empty());
+
+    const auto expectedCharge =
+        std::string{R"({"device":"BAT1","limit":100,"start":95,"conservation":false,)"
+                    R"("conservation_device":"VPC2004:00"})"};
+    for (const auto& valueAndPlan : std::vector<std::pair<std::string, std::string>>{
+             {"80", "would set charge limit 80% on BAT1"},
+             {"on", "would set conservation mode on"},
+             {"off", "would set conservation mode off"},
+         }) {
+        const auto result = env.runSeparated({"--config",
+                                              env.config.string(),
+                                              "--root",
+                                              env.sysType.string(),
+                                              "charge",
+                                              "set",
+                                              valueAndPlan.first,
+                                              "--dry-run",
+                                              "--json"});
+        REQUIRE(result.status == 0);
+        REQUIRE(requireSingleJsonObject(result.out) == expectedCharge);
+        REQUIRE(result.err.find(valueAndPlan.second) != std::string::npos);
+    }
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("non json dry runs keep plan lines on stdout") {
+    const CliEnv env;
+    const auto policy = env.runSeparated({"--config",
+                                          env.config.string(),
+                                          "--root",
+                                          env.sysType.string(),
+                                          "policy",
+                                          "apply",
+                                          "--source",
+                                          "ac",
+                                          "--dry-run"});
+    REQUIRE(policy.status == 0);
+    REQUIRE(policy.out.find("would set profile performance") != std::string::npos);
+    REQUIRE(policy.out.find("would set trickle charge on") != std::string::npos);
+    REQUIRE(policy.out.find('{') == std::string::npos);
+
+    const auto charge = env.runSeparated({"--config",
+                                          env.config.string(),
+                                          "--root",
+                                          env.sysType.string(),
+                                          "charge",
+                                          "set",
+                                          "80",
+                                          "--dry-run"});
+    REQUIRE(charge.status == 0);
+    REQUIRE(charge.out.find("would set charge limit 80% on BAT1") != std::string::npos);
+    REQUIRE(charge.out.find('{') == std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+
+    const auto sysfs = makeGpuSysfs(env.dir.path / "plangpu", "0x10de", true, true, false);
+    const auto gpu = env.runSeparated(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "off", "--dry-run"});
+    REQUIRE(gpu.status == 0);
+    REQUIRE(gpu.out.find("would power off the dGPU (acpi)") != std::string::npos);
+    REQUIRE(gpu.out.find('{') == std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
 }
 
 TEST_CASE("gpu dry run names the power and module steps") {

@@ -95,7 +95,7 @@ HookReport runHooks(const Config& config, std::string_view event, bool dryRun, u
     if (dryRun) {
         for (const auto& entry : entries) {
             if (entry.state == HookState::Ok)
-                std::println("would run hook: {}", entry.name);
+                printPlan("would run hook: {}", entry.name);
         }
         return report;
     }

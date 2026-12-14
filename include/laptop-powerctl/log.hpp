@@ -14,8 +14,18 @@ void setVerbose(bool enabled);
 bool verbose();
 void setQuiet(bool enabled);
 bool quiet();
+void setPlanToStderr(bool enabled);
+bool planToStderr();
 void setProgramName(std::string_view name);
 std::string_view programName();
+
+template <typename... Args> void printPlan(std::format_string<Args...> message, Args&&... args) {
+    const std::string text = std::format(message, std::forward<Args>(args)...);
+    if (planToStderr())
+        std::println(stderr, "{}", text);
+    else
+        std::println("{}", text);
+}
 
 template <typename... Args> void logInfo(std::format_string<Args...> message, Args&&... args) {
     if (!verbose())

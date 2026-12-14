@@ -93,7 +93,7 @@ std::string_view profileFor(const Config& config, PowerSource source) {
 std::expected<void, Error> applyProfile(const Config& config, PowerSource source, bool dryRun) {
     const std::string profile{profileFor(config, source)};
     if (dryRun) {
-        std::println("would set profile {}", profile);
+        printPlan("would set profile {}", profile);
         return {};
     }
     const auto helper = helperExecutable();
@@ -201,7 +201,7 @@ bool applyBrightnessStep(const Config& config,
     }
     const int target = std::clamp(percent, 1, 100);
     if (dryRun) {
-        std::println("would set brightness {}% on {}", target, device->name);
+        printPlan("would set brightness {}% on {}", target, device->name);
         return false;
     }
     const std::vector<std::string> args{
@@ -237,7 +237,7 @@ void applyChargeLimitStep(const Config& config,
     if (error != std::errc{} || pointer != config.chargeLimit.data() + config.chargeLimit.size())
         return;
     if (dryRun) {
-        std::println("would set charge limit {}% on {}", percent, device->name);
+        printPlan("would set charge limit {}% on {}", percent, device->name);
         return;
     }
     const std::vector<std::string> args{
@@ -258,7 +258,7 @@ void applyConservationStep(const Config& config,
     }
     const bool enable = config.conservationMode == "on";
     if (dryRun) {
-        std::println("would set conservation mode {}", enable ? "on" : "off");
+        printPlan("would set conservation mode {}", enable ? "on" : "off");
         return;
     }
     const std::vector<std::string> args{
@@ -291,7 +291,7 @@ void applyPpdTrickle(const Config& config, bool dryRun) {
         enable ? "on" : "off",
     };
     if (dryRun) {
-        std::println("would set trickle charge {}", enable ? "on" : "off");
+        printPlan("would set trickle charge {}", enable ? "on" : "off");
         return;
     }
     if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)

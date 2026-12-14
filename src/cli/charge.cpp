@@ -136,6 +136,7 @@ int commandCharge(const Globals& globals,
             return 2;
         }
     }
+    setPlanToStderr(dryRun && json);
     const auto conservation = conservationFound(globals.sysfsRoot);
     if (subcommand == "show") {
         const auto battery = chargeDevice(globals.sysfsRoot);
@@ -154,7 +155,9 @@ int commandCharge(const Globals& globals,
         if (!conservation)
             return reportError(Error::Unsupported, "this machine has no conservation mode");
         if (dryRun) {
-            std::println("would set conservation mode {}", enable ? "on" : "off");
+            printPlan("would set conservation mode {}", enable ? "on" : "off");
+            if (json)
+                printCharge(reportOf(batteryFound(globals.sysfsRoot), conservation), true);
             return 0;
         }
         const std::vector<std::string> command{helperExecutable().string(),
@@ -185,7 +188,9 @@ int commandCharge(const Globals& globals,
     if (!battery->limit)
         return reportError(Error::Unsupported, "the battery has no charge threshold");
     if (dryRun) {
-        std::println("would set charge limit {}% on {}", *percent, battery->name);
+        printPlan("would set charge limit {}% on {}", *percent, battery->name);
+        if (json)
+            printCharge(reportOf(std::optional<ChargeDevice>{*battery}, conservation), true);
         return 0;
     }
     const std::vector<std::string> command{

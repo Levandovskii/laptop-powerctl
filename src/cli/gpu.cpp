@@ -398,6 +398,7 @@ int commandGpu(const Globals& globals,
     GpuOptions options;
     if (const int code = parseGpuOptions(arguments, subcommand, options); code != 0)
         return code;
+    setPlanToStderr(options.dryRun && options.json);
     if (subcommand == "status")
         return gpuStatus(paths, config, options.json);
     if (subcommand == "on" || subcommand == "off")

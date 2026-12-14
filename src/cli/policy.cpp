@@ -1,5 +1,6 @@
 #include "laptop-powerctl/cli.hpp"
 
+#include "laptop-powerctl/log.hpp"
 #include "laptop-powerctl/power.hpp"
 
 #include <print>
@@ -45,6 +46,7 @@ int commandPolicy(const Globals& globals,
         }
     }
     if (subcommand == "apply" || subcommand == "show") {
+        setPlanToStderr(dryRun && json);
         const auto source = parseSource(sourceName, globals);
         if (!source)
             return reportError(source.error(), "invalid power source");

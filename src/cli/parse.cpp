@@ -28,6 +28,7 @@ int parseColorOption(std::string_view value, std::optional<laptop_powerctl::Colo
 namespace laptop_powerctl::cli {
 
 ParseResult parseInvocation(int argc, char** argv, Invocation& invocation) {
+    setPlanToStderr(false);
     invocation.globals.layers = {
         laptop_powerctl::systemConfigPath(),
         laptop_powerctl::userConfigPath(),

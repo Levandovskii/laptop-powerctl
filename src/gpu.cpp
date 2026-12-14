@@ -227,7 +227,7 @@ std::expected<void, Error> callHelper(const GpuPaths& paths,
     args.push_back(paths.helperPath.string());
     args.insert(args.end(), operations.begin(), operations.end());
     if (dryRun) {
-        std::println("would {}", dryRunLine);
+        printPlan("would {}", dryRunLine);
         return {};
     }
     const int status = runCommandInherit(args, HELPER_TIMEOUT);

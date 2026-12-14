@@ -136,11 +136,11 @@ std::expected<void, Error> pmApply(const Config& config,
         const std::vector<std::string> args{helper, "pm-set", std::string{knob.key}, *value};
         if (dryRun) {
             if (knob.key == KEY_AUDIO)
-                std::println("would set audio power saving {}", *value == "1" ? "on" : "off");
+                printPlan("would set audio power saving {}", *value == "1" ? "on" : "off");
             else if (knob.key == KEY_WIFI)
-                std::println("would set wifi power saving {}", *value == "Y" ? "on" : "off");
+                printPlan("would set wifi power saving {}", *value == "Y" ? "on" : "off");
             else
-                std::println("would set usb charging {}", *value == "1" ? "on" : "off");
+                printPlan("would set usb charging {}", *value == "1" ? "on" : "off");
             continue;
         }
         if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
@@ -150,7 +150,7 @@ std::expected<void, Error> pmApply(const Config& config,
     if (usbValue && pmKnobAvailable(sysfsRoot, KEY_USB_AUTOSUSPEND)) {
         const std::vector<std::string> args{helper, "usb-autosuspend", *usbValue};
         if (dryRun) {
-            std::println("would set usb autosuspend {}", *usbValue);
+            printPlan("would set usb autosuspend {}", *usbValue);
         } else if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0) {
             logWarn("failed to set usb autosuspend={}", *usbValue);
         }
