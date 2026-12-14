@@ -8,23 +8,46 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `CHARGE_LIMIT` and the `charge` / `charge set` commands: a global battery
+  charge limit written to `charge_control_end_threshold` and applied by
+  `policy apply`. `charge_control_start_threshold` is read only.
 - `CONSERVATION_MODE` and `charge set on|off`: the Lenovo/ideapad
   `conservation_mode` attribute, a fixed EC limit applied by `policy apply`.
   The percent threshold and the boolean mode are independent and both are
   firmware-dependent, so a laptop that exposes only one of them is fully
   usable.
-- `CHARGE_LIMIT` and the `charge` / `charge set` commands: a global battery
-  charge limit written to `charge_control_end_threshold` and applied by
-  `policy apply`. `charge_control_start_threshold` is read only.
 - A udev rule plus the `/run/laptop-powerctl/usb-autosuspend` state file: a USB
   device plugged in after the policy was applied now receives the same
   autosuspend value instead of keeping the kernel default.
+- A saved off record for ACPI `gpu off`: if the firmware removes the device
+  from the PCI bus, `gpu status` still sees it and `gpu on` restores it with
+  `_ON`, rescan and module load.
 
 ### Changed
 
-- `gpu run` warns when other processes already hold the dGPU; the documentation
+- `gpu run` and `gpu-run` pass every argument after the subcommand verbatim to
+  the wrapped command, including `--config`, `--root`, `-v` and `-q`; use one
+  leading `--` to separate the command when needed.
+- `gpu run` warns when other processes already hold the dGPU and forwards
+  termination signals to the command before cleaning up. The documentation
   explains that under a running compositor the final power-off can be refused
   and the GPU stays on.
+- `--dry-run --json` prints plan lines on standard error and keeps standard
+  output as one valid JSON object; `charge set --dry-run --json` prints the
+  current state object.
+- `charge set` reports the state read back after the helper instead of echoing
+  the requested value.
+- The shipped sample configuration keeps the conservative GPU settings:
+  `BATTERY_GPU = keep` and `GPU_OFF_METHOD = auto`. Existing configurations
+  are not changed.
+- CLI commands reject irrelevant and extra arguments, and shell completions
+  advertise the options actually supported for each subcommand.
+- `watch` no longer queries the PPD profile on every healthy tick and keeps a
+  manual profile choice after a failed apply; hook output is bounded while the
+  pipe is drained.
+- The boot oneshot documentation notes that root also reads its own config
+  layer; the service still applies the policy only when `AC_GPU` or
+  `BATTERY_GPU` is configured to `off`.
 
 ### Removed
 
@@ -34,14 +57,40 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- `gpu status` reports `safe_to_off` honestly for AMD under runtime PM, where a
-  bound driver is normal.
-- AMD power draw is read from the `amdgpu` hwmon node instead of a misleading
-  `unknown`.
-- `gpu load`, `gpu unload` and the helper module operations are no-ops on AMD
-  instead of manipulating the NVIDIA module stack.
-- `gpu off` under runtime PM uses the power state for the already-off shortcut,
-  so a suspended AMD device is not powered off again.
+- `install.sh` generates the systemd unit, OpenRC script, udev rule and man page
+  at install time with the actual prefix, including `--prefix` and `DESTDIR`.
+  Uninstall derives the prefix and configuration path from the manifest, honors
+  a custom `LAPTOP_POWERCTL_SYSCONFDIR`, and removes only its own files.
+- `policy apply --source auto` fails when the power source cannot be
+  determined; an explicit `--config` layer must be readable; malformed
+  configuration lines are reported and make `config validate` fail.
+- AMD: `gpu status` reports `safe_to_off` honestly under runtime PM, draw is
+  read from the `amdgpu` hwmon node, module commands are no-ops, and
+  `GPU_OFF_METHOD = acpi` is refused instead of touching NVIDIA modules.
+- `gpu off` under runtime PM confirms that the device reached `D3cold` before
+  reporting success, wakes a runtime-suspended device before the ACPI path,
+  and the already-on/off shortcut validates the method, pin and busy state.
+- `gpu pin` is a no-op for an unrecognized vendor and reports pin removal
+  failures; removal errors from `gpuPinWrite` are no longer discarded.
+- USB autosuspend clears its recorded state when disabled, treats an absent USB
+  tree as support absent rather than an I/O error, and rejects malformed helper
+  values and dot names.
+- Hook timeouts account for output limits and spawn failures are reported as
+  such instead of as timeouts.
+- The test suite no longer depends on the host `/sys`, `/proc`, `/dev`, D-Bus,
+  PPD, NVIDIA, installed helper or current uid, and is safe under parallel
+  `ctest`.
+
+### Security
+
+- The helper lock is created with mode `0600`, verified as a regular file owned
+  by root and re-chmodded if an older file was `0644`, so an unprivileged user
+  cannot hold the helper lock.
+- Helper name validation rejects `.`, `..` and hidden names; `usb-autosuspend`
+  accepts only `auto` or `on`; uninstall validates manifest paths and uses
+  `rm -f --`.
+- Core libraries are compiled with `-fstack-protector-strong`; executable link
+  hardening remains `-z relro -z now`.
 
 ## [0.8.0] - 2026-12-14
 
