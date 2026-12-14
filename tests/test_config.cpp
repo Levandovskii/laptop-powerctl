@@ -360,8 +360,8 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->trickleCharge == "auto");
     REQUIRE(config->hookTimeout == 10);
     REQUIRE(config->acGpu == "keep");
-    REQUIRE(config->batteryGpu == "off");
-    REQUIRE(config->gpuOffMethod == "acpi");
+    REQUIRE(config->batteryGpu == "keep");
+    REQUIRE(config->gpuOffMethod == "auto");
     REQUIRE(config->acBrightness == "keep");
     REQUIRE(config->batteryBrightness == "keep");
     REQUIRE(config->backlight.empty());

@@ -50,6 +50,8 @@ test -f "$STAGE/usr/local/share/doc/laptop-powerctl/README.md"
 test -x "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 sh -n "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 test -f "$STAGE/etc/laptop-powerctl.conf"
+grep -qxF 'BATTERY_GPU = keep' "$STAGE/etc/laptop-powerctl.conf"
+grep -qxF 'GPU_OFF_METHOD = auto' "$STAGE/etc/laptop-powerctl.conf"
 check_foreign "$STAGE"
 
 CMAKE_PREFIX=$(sed -n 's/^CMAKE_INSTALL_PREFIX:PATH=//p' "$BUILD_DIR/CMakeCache.txt")
