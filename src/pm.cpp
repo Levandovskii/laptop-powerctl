@@ -760,18 +760,24 @@ std::expected<void, Error> helperUsbAutosuspend(const GpuPaths& paths, bool auto
     bool failures{false};
     std::error_code error;
     std::filesystem::directory_iterator iterator{paths.sysfsRoot / "bus/usb/devices", error};
-    if (!error) {
-        for (const auto& entry : iterator) {
-            const auto relative = std::filesystem::path{"bus/usb/devices"} /
-                                  entry.path().filename() / "power/control";
-            if (!sysfsExists(paths.sysfsRoot, relative.string()))
-                continue;
-            if (!writeSysfs(paths.sysfsRoot, relative.string(), value)) {
-                std::println(stderr, "cannot write {}", relative.string());
-                failures = true;
-            }
+    if (error) {
+        if (error == std::errc::no_such_file_or_directory)
+            return {};
+        return std::unexpected(Error::Io);
+    }
+    const std::filesystem::directory_iterator end{};
+    for (; iterator != end; iterator.increment(error)) {
+        const auto relative = std::filesystem::path{"bus/usb/devices"} /
+                              iterator->path().filename() / "power/control";
+        if (!sysfsExists(paths.sysfsRoot, relative.string()))
+            continue;
+        if (!writeSysfs(paths.sysfsRoot, relative.string(), value)) {
+            std::println(stderr, "cannot write {}", relative.string());
+            failures = true;
         }
     }
+    if (error)
+        return std::unexpected(Error::Io);
     std::error_code directoryError;
     std::filesystem::create_directories(paths.runDir, directoryError);
     if (directoryError || !writeSysfs(paths.runDir, "usb-autosuspend", value))

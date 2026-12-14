@@ -529,6 +529,32 @@ TEST_CASE("helper usb autosuspend reports a real write failure") {
     REQUIRE(readFile(paths.runDir / "usb-autosuspend") == "auto");
 }
 
+TEST_CASE("helper usb autosuspend succeeds without a usb devices directory") {
+    const TempDir dir;
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = dir.path / "sys";
+    paths.runDir = dir.path / "run";
+    std::filesystem::create_directories(paths.sysfsRoot);
+
+    REQUIRE(laptop_powerctl::helperUsbAutosuspend(paths, true).has_value());
+    REQUIRE_FALSE(std::filesystem::exists(paths.runDir / "usb-autosuspend"));
+}
+
+TEST_CASE("helper usb autosuspend reports a directory open error") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    std::filesystem::create_directories(root / "bus/usb");
+    writeFile(root / "bus/usb/devices", "not a directory\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = root;
+    paths.runDir = dir.path / "run";
+
+    const auto result = laptop_powerctl::helperUsbAutosuspend(paths, true);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Io);
+    REQUIRE_FALSE(std::filesystem::exists(paths.runDir / "usb-autosuspend"));
+}
+
 TEST_CASE("helper usb autosuspend device applies the recorded value") {
     const TempDir dir;
     const auto root = dir.path / "sys";
