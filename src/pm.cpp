@@ -443,6 +443,11 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         return std::unexpected(detected.error());
     const GpuDevice& device = *detected;
     if (device.power == GpuPowerState::D3cold) {
+        if (gpuStateOf(paths) != GpuState::Unloaded) {
+            std::println(stderr,
+                         "the dGPU is powered off but the driver is still loaded; reboot required");
+            return std::unexpected(Error::Unsupported);
+        }
         cleanupStaleNvidiaNodes(paths);
         return {};
     }

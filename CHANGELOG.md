@@ -4,6 +4,19 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2] - 2026-12-14
+
+### Fixed
+
+- The niri display example passed millihertz to `niri msg output`, which
+  silently ignored the mode; it now passes hertz (`60.008`, not `60008`).
+- `gpu off` no longer reports "already off" while the driver is still loaded.
+  The helper also refuses to unload the driver from a powered-off device and
+  asks for a reboot, because that unload is the path that used to hang.
+- CLI and policy tests no longer read the host `/proc/driver/nvidia` state, so
+  they do not change behaviour when the NVIDIA driver version changes its
+  runtime D3 report.
+
 ## [0.7.1] - 2026-12-10
 
 ### Fixed

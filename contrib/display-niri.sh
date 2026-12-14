@@ -54,7 +54,7 @@ mode=$(printf '%s' "$json" | jq -r \
      | map(select(.width == $w and .height == $h))
      | map(select((.refresh_rate / 1000 | round) == $hz))
      | first
-     | if . == null then empty else "\(.width)x\(.height)@\(.refresh_rate)" end')
+     | if . == null then empty else "\(.width)x\(.height)@\(.refresh_rate / 1000)" end')
 
 [ -n "$mode" ] || {
     echo "display-niri.sh: ${width}x${height} has no mode near ${hz} Hz" >&2

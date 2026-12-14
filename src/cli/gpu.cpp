@@ -230,9 +230,11 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
             std::println("no discrete GPU");
         return 0;
     }
-    const bool fullyLoaded =
-        powerOn && laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Loaded;
-    if (!dryRun && detected->power == target && (!powerOn || fullyLoaded)) {
+    const auto driverState = laptop_powerctl::gpuStateOf(paths);
+    const bool settled =
+        powerOn ? driverState == laptop_powerctl::GpuState::Loaded
+                : driverState == laptop_powerctl::GpuState::Unloaded;
+    if (!dryRun && detected->power == target && settled) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
         else if (!laptop_powerctl::quiet())

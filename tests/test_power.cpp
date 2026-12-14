@@ -215,6 +215,7 @@ struct ApplyTree {
     std::filesystem::path helper;
     std::filesystem::path calls;
     std::filesystem::path notifyLog;
+    std::filesystem::path proc;
 
     explicit ApplyTree(bool loadSucceeds) {
         root = uniqueTempDir("laptop-powerctl-partial-gpu");
@@ -222,6 +223,9 @@ struct ApplyTree {
             root = std::filesystem::temp_directory_path() /
                    ("laptop-powerctl-partial-gpu-" + std::to_string(::getpid()));
         std::filesystem::create_directories(root);
+        proc = root / "proc";
+        std::filesystem::create_directories(proc);
+        setenv("LAPTOP_POWERCTL_PROC_ROOT", proc.c_str(), 1);
         sysfs = root / "sys";
         configHome = root / "config";
         bin = root / "bin";
@@ -261,6 +265,7 @@ struct ApplyTree {
     }
 
     ~ApplyTree() {
+        unsetenv("LAPTOP_POWERCTL_PROC_ROOT");
         std::error_code error;
         std::filesystem::remove_all(root, error);
     }
@@ -428,6 +433,7 @@ struct HookTree {
 
 TEST_CASE("a failing gpu off marks the apply failed") {
     const HookTree tree;
+    setenv("LAPTOP_POWERCTL_PROC_ROOT", "tests/fixtures/proc_empty", 1);
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     config.batteryGpu = "off";
@@ -436,6 +442,7 @@ TEST_CASE("a failing gpu off marks the apply failed") {
                                                             laptop_powerctl::PowerSource::Battery,
                                                             false,
                                                             ::getuid());
+    unsetenv("LAPTOP_POWERCTL_PROC_ROOT");
 
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);

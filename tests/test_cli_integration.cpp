@@ -484,8 +484,8 @@ TEST_CASE("the display example follows the power event") {
               "#!/bin/sh\n"
               "cat <<'JSON'\n"
               R"({"eDP-1":{"current_mode":1,"modes":[)"
-              R"({"width":2560,"height":1600,"refresh_rate":60000},)"
-              R"({"width":2560,"height":1600,"refresh_rate":165000}]}})"
+              R"({"width":2560,"height":1600,"refresh_rate":60008},)"
+              R"({"width":2560,"height":1600,"refresh_rate":165019}]}})"
               "\nJSON\n",
               0755);
     env.set("LAPTOP_POWERCTL_EVENT", "ac");
@@ -493,7 +493,7 @@ TEST_CASE("the display example follows the power event") {
         std::vector<std::string>{"sh", "contrib/display-niri.sh", "--dry-run"});
     REQUIRE(ac.has_value());
     REQUIRE(ac->status == 0);
-    REQUIRE(ac->text.find("mode 2560x1600@165000") != std::string::npos);
+    REQUIRE(ac->text.find("mode 2560x1600@165.019") != std::string::npos);
     REQUIRE(ac->text.find("vrr on") != std::string::npos);
 
     env.set("LAPTOP_POWERCTL_EVENT", "battery");
@@ -501,7 +501,7 @@ TEST_CASE("the display example follows the power event") {
         std::vector<std::string>{"sh", "contrib/display-niri.sh", "--dry-run"});
     REQUIRE(battery.has_value());
     REQUIRE(battery->status == 0);
-    REQUIRE(battery->text.find("mode 2560x1600@60000") != std::string::npos);
+    REQUIRE(battery->text.find("mode 2560x1600@60.008") != std::string::npos);
     REQUIRE(battery->text.find("vrr off") != std::string::npos);
 }
 
@@ -1512,7 +1512,8 @@ TEST_CASE("gpu run powers on, runs and powers off") {
 }
 
 TEST_CASE("gpu status reports a missing method") {
-    const CliEnv env;
+    CliEnv env;
+    env.set("LAPTOP_POWERCTL_PROC_ROOT", "tests/fixtures/proc_empty");
     const auto sysfs = makeGpuSysfs(env.dir.path / "plain", "0x10de", false, false, false);
     const auto automatic = env.dir.path / "auto.conf";
     writeFile(automatic, "GPU_OFF_METHOD = auto\n");
