@@ -174,7 +174,7 @@ exec "$REAL_RM" "\$@"
 EOF
 chmod +x "$WRAP/rm"
 RM_LOG=$RM_LOG PATH="$WRAP:$PATH" sh "$SRC_DIR/install.sh" --uninstall \
-    --destdir "$STAGE2" --prefix /opt/lpctl --build-dir "$BUILD_DIR" >/dev/null
+    --destdir "$STAGE2" --build-dir "$BUILD_DIR" >/dev/null
 if [ -f "$RM_LOG" ]; then
     while IFS= read -r removed; do
         case "$removed" in

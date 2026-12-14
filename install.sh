@@ -195,6 +195,11 @@ fi
 if [ "$UNINSTALL" -eq 1 ]; then
     MANIFEST="$BUILD_DIR/install_manifest.txt"
     [ -f "$MANIFEST" ] || die "no install manifest at $MANIFEST; run the installer first"
+    MANIFEST_PREFIX=$PREFIX
+    if installed_bin=$(sed -n '\|/bin/laptop-powerctl$|p' "$MANIFEST" | head -n 1) &&
+       [ -n "$installed_bin" ]; then
+        MANIFEST_PREFIX=${installed_bin%/bin/laptop-powerctl}
+    fi
     if [ "$DRY_RUN" -eq 0 ] && [ -z "$DESTDIR" ] && [ "$(id -u)" -ne 0 ]; then
         die "run --uninstall as root (sudo/doas) or with --destdir"
     fi
@@ -223,9 +228,9 @@ if [ "$UNINSTALL" -eq 1 ]; then
     done < "$MANIFEST"
     reload_udev_rules
     for file in \
-        "$DESTDIR$PREFIX/bin/lpctl" \
-        "$DESTDIR$PREFIX/share/bash-completion/completions/lpctl" \
-        "$DESTDIR$PREFIX/share/zsh/site-functions/_lpctl"; do
+        "$DESTDIR$MANIFEST_PREFIX/bin/lpctl" \
+        "$DESTDIR$MANIFEST_PREFIX/share/bash-completion/completions/lpctl" \
+        "$DESTDIR$MANIFEST_PREFIX/share/zsh/site-functions/_lpctl"; do
         if [ -e "$file" ] || [ -L "$file" ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
                 echo "would remove $file"
@@ -245,9 +250,9 @@ if [ "$UNINSTALL" -eq 1 ]; then
         fi
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
-        echo "dry run: would uninstall laptop-powerctl from $DESTDIR$PREFIX"
+        echo "dry run: would uninstall laptop-powerctl from $DESTDIR$MANIFEST_PREFIX"
     else
-        echo "uninstalled laptop-powerctl from $DESTDIR$PREFIX"
+        echo "uninstalled laptop-powerctl from $DESTDIR$MANIFEST_PREFIX"
     fi
     exit 0
 fi
