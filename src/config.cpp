@@ -206,15 +206,22 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
             continue;
         std::string line;
         while (std::getline(file, line)) {
-            if (trimView(line).starts_with('#'))
+            const auto trimmed = trimView(line);
+            if (trimmed.empty() || trimmed.starts_with('#'))
                 continue;
-            const auto separator = line.find('=');
-            if (separator == std::string::npos)
+            const auto separator = trimmed.find('=');
+            if (separator == std::string_view::npos) {
+                logWarn("malformed config line \"{}\" in {}", trimmed, layer.string());
+                config.invalidKeys.emplace_back(trimmed);
                 continue;
-            const auto key = trimView(std::string_view{line}.substr(0, separator));
-            const auto value = trimView(std::string_view{line}.substr(separator + 1));
-            if (key.empty())
+            }
+            const auto key = trimView(trimmed.substr(0, separator));
+            const auto value = trimView(trimmed.substr(separator + 1));
+            if (key.empty()) {
+                logWarn("malformed config line \"{}\" in {}", trimmed, layer.string());
+                config.invalidKeys.emplace_back(trimmed);
                 continue;
+            }
             const auto result = applyKey(config, key, value);
             if (result == KeyResult::Unknown) {
                 logWarn("unknown config key \"{}\" in {}", key, layer.string());

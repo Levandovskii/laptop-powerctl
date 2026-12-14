@@ -368,3 +368,32 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->chargeLimit == "keep");
     REQUIRE(config->conservationMode == "auto");
 }
+
+TEST_CASE("malformed config lines are invalid") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-malformed-" + std::to_string(::getpid()) + ".conf");
+    const auto load = [&path](const std::string& text) {
+        std::ofstream file{path};
+        file << text;
+        file.close();
+        return laptop_powerctl::loadConfig({path});
+    };
+    {
+        const auto config = load("AC_GPU off\n");
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys == std::vector<std::string>{"AC_GPU off"});
+        REQUIRE(config->acGpu == "keep");
+    }
+    {
+        const auto config = load("  = off  \n");
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys == std::vector<std::string>{"= off"});
+    }
+    {
+        const auto config = load("\n# AC_GPU off\n");
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys.empty());
+        REQUIRE(config->unknownKeys.empty());
+    }
+    std::filesystem::remove(path);
+}

@@ -280,6 +280,16 @@ TEST_CASE("config validate rejects invalid values") {
     REQUIRE(runCli({"--config", "tests/fixtures/bad_value.conf", "config", "validate"}) == 2);
 }
 
+TEST_CASE("config validate rejects malformed lines") {
+    const TempDir directory;
+    const auto path = directory.path / "malformed.conf";
+    {
+        std::ofstream file{path};
+        file << "AC_GPU off\n";
+    }
+    REQUIRE(runCli({"--config", path.string(), "config", "validate"}) == 2);
+}
+
 TEST_CASE("completion for an unsupported shell exits 2") {
     REQUIRE(runCli({"completion", "fish"}) == 0);
     REQUIRE(runCli({"completion", "tcsh"}) == 2);
