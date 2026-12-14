@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <format>
 #include <optional>
 #include <print>
 #include <span>
@@ -139,6 +140,14 @@ int dispatch(const Invocation& invocation, std::string_view program) {
         return 0;
     }
 
+    for (const auto& layer : invocation.globals.explicitLayers) {
+        std::error_code error;
+        if (layer.empty() || !std::filesystem::is_regular_file(layer, error) ||
+            ::access(layer.c_str(), R_OK) != 0)
+            return reportError(
+                laptop_powerctl::Error::NotFound,
+                std::format("cannot read the configuration layer \"{}\"", layer.string()));
+    }
     const auto config = laptop_powerctl::loadConfig(invocation.globals.layers);
     if (!config)
         return reportError(config.error(), "cannot read the configuration");

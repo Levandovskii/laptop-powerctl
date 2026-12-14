@@ -1629,6 +1629,26 @@ TEST_CASE("gpu off rejects the acpi method on amd") {
     REQUIRE(status->text.find("\"reason\":\"acpi-unsupported\"") != std::string::npos);
 }
 
+TEST_CASE("an explicit config layer must be a readable file") {
+    const CliEnv env;
+    const auto missing = env.dir.path / "missing.conf";
+    const auto output = env.run({"--config", missing.string(), "config", "show"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 1);
+    REQUIRE(output->text.find(std::format("cannot read the configuration layer \"{}\"",
+                                          missing.string())) != std::string::npos);
+
+    const auto empty = env.run({"--config", "", "config", "show"});
+    REQUIRE(empty.has_value());
+    REQUIRE(empty->status == 1);
+    REQUIRE(empty->text.find("cannot read the configuration layer \"\"") != std::string::npos);
+
+    const auto valid = env.run({"--config", env.config.string(), "config", "show"});
+    REQUIRE(valid.has_value());
+    REQUIRE(valid->status == 0);
+    REQUIRE(valid->text.find("AC_PROFILE = performance") != std::string::npos);
+}
+
 TEST_CASE("gpu status reports a missing method") {
     CliEnv env;
     env.set("LAPTOP_POWERCTL_PROC_ROOT", "tests/fixtures/proc_empty");

@@ -53,6 +53,7 @@ ParseResult parseInvocation(int argc, char** argv, Invocation& invocation) {
             index += 2;
         } else if (current == "--config" && index + 1 < argc) {
             invocation.globals.layers.emplace_back(argv[index + 1]);
+            invocation.globals.explicitLayers.emplace_back(argv[index + 1]);
             index += 2;
         } else if (current.starts_with("--color=")) {
             if (parseColorOption(current.substr(8), invocation.color) != 0) {

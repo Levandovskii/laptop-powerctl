@@ -15,6 +15,7 @@ namespace laptop_powerctl::cli {
 struct Globals {
     std::filesystem::path sysfsRoot{"/sys"};
     std::vector<std::filesystem::path> layers;
+    std::vector<std::filesystem::path> explicitLayers;
     bool verbose{false};
     bool quiet{false};
 };
