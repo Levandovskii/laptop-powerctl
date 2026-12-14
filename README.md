@@ -141,9 +141,9 @@ systemctl enable laptop-powerctl-boot.service
 ```
 
 `install.sh` prints the command that is still missing for the running init and
-never enables the service itself. The systemd unit is installed under the
-libdir of the prefix (`/usr/local/lib/systemd/system` for the default prefix);
-with another prefix, copy it to `/etc/systemd/system` before enabling it.
+never enables the service itself. The systemd unit is installed under
+`<prefix>/lib/systemd/system`; with another prefix, copy it to
+`/etc/systemd/system` before enabling it.
 
 The oneshot only covers boot. Start `watch` with the session so later AC and
 battery changes are handled. For niri, add this line to
@@ -552,7 +552,6 @@ the user, not through the helper; only its pin and power steps are privileged.
 | `$XDG_RUNTIME_DIR/laptop-powerctl-gpu.pin` | manual or `gpu run` pin |
 | `/run/laptop-powerctl/usb-autosuspend` | last applied USB autosuspend value |
 | `/run/laptop-powerctl/laptop-powerctl-helper.lock` | helper serialisation |
-| `/run/laptop-powerctl/` | helper lock and state directory |
 | `<prefix>/lib/udev/rules.d/90-laptop-powerctl-usb.rules` | USB hotplug rule |
 | `<prefix>/lib/systemd/system/laptop-powerctl-boot.service` | systemd boot oneshot |
 | `/etc/init.d/laptop-powerctl-boot` | OpenRC boot oneshot |
