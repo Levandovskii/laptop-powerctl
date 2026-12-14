@@ -13,6 +13,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   appear only in `config show` as defaults, so an upgraded configuration
   silently kept old behaviour.
 
+### Fixed
+
+- `gpu off` resumes a runtime-suspended GPU before unloading, so a driver-loaded
+  device in `D3cold` no longer demands a reboot; only a resume failure does.
+
 ## [0.7.2] - 2026-12-14
 
 ### Fixed

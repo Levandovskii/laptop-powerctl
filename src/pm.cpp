@@ -437,19 +437,32 @@ void cleanupStaleNvidiaNodes(const GpuPaths& paths) {
     removeCaps(paths.devRoot / "nvidia-caps");
 }
 
+std::expected<void, Error> gpuWakeToD0(const GpuPaths& paths, const GpuDevice& device) {
+    const auto control = device.pciPath / "power/control";
+    if (!sysfsExists(paths.sysfsRoot, control.string()) ||
+        !writeSysfs(paths.sysfsRoot, control.string(), "on"))
+        return std::unexpected(Error::Io);
+    if (waitFor(POWER_TIMEOUT, [&device] { return powerStateIs(device, "D0"); }))
+        return {};
+    std::ignore = writeSysfs(paths.sysfsRoot, control.string(), "auto");
+    return std::unexpected(Error::Unsupported);
+}
+
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     const auto detected = gpuDetect(paths);
     if (!detected)
         return std::unexpected(detected.error());
     const GpuDevice& device = *detected;
     if (device.power == GpuPowerState::D3cold) {
-        if (gpuStateOf(paths) != GpuState::Unloaded) {
-            std::println(stderr,
-                         "the dGPU is powered off but the driver is still loaded; reboot required");
-            return std::unexpected(Error::Unsupported);
+        if (gpuStateOf(paths) == GpuState::Unloaded) {
+            cleanupStaleNvidiaNodes(paths);
+            return {};
         }
-        cleanupStaleNvidiaNodes(paths);
-        return {};
+        if (const auto woken = gpuWakeToD0(paths, device); !woken) {
+            std::println(stderr,
+                         "the dGPU is powered off and the driver did not resume; reboot required");
+            return std::unexpected(woken.error());
+        }
     }
     if (!acpiPathValid(device.acpiPath))
         return std::unexpected(Error::Unsupported);

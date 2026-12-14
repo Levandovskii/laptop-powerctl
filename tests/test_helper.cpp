@@ -525,6 +525,28 @@ TEST_CASE("helper gpu on keeps the firmware call back when the bridge stays off"
     REQUIRE(readText(tree.bridge / "firmware_node/real_power_state") == "D3cold\n");
 }
 
+TEST_CASE("helper gpu off wakes a runtime-suspended gpu before unloading") {
+    PowerTree tree;
+    std::filesystem::create_directories(tree.sys / "module/nvidia_drm");
+    writeText(tree.endpoint / "power/control", "auto\n");
+    const auto paths = tree.paths();
+
+    std::optional<laptop_powerctl::Error> failure;
+    const std::string text = captureStderr([&] {
+        const auto result = laptop_powerctl::helperGpuOff(paths);
+        if (!result)
+            failure = result.error();
+    });
+
+    REQUIRE(failure.has_value());
+    REQUIRE(*failure == laptop_powerctl::Error::Unsupported);
+    REQUIRE(text.find("the dGPU is powered off and the driver did not resume; reboot required") !=
+            std::string::npos);
+    REQUIRE(readText(tree.endpoint / "power/control") == "auto");
+    REQUIRE(readText(tree.endpoint / "power_state") == "D3cold\n");
+    REQUIRE(std::filesystem::exists(tree.sys / "module/nvidia_drm"));
+}
+
 TEST_CASE("helper gpu off removes stale nvidia nodes") {
     TempDir directory;
     const auto dev = directory.path / "dev";

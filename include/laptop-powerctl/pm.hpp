@@ -34,6 +34,7 @@ std::expected<void, Error> pmApply(const Config& config,
 std::expected<void, Error> helperProfileSet(std::string_view name);
 std::expected<void, Error> helperPpdAction(std::string_view name, bool enable);
 std::expected<void, Error> helperGpuRuntimePm(const GpuPaths& paths, bool automatic);
+std::expected<void, Error> gpuWakeToD0(const GpuPaths& paths, const GpuDevice& device);
 
 void sanitizeEnvironment();
 bool callerAllowed();

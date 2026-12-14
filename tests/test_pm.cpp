@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -9,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -121,6 +123,19 @@ struct SavedFile {
     SavedFile(const SavedFile&) = delete;
     SavedFile& operator=(const SavedFile&) = delete;
 };
+
+bool waitForContent(const std::filesystem::path& path,
+                    std::string_view needle,
+                    const std::stop_token& token) {
+    for (int attempt = 0; attempt < 600; ++attempt) {
+        if (readFile(path).contains(needle))
+            return true;
+        if (token.stop_requested())
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    return false;
+}
 
 }
 
@@ -385,6 +400,68 @@ TEST_CASE("helper runtime pm writes the pci control file") {
     value = laptop_powerctl::readSysfs(root, "bus/pci/devices/0000:01:00.0/power/control");
     REQUIRE(value.has_value());
     REQUIRE(*value == "on");
+}
+
+TEST_CASE("gpu wake resumes a runtime-suspended device") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto device = root / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device / "power");
+    writeFile(device / "power/control", "auto\n");
+    writeFile(device / "power_state", "D3cold\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = root;
+    laptop_powerctl::GpuDevice gpu;
+    gpu.pciPath = device;
+    const auto control = device / "power/control";
+    const auto state = device / "power_state";
+
+    std::jthread responder{[&](std::stop_token token) {
+        if (!waitForContent(control, "on", token))
+            return;
+        writeFile(state, "D0\n");
+    }};
+
+    REQUIRE(laptop_powerctl::gpuWakeToD0(paths, gpu).has_value());
+    responder.request_stop();
+    responder.join();
+    REQUIRE(readFile(control) == "on");
+    REQUIRE(readFile(state) == "D0\n");
+}
+
+TEST_CASE("gpu wake fails when the device does not resume") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto device = root / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device / "power");
+    writeFile(device / "power/control", "auto\n");
+    writeFile(device / "power_state", "D3cold\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = root;
+    laptop_powerctl::GpuDevice gpu;
+    gpu.pciPath = device;
+
+    const auto result = laptop_powerctl::gpuWakeToD0(paths, gpu);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    REQUIRE(readFile(device / "power/control") == "auto");
+    REQUIRE(readFile(device / "power_state") == "D3cold\n");
+}
+
+TEST_CASE("gpu wake reports a missing control file as io") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto device = root / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device / "power");
+    writeFile(device / "power_state", "D3cold\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = root;
+    laptop_powerctl::GpuDevice gpu;
+    gpu.pciPath = device;
+
+    const auto result = laptop_powerctl::gpuWakeToD0(paths, gpu);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Io);
 }
 
 TEST_CASE("helper usb autosuspend writes every usb control file") {
