@@ -599,6 +599,8 @@ std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
         return std::unexpected(detected.error());
     if (detected->vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
+    if (detected->vendor == GpuVendor::Amd)
+        return {};
     if (detected->vendor == GpuVendor::Nvidia && gpuStateOf(paths) == GpuState::Unloaded) {
         cleanupStaleNvidiaNodes(paths);
         return {};
@@ -628,6 +630,13 @@ std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
 }
 
 std::expected<void, Error> helperGpuLoad(const GpuPaths& paths) {
+    const auto detected = gpuDetect(paths);
+    if (!detected)
+        return std::unexpected(detected.error());
+    if (detected->vendor == GpuVendor::None)
+        return std::unexpected(Error::Unsupported);
+    if (detected->vendor == GpuVendor::Amd)
+        return {};
     for (const auto& name : loadOrder()) {
         if (sysfsExists(paths.sysfsRoot, "module/" + name))
             continue;

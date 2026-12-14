@@ -662,6 +662,7 @@ TEST_CASE("runtime d3 is the only automatic method") {
 TEST_CASE("readiness reports busy and bound devices") {
     GpuTree tree;
     const auto device = tree.addGpu("0000:01:00.0", "0x1002");
+    tree.addAcpi(device);
     const auto paths = tree.paths();
     const auto config = laptop_powerctl::Config{};
 
@@ -681,11 +682,19 @@ TEST_CASE("readiness reports busy and bound devices") {
     std::filesystem::create_directory_symlink(tree.root / "drivers/nvidia", device / "driver");
     readiness =
         laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), {});
+    REQUIRE(readiness.safeToOff);
+    REQUIRE(readiness.reason.empty());
+
+    auto acpiConfig = config;
+    acpiConfig.gpuOffMethod = "acpi";
+    readiness =
+        laptop_powerctl::gpuReadiness(paths, acpiConfig, *laptop_powerctl::gpuDetect(paths), {});
+    REQUIRE(readiness.method == laptop_powerctl::GpuOffMethod::Acpi);
     REQUIRE_FALSE(readiness.safeToOff);
     REQUIRE(readiness.reason == "driver-bound");
 
     readiness =
-        laptop_powerctl::gpuReadiness(paths, config, *laptop_powerctl::gpuDetect(paths), busy);
+        laptop_powerctl::gpuReadiness(paths, acpiConfig, *laptop_powerctl::gpuDetect(paths), busy);
     REQUIRE_FALSE(readiness.safeToOff);
     REQUIRE(readiness.reason == "busy");
 }
@@ -826,6 +835,21 @@ TEST_CASE("gpu draw is unknown when nvidia-smi is missing") {
     REQUIRE(draw.moduleLoaded);
     REQUIRE_FALSE(draw.watts.has_value());
     REQUIRE(laptop_powerctl::gpuPowerText(draw, laptop_powerctl::GpuPowerState::D0) == "unknown");
+}
+
+TEST_CASE("amd draw is read from the hwmon node") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x1002");
+    std::filesystem::create_directories(tree.root / "drivers/amdgpu");
+    std::filesystem::create_directory_symlink(tree.root / "drivers/amdgpu", device / "driver");
+    std::filesystem::create_directories(device / "hwmon/hwmon0");
+    tree.setAttribute(device / "hwmon/hwmon0", "power1_average", "15000000");
+
+    const auto draw = laptop_powerctl::gpuDrawOf(tree.paths());
+    REQUIRE(draw.moduleLoaded);
+    REQUIRE(draw.watts.has_value());
+    REQUIRE(*draw.watts == 15.0);
+    REQUIRE(laptop_powerctl::gpuPowerText(draw, laptop_powerctl::GpuPowerState::D0) == "15.0 W");
 }
 
 TEST_CASE("a live module is not stuck") {

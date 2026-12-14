@@ -409,7 +409,7 @@ GpuReadiness gpuReadiness(const GpuPaths& paths,
         readiness.reason = "busy";
         return readiness;
     }
-    if (driverBound(device)) {
+    if (driverBound(device) && readiness.method == GpuOffMethod::Acpi) {
         readiness.reason = "driver-bound";
         return readiness;
     }
@@ -558,23 +558,66 @@ std::string_view gpuStateName(GpuState state) {
     return "unknown";
 }
 
+namespace {
+
+std::optional<double> hwmonWatts(const std::filesystem::path& directory) {
+    for (const auto* name : {"power1_average", "power1_input"}) {
+        const auto text = readSysfs(directory, name);
+        if (!text)
+            continue;
+        const auto field = trimSpaces(*text);
+        double value{};
+        const auto [pointer, error] =
+            std::from_chars(field.data(), field.data() + field.size(), value);
+        if (error != std::errc{} || pointer != field.data() + field.size() || !std::isfinite(value))
+            continue;
+        return value / 1'000'000.0;
+    }
+    return std::nullopt;
+}
+
+}
+
 GpuDraw gpuDrawOf(const GpuPaths& paths) {
     GpuDraw draw;
-    draw.moduleLoaded = sysfsExists(paths.sysfsRoot, "module/nvidia") ||
-                        sysfsExists(paths.sysfsRoot, "module/nvidia_drm");
+    const auto detected = gpuDetect(paths);
+    if (!detected || detected->vendor == GpuVendor::None)
+        return draw;
+    if (detected->vendor == GpuVendor::Nvidia) {
+        draw.moduleLoaded = sysfsExists(paths.sysfsRoot, "module/nvidia") ||
+                            sysfsExists(paths.sysfsRoot, "module/nvidia_drm");
+        if (!draw.moduleLoaded)
+            return draw;
+        const std::array<std::string, 3> command{paths.nvidiaSmiPath.string(),
+                                                 "--query-gpu=power.draw",
+                                                 "--format=csv,noheader,nounits"};
+        const auto captured = runCaptured(command, DRAW_TIMEOUT);
+        if (!captured || captured->status != 0)
+            return draw;
+        const auto text = trimSpaces(captured->text);
+        double watts{};
+        const auto [pointer, error] =
+            std::from_chars(text.data(), text.data() + text.size(), watts);
+        if (error != std::errc{} || pointer != text.data() + text.size() || !std::isfinite(watts))
+            return draw;
+        draw.watts = watts;
+        return draw;
+    }
+    draw.moduleLoaded = driverBound(*detected);
     if (!draw.moduleLoaded)
         return draw;
-    const std::array<std::string, 3> command{
-        paths.nvidiaSmiPath.string(), "--query-gpu=power.draw", "--format=csv,noheader,nounits"};
-    const auto captured = runCaptured(command, DRAW_TIMEOUT);
-    if (!captured || captured->status != 0)
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{detected->pciPath / "hwmon", error};
+    if (error)
         return draw;
-    const auto text = trimSpaces(captured->text);
-    double watts{};
-    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), watts);
-    if (error != std::errc{} || pointer != text.data() + text.size() || !std::isfinite(watts))
-        return draw;
-    draw.watts = watts;
+    for (const auto& entry : iterator) {
+        if (!entry.path().filename().string().starts_with("hwmon"))
+            continue;
+        if (const auto watts = hwmonWatts(entry.path())) {
+            draw.watts = watts;
+            break;
+        }
+    }
     return draw;
 }
 
@@ -826,6 +869,8 @@ gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
             return {};
         return std::unexpected(detected.error());
     }
+    if (detected->vendor == GpuVendor::Amd)
+        return {};
     if (!ignorePin && gpuPinned(paths)) {
         logWarn("{}", pinWarning(paths));
         return std::unexpected(Error::Busy);
@@ -892,6 +937,8 @@ std::expected<void, Error> gpuLoadModules(const GpuPaths& paths, bool dryRun) {
     }
     if (detected->vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
+    if (detected->vendor == GpuVendor::Amd)
+        return {};
     return callHelper(
         paths, std::array<std::string, 1>{"gpu-load"}, dryRun, "load the dGPU modules");
 }
@@ -906,6 +953,9 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
             return runCommandStatus(command);
         return std::unexpected(detected.error());
     }
+    if (const auto busy = gpuBusyPids(paths); busy && !busy->empty())
+        logWarn("the dGPU is already held by pids {}; it may stay powered after the command",
+                pidText(*busy));
     const std::string owner = std::to_string(getpid());
     if (!ensurePinDirectory(paths.pinPath)) {
         logError("cannot create the gpu pin directory");

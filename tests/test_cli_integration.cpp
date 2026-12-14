@@ -1382,7 +1382,7 @@ TEST_CASE("gpu power prints the resulting state") {
 
 TEST_CASE("gpu modules print the resulting state and skip no-ops") {
     CliEnv env;
-    const auto sysfs = makeGpuSysfs(env.dir.path / "modules", "0x1002", false, false, false);
+    const auto sysfs = makeGpuSysfs(env.dir.path / "modules", "0x10de", false, false, false);
     const auto config = env.dir.path / "modules.conf";
     writeFile(config, "GPU_OFF_METHOD = runtime-pm\n");
     const auto helper = env.dir.path / "module-helper";
@@ -1517,6 +1517,49 @@ TEST_CASE("gpu power follows runtime pm when configured") {
             std::string::npos);
 }
 
+TEST_CASE("gpu modules are a no-op on amd") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "amdmods", "0x1002", false, false, false);
+    const auto config = env.dir.path / "amdmods.conf";
+    writeFile(config, "GPU_OFF_METHOD = runtime-pm\n");
+
+    for (const auto* subcommand : {"load", "unload"}) {
+        const auto text =
+            env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", subcommand});
+        REQUIRE(text.has_value());
+        REQUIRE(text->status == 0);
+        REQUIRE(text->text.find("gpu load and gpu unload manage NVIDIA modules only") !=
+                std::string::npos);
+    }
+    REQUIRE(env.log(env.helperLog).empty());
+
+    const auto json =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "load", "--json"});
+    const auto status =
+        env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(json->text == status->text);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("gpu off trusts the power state under runtime pm") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "suspended", "0x1002", false, false, false);
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power_state", "D3cold\n");
+    const auto runtime = env.dir.path / "suspended.conf";
+    writeFile(runtime, "GPU_OFF_METHOD = runtime-pm\n");
+
+    const auto off =
+        env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 0);
+    REQUIRE(off->text.find("dGPU is already off (D3cold)") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
 TEST_CASE("gpu run powers on, runs and powers off") {
     const CliEnv env;
     const auto sysfs = makeGpuSysfs(env.dir.path / "runtime", "0x1002", false, false, false);
@@ -1571,10 +1614,24 @@ TEST_CASE("gpu status reports a missing method") {
         {"--config", runtime.string(), "--root", bound.string(), "gpu", "status", "--json"});
     REQUIRE(boundStatus.has_value());
     REQUIRE(boundStatus->status == 0);
-    REQUIRE(boundStatus->text.find("\"safe_to_off\":false") != std::string::npos);
-    const bool holders = boundStatus->text.find("\"busy\":[]") == std::string::npos;
-    REQUIRE(boundStatus->text.find(holders ? "\"reason\":\"busy\""
-                                           : "\"reason\":\"driver-bound\"") != std::string::npos);
+    REQUIRE(boundStatus->text.find("\"safe_to_off\":true") != std::string::npos);
+    REQUIRE(boundStatus->text.find("\"reason\":\"\"") != std::string::npos);
+
+    const auto acpiBound = makeGpuSysfs(env.dir.path / "acpibound", "0x10de", true, false, true);
+    const auto acpiRuntime = env.dir.path / "acpi-runtime.conf";
+    writeFile(acpiRuntime, "GPU_OFF_METHOD = acpi\n");
+    const auto acpiStatus = env.run({"--config",
+                                     acpiRuntime.string(),
+                                     "--root",
+                                     acpiBound.string(),
+                                     "gpu",
+                                     "status",
+                                     "--json"});
+    REQUIRE(acpiStatus.has_value());
+    REQUIRE(acpiStatus->status == 0);
+    REQUIRE(acpiStatus->text.find("\"method\":\"acpi\"") != std::string::npos);
+    REQUIRE(acpiStatus->text.find("\"safe_to_off\":false") != std::string::npos);
+    REQUIRE(acpiStatus->text.find("\"reason\":\"driver-bound\"") != std::string::npos);
 }
 
 TEST_CASE("an ambiguous gpu setup is an error") {

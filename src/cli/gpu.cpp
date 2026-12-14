@@ -228,9 +228,13 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
             std::println("no discrete GPU");
         return 0;
     }
+    laptop_powerctl::GpuOffMethod method{laptop_powerctl::GpuOffMethod::None};
+    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config))
+        method = *resolved;
     const auto driverState = laptop_powerctl::gpuStateOf(paths);
     const bool settled = powerOn ? driverState == laptop_powerctl::GpuState::Loaded
-                                 : driverState == laptop_powerctl::GpuState::Unloaded;
+                                 : method == laptop_powerctl::GpuOffMethod::RuntimePm ||
+                                       driverState == laptop_powerctl::GpuState::Unloaded;
     if (!dryRun && detected->power == target && settled) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
@@ -251,9 +255,6 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
         return 0;
     const auto after = laptop_powerctl::gpuDetect(paths);
     const auto power = after ? after->power : laptop_powerctl::GpuPowerState::Unknown;
-    laptop_powerctl::GpuOffMethod method{laptop_powerctl::GpuOffMethod::None};
-    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config))
-        method = *resolved;
     std::println("dGPU {}: {} (method {})",
                  powerOn ? "on" : "off",
                  laptop_powerctl::gpuPowerStateName(power),
@@ -277,6 +278,13 @@ int gpuModules(const laptop_powerctl::GpuPaths& paths,
         return 0;
     }
     const bool load = action == "load";
+    if (detected->vendor != laptop_powerctl::GpuVendor::Nvidia) {
+        if (json)
+            return gpuStatus(paths, config, true);
+        if (!laptop_powerctl::quiet())
+            std::println("gpu load and gpu unload manage NVIDIA modules only");
+        return 0;
+    }
     const bool already =
         load ? laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Loaded
              : laptop_powerctl::gpuStateOf(paths) == laptop_powerctl::GpuState::Unloaded;
