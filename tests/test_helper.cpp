@@ -617,6 +617,8 @@ TEST_CASE("stale node cleanup leaves non-character entries alone") {
 }
 
 TEST_CASE("a stale node that cannot be removed is only a warning") {
+    if (::geteuid() == 0)
+        SKIP("root can remove a node in a read-only directory");
     TempDir directory;
     const auto dev = directory.path / "dev";
     std::filesystem::create_directories(dev);

@@ -441,7 +441,7 @@ TEST_CASE("a failing gpu off marks the apply failed") {
                                                             "tests/fixtures/sys_gpu_unloaded",
                                                             laptop_powerctl::PowerSource::Battery,
                                                             false,
-                                                            ::getuid());
+                                                            1000);
     unsetenv("LAPTOP_POWERCTL_PROC_ROOT");
 
     REQUIRE_FALSE(result.has_value());
@@ -460,7 +460,7 @@ TEST_CASE("a policy dry run prints the brightness step") {
 
     const StreamCapture capture{STDOUT_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(capture.text().find("would set brightness 40% on intel_backlight") !=
@@ -479,7 +479,7 @@ TEST_CASE("the policy applies the brightness for the source") {
     config.acBrightness = "40";
 
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(readText(tree.calls).find("brightness-set intel_backlight 40") != std::string::npos);
@@ -496,7 +496,7 @@ TEST_CASE("a brightness failure marks the apply failed") {
     config.backlight = "intel_backlight";
 
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
@@ -513,7 +513,7 @@ TEST_CASE("a missing auto backlight is only a warning") {
 
     const StreamCapture capture{STDERR_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(capture.text().find("skipping the brightness step") != std::string::npos);
@@ -529,7 +529,7 @@ TEST_CASE("a missing auto backlight passes a dry run") {
 
     const StreamCapture capture{STDERR_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(capture.text().find("skipping the brightness step") != std::string::npos);
@@ -564,7 +564,7 @@ TEST_CASE("the policy applies the charge limit") {
     config.chargeLimit = "80";
 
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(readText(tree.calls).find("charge-set BAT1 80") != std::string::npos);
@@ -579,7 +579,7 @@ TEST_CASE("a policy dry run prints the charge limit") {
 
     const StreamCapture capture{STDOUT_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(capture.text().find("would set charge limit 80% on BAT1") != std::string::npos);
@@ -595,7 +595,7 @@ TEST_CASE("a missing charge threshold only warns") {
 
     const StreamCapture capture{STDERR_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(capture.text().find("cannot apply the charge limit") != std::string::npos);
@@ -612,7 +612,7 @@ TEST_CASE("the policy applies the conservation mode") {
     config.conservationMode = "on";
 
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(readText(tree.calls).find("conservation-set VPC2004:00 on") != std::string::npos);
@@ -629,7 +629,7 @@ TEST_CASE("a policy dry run prints the conservation mode") {
 
     const StreamCapture capture{STDOUT_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(capture.text().find("would set conservation mode off") != std::string::npos);
@@ -645,7 +645,7 @@ TEST_CASE("a missing conservation device only warns") {
 
     const StreamCapture capture{STDERR_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(capture.text().find("cannot apply the conservation mode") != std::string::npos);
@@ -663,7 +663,7 @@ TEST_CASE("a missing charge threshold does not skip the conservation mode") {
     config.conservationMode = "on";
 
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE(readText(tree.calls).find("charge-set") == std::string::npos);
@@ -676,7 +676,7 @@ TEST_CASE("the hooks run after the knobs") {
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, 1000);
     const auto calls = readText(tree.calls);
 
     REQUIRE(result.has_value());
@@ -696,7 +696,7 @@ TEST_CASE("a failing hook marks the apply failed") {
     auto config = laptop_powerctl::loadConfig({}).value();
     config.notify = false;
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, ::getuid());
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, false, 1000);
 
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Spawn);
@@ -711,7 +711,7 @@ TEST_CASE("a dry run does not execute the hook") {
     config.notify = false;
     const StreamCapture capture{STDOUT_FILENO};
     const auto result = laptop_powerctl::applyPolicyWithUid(
-        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, true, ::getuid());
+        config, "tests/fixtures/sys_pm", laptop_powerctl::PowerSource::Ac, true, 1000);
 
     REQUIRE(result.has_value());
     REQUIRE_FALSE(std::filesystem::exists(sentinel));

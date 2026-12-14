@@ -154,6 +154,7 @@ struct CliEnv {
 
         std::filesystem::create_directories(dir.path / "run");
         std::filesystem::create_directories(dir.path / "config");
+        std::filesystem::create_directories(dir.path / "home");
         writeFile(config,
                   "AC_PROFILE = performance\n"
                   "BATTERY_PROFILE = power-saver\n"
@@ -170,11 +171,14 @@ struct CliEnv {
                   0755);
 
         set("PATH", bin.string() + ":/usr/bin:/bin");
+        set("HOME", (dir.path / "home").string());
         set("XDG_RUNTIME_DIR", (dir.path / "run").string());
         set("XDG_CONFIG_HOME", (dir.path / "config").string());
+        set("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + (dir.path / "test-bus").string());
         set("LAPTOP_POWERCTL_HOOKS_DIR", hooksDir.string());
         set("LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf");
         set("LAPTOP_POWERCTL_HELPER", helper.string());
+        set("LAPTOP_POWERCTL_PROC_ROOT", (fixtures / "proc_empty").string());
         set("LAPTOP_POWERCTL_DEV_ROOT", (fixtures / "dev_empty").string());
         set("FAKE_HELPER_LOG", helperLog.string());
         set("FAKE_PPD_LOG", ppdLog.string());
@@ -218,6 +222,11 @@ struct CliEnv {
         return readFile(path);
     }
 };
+
+void requireUserSession() {
+    if (::geteuid() == 0)
+        SKIP("root runs hooks and notifications differently");
+}
 
 bool hasGpuHolders(const CliEnv& env,
                    const std::filesystem::path& config,
@@ -316,6 +325,7 @@ TEST_CASE("policy dry run reports the resolved profile") {
 }
 
 TEST_CASE("policy apply drives the helper, the hook and the notification") {
+    requireUserSession();
     const CliEnv env;
     const auto output =
         env.run({"--config", env.config.string(), "policy", "apply", "--source", "battery"});
@@ -417,6 +427,7 @@ TEST_CASE("hook list without a directory still succeeds") {
 }
 
 TEST_CASE("hook run executes the hooks for the event") {
+    requireUserSession();
     const CliEnv env;
     const auto output = env.run({"hook", "run", "battery"});
     REQUIRE(output.has_value());
@@ -446,6 +457,7 @@ TEST_CASE("hook run reports that root skips the hooks") {
 }
 
 TEST_CASE("hook run fails when a hook fails") {
+    requireUserSession();
     const CliEnv env;
     writeFile(env.hooksDir / "05-fail.sh", "#!/bin/sh\nexit 1\n", 0755);
     const auto output = env.run({"hook", "run", "ac"});
@@ -462,6 +474,7 @@ TEST_CASE("hook run rejects an unknown event") {
 }
 
 TEST_CASE("policy dry run prints hooks without executing them") {
+    requireUserSession();
     const CliEnv env;
     const auto sentinel = env.dir.path / "hook.sentinel";
     writeFile(
@@ -538,7 +551,8 @@ TEST_CASE("gpu status text omits the acpi namespace path") {
 }
 
 TEST_CASE("gpu status reports device holders as busy") {
-    const CliEnv env;
+    CliEnv env;
+    env.set("LAPTOP_POWERCTL_PROC_ROOT", "/proc");
     const auto sysfs = makeGpuSysfs(env.dir.path / "holder", "0x1002", false, false, false);
     const auto card = sysfs / "class/drm/card1";
     writeFile(card / "dev", "1:3\n");
@@ -564,7 +578,8 @@ TEST_CASE("gpu status reports device holders as busy") {
 }
 
 TEST_CASE("gpu status names the holders of the device") {
-    const CliEnv env;
+    CliEnv env;
+    env.set("LAPTOP_POWERCTL_PROC_ROOT", "/proc");
     const auto sysfs = makeGpuSysfs(env.dir.path / "holders", "0x1002", false, false, false);
     const auto card = sysfs / "class/drm/card1";
     writeFile(card / "dev", "1:7\n");
@@ -612,6 +627,7 @@ TEST_CASE("gpu status names the holders of the device") {
 }
 
 TEST_CASE("dry run names every setting and never the helper") {
+    requireUserSession();
     const CliEnv env;
     const auto sysfs = env.dir.path / "dryrun";
     writeFile(sysfs / "module/snd_hda_intel/parameters/power_save", "0\n");
@@ -1145,6 +1161,7 @@ TEST_CASE("quiet suppresses the policy success summary") {
 }
 
 TEST_CASE("notification info is hidden without a session bus") {
+    requireUserSession();
     CliEnv env;
     env.set("DBUS_SESSION_BUS_ADDRESS", "");
     const auto output = env.run({"--config",
@@ -1163,6 +1180,7 @@ TEST_CASE("notification info is hidden without a session bus") {
 }
 
 TEST_CASE("notification info is logged for a real failure") {
+    requireUserSession();
     CliEnv env;
     env.set("DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/test-bus");
     writeFile(env.dir.path / "bin/notify-send", "#!/bin/sh\nexit 1\n", 0755);
@@ -1720,6 +1738,7 @@ TEST_CASE("status JSON reports the fake source and profile") {
 }
 
 TEST_CASE("watch once applies the policy and status has no daemon") {
+    requireUserSession();
     const CliEnv env;
     const auto once = env.run(
         {"--config", env.config.string(), "--root", env.sysType.string(), "watch", "--once"});

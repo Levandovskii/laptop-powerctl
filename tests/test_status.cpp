@@ -6,16 +6,92 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
+#include <vector>
 
 #include "laptop-powerctl/status.hpp"
 
 namespace {
 
+struct EnvGuard {
+    std::string name;
+    bool hadValue{false};
+    std::string saved;
+
+    EnvGuard(std::string variable, std::string value) : name{std::move(variable)} {
+        if (const char* current = std::getenv(name.c_str()); current != nullptr) {
+            hadValue = true;
+            saved = current;
+        }
+        setenv(name.c_str(), value.c_str(), 1);
+    }
+
+    ~EnvGuard() {
+        if (hadValue)
+            setenv(name.c_str(), saved.c_str(), 1);
+        else
+            unsetenv(name.c_str());
+    }
+
+    EnvGuard(const EnvGuard&) = delete;
+    EnvGuard& operator=(const EnvGuard&) = delete;
+};
+
+std::filesystem::path makeTempDir() {
+    const std::string pattern{
+        (std::filesystem::temp_directory_path() / "laptop-powerctl-status-XXXXXX").string()};
+    std::vector<char> buffer{pattern.begin(), pattern.end()};
+    buffer.push_back('\0');
+    if (::mkdtemp(buffer.data()) == nullptr)
+        throw std::runtime_error{"mkdtemp failed"};
+    return std::filesystem::path{buffer.data()};
+}
+
+std::string originalPath() {
+    const char* path = std::getenv("PATH");
+    return path != nullptr ? path : "";
+}
+
+struct StatusEnv {
+    std::filesystem::path dir;
+    EnvGuard procRoot;
+    EnvGuard devRoot;
+    EnvGuard helper;
+    EnvGuard systemConfig;
+    EnvGuard path;
+
+    StatusEnv()
+        : dir{makeTempDir()}, procRoot{"LAPTOP_POWERCTL_PROC_ROOT", "tests/fixtures/proc_empty"},
+          devRoot{"LAPTOP_POWERCTL_DEV_ROOT", "tests/fixtures/dev_empty"},
+          helper{"LAPTOP_POWERCTL_HELPER", "/bin/true"},
+          systemConfig{"LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf"},
+          path{"PATH", dir.string() + ":" + originalPath()} {
+        const auto ppd = dir / "powerprofilesctl";
+        std::ofstream file{ppd, std::ios::binary};
+        file << "#!/bin/sh\n"
+                "if [ \"$1\" = get ]; then echo balanced; fi\n"
+                "exit 0\n";
+        file.close();
+        ::chmod(ppd.c_str(), 0755);
+    }
+
+    ~StatusEnv() {
+        std::error_code error;
+        std::filesystem::remove_all(dir, error);
+    }
+
+    StatusEnv(const StatusEnv&) = delete;
+    StatusEnv& operator=(const StatusEnv&) = delete;
+};
+
 std::string captureStatus(const std::filesystem::path& sysfsRoot,
                           const laptop_powerctl::Config& config,
                           bool json) {
+    const StatusEnv environment;
     const auto path = std::filesystem::temp_directory_path() /
                       ("laptop-powerctl-status-" + std::to_string(::getpid()) + ".json");
     std::fflush(stdout);

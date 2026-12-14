@@ -18,6 +18,7 @@
 namespace {
 
 constexpr auto TIMEOUT = std::chrono::seconds{5};
+constexpr uid_t TEST_UID = 1000;
 
 struct TempDir {
     std::filesystem::path path;
@@ -104,7 +105,7 @@ TEST_CASE("hooks run in filename order and skip hidden and non-executable entrie
     REQUIRE(entries.at(4).state == laptop_powerctl::HookState::Skipped);
 
     const auto config = laptop_powerctl::loadConfig({}).value();
-    const auto report = laptop_powerctl::runHooks(config, "ac", false, ::getuid());
+    const auto report = laptop_powerctl::runHooks(config, "ac", false, TEST_UID);
     REQUIRE(report.total == 2);
     REQUIRE(report.executed);
     REQUIRE_FALSE(report.failed);
@@ -126,7 +127,7 @@ TEST_CASE("a symlink to an executable hook runs") {
     REQUIRE(entries.at(0).state == laptop_powerctl::HookState::Ok);
 
     const auto config = laptop_powerctl::loadConfig({}).value();
-    const auto report = laptop_powerctl::runHooks(config, "ac", false, ::getuid());
+    const auto report = laptop_powerctl::runHooks(config, "ac", false, TEST_UID);
     REQUIRE(report.total == 1);
     REQUIRE(report.executed);
     REQUIRE_FALSE(report.failed);
@@ -144,7 +145,7 @@ TEST_CASE("a broken symlink is skipped") {
     REQUIRE(entries.at(0).state == laptop_powerctl::HookState::Skipped);
 
     const auto config = laptop_powerctl::loadConfig({}).value();
-    const auto report = laptop_powerctl::runHooks(config, "ac", false, ::getuid());
+    const auto report = laptop_powerctl::runHooks(config, "ac", false, TEST_UID);
     REQUIRE(report.total == 0);
     REQUIRE_FALSE(report.executed);
 }
@@ -168,7 +169,7 @@ TEST_CASE("a missing hooks directory is a no-op") {
     const TempDir directory;
     const EnvGuard hooks{"LAPTOP_POWERCTL_HOOKS_DIR", (directory.path / "missing").string()};
     const auto config = laptop_powerctl::loadConfig({}).value();
-    const auto report = laptop_powerctl::runHooks(config, "battery", false, ::getuid());
+    const auto report = laptop_powerctl::runHooks(config, "battery", false, TEST_UID);
     REQUIRE(report.total == 0);
     REQUIRE_FALSE(report.executed);
     REQUIRE_FALSE(report.failed);
@@ -188,9 +189,9 @@ TEST_CASE("hooks receive the event, profile and gpu in the environment") {
     config.batteryProfile = "power-saver";
     config.batteryGpu = "off";
 
-    REQUIRE(laptop_powerctl::runHooks(config, "ac", false, ::getuid()).failed == false);
+    REQUIRE(laptop_powerctl::runHooks(config, "ac", false, TEST_UID).failed == false);
     REQUIRE(readText(output) == "ac|performance|on\n");
-    REQUIRE(laptop_powerctl::runHooks(config, "battery", false, ::getuid()).failed == false);
+    REQUIRE(laptop_powerctl::runHooks(config, "battery", false, TEST_UID).failed == false);
     REQUIRE(readText(output) == "battery|power-saver|off\n");
 }
 
@@ -203,7 +204,7 @@ TEST_CASE("a failing hook marks the report and the remaining hooks still run") {
     writeScript(directory.path / "20-after.sh", "echo after >> \"$HOOK_LOG\"\n");
     const auto config = laptop_powerctl::loadConfig({}).value();
 
-    const auto report = laptop_powerctl::runHooks(config, "ac", false, ::getuid());
+    const auto report = laptop_powerctl::runHooks(config, "ac", false, TEST_UID);
     REQUIRE(report.total == 2);
     REQUIRE(report.failed);
     REQUIRE(readText(log) == "after\n");
@@ -226,6 +227,19 @@ TEST_CASE("hooks do not run as root") {
     REQUIRE_FALSE(laptop_powerctl::hookRunsAsUser(0));
     REQUIRE(laptop_powerctl::hookRunsAsUser(1000));
     REQUIRE(laptop_powerctl::hookRunsAsUser(65534));
+
+    const TempDir directory;
+    const auto log = directory.path / "root.log";
+    const EnvGuard hooks{"LAPTOP_POWERCTL_HOOKS_DIR", directory.path.string()};
+    const EnvGuard logVariable{"HOOK_LOG", log.string()};
+    writeScript(directory.path / "10-first.sh", "echo first >> \"$HOOK_LOG\"\n");
+    const auto config = laptop_powerctl::loadConfig({}).value();
+
+    const auto report = laptop_powerctl::runHooks(config, "ac", false, 0);
+    REQUIRE(report.total == 1);
+    REQUIRE_FALSE(report.executed);
+    REQUIRE_FALSE(report.failed);
+    REQUIRE_FALSE(std::filesystem::exists(log));
 }
 
 TEST_CASE("captured output is capped") {

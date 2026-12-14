@@ -3,9 +3,12 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "laptop-powerctl/completion.hpp"
@@ -18,15 +21,90 @@
 
 namespace {
 
-int runCli(std::vector<std::string> arguments) {
-    std::vector<std::string> command{LAPTOP_POWERCTL_BINARY};
+struct TempDir {
+    std::filesystem::path path;
+
+    TempDir() {
+        const std::string pattern{
+            (std::filesystem::temp_directory_path() / "laptop-powerctl-cli-XXXXXX").string()};
+        std::vector<char> buffer{pattern.begin(), pattern.end()};
+        buffer.push_back('\0');
+        if (::mkdtemp(buffer.data()) == nullptr)
+            throw std::runtime_error{"mkdtemp failed"};
+        path = std::filesystem::path{buffer.data()};
+    }
+
+    ~TempDir() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+};
+
+struct EnvGuard {
+    std::string name;
+    bool hadValue{false};
+    std::string saved;
+
+    EnvGuard(std::string variable, std::string value) : name{std::move(variable)} {
+        if (const char* current = std::getenv(name.c_str()); current != nullptr) {
+            hadValue = true;
+            saved = current;
+        }
+        setenv(name.c_str(), value.c_str(), 1);
+    }
+
+    ~EnvGuard() {
+        if (hadValue)
+            setenv(name.c_str(), saved.c_str(), 1);
+        else
+            unsetenv(name.c_str());
+    }
+
+    EnvGuard(const EnvGuard&) = delete;
+    EnvGuard& operator=(const EnvGuard&) = delete;
+};
+
+struct HermeticEnv {
+    TempDir runtime;
+    TempDir home;
+    EnvGuard runtimeDir;
+    EnvGuard homeDir;
+    EnvGuard systemConfig;
+    EnvGuard configHome;
+    EnvGuard procRoot;
+    EnvGuard devRoot;
+    EnvGuard helper;
+
+    HermeticEnv()
+        : runtimeDir{"XDG_RUNTIME_DIR", runtime.path.string()}, homeDir{"HOME", home.path.string()},
+          systemConfig{"LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf"},
+          configHome{"XDG_CONFIG_HOME", (home.path / "config").string()},
+          procRoot{"LAPTOP_POWERCTL_PROC_ROOT", "tests/fixtures/proc_empty"},
+          devRoot{"LAPTOP_POWERCTL_DEV_ROOT", "tests/fixtures/dev_empty"},
+          helper{"LAPTOP_POWERCTL_HELPER", "/bin/true"} {
+    }
+};
+
+std::vector<std::string> binaryCommand(std::vector<std::string> arguments) {
+    std::vector<std::string> command{LAPTOP_POWERCTL_BINARY, "--root", "tests/fixtures/sys_type"};
     command.insert(command.end(), arguments.begin(), arguments.end());
-    setenv("LAPTOP_POWERCTL_SYSTEM_CONFIG", "/nonexistent/laptop-powerctl.conf", 1);
-    setenv("XDG_CONFIG_HOME", "/nonexistent/laptop-powerctl-test-config", 1);
-    const auto status = laptop_powerctl::runCommandStatus(command);
+    return command;
+}
+
+int runCli(std::vector<std::string> arguments) {
+    const HermeticEnv env;
+    const auto status = laptop_powerctl::runCommandStatus(binaryCommand(std::move(arguments)));
     if (!status)
         return -1;
     return *status;
+}
+
+auto runCliOutput(std::vector<std::string> arguments) {
+    const HermeticEnv env;
+    return laptop_powerctl::runCaptured(binaryCommand(std::move(arguments)));
 }
 
 }
@@ -36,8 +114,7 @@ TEST_CASE("watch status reports the daemon state") {
 }
 
 TEST_CASE("status does not leak daemon internals") {
-    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "status"};
-    const auto output = laptop_powerctl::runCaptured(command);
+    const auto output = runCliOutput({"status"});
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("watch") == std::string::npos);
 }
@@ -52,8 +129,7 @@ TEST_CASE("subcommand help exits 0") {
 }
 
 TEST_CASE("policy help explains the concept") {
-    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "help", "policy"};
-    const auto output = laptop_powerctl::runCaptured(command);
+    const auto output = runCliOutput({"help", "policy"});
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("whole set of settings") != std::string::npos);
     REQUIRE(output->text.find("PPD profile") != std::string::npos);
@@ -61,8 +137,7 @@ TEST_CASE("policy help explains the concept") {
 }
 
 TEST_CASE("typo suggests the nearest command") {
-    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "stauts"};
-    const auto output = laptop_powerctl::runCaptured(command);
+    const auto output = runCliOutput({"stauts"});
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("Did you mean \"status\"") != std::string::npos);
 }
@@ -87,8 +162,7 @@ TEST_CASE("version matches the man page") {
 }
 
 TEST_CASE("help and man use one gpu bracket style") {
-    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "help"};
-    const auto output = laptop_powerctl::runCaptured(command);
+    const auto output = runCliOutput({"help"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("gpu pin on|off") != std::string::npos);
@@ -106,15 +180,13 @@ TEST_CASE("help and man use one gpu bracket style") {
 }
 
 TEST_CASE("color flag removes escapes when never") {
-    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "--color=never", "status"};
-    const auto output = laptop_powerctl::runCaptured(command);
+    const auto output = runCliOutput({"--color=never", "status"});
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("\x1b[") == std::string::npos);
 }
 
 TEST_CASE("color flag adds escapes when always") {
-    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "--color=always", "status"};
-    const auto output = laptop_powerctl::runCaptured(command);
+    const auto output = runCliOutput({"--color=always", "status"});
     REQUIRE(output.has_value());
     REQUIRE(output->text.find("\x1b[") != std::string::npos);
 }
@@ -125,8 +197,7 @@ TEST_CASE("apply is not a command anymore") {
 
 TEST_CASE("session is not a command anymore") {
     REQUIRE(runCli({"session"}) == 2);
-    const std::array<std::string, 2> help{LAPTOP_POWERCTL_BINARY, "help"};
-    const auto helpOutput = laptop_powerctl::runCaptured(help);
+    const auto helpOutput = runCliOutput({"help"});
     REQUIRE(helpOutput.has_value());
     REQUIRE(helpOutput->status == 0);
     REQUIRE(helpOutput->text.find("session") == std::string::npos);
@@ -139,8 +210,7 @@ TEST_CASE("session is not a command anymore") {
 
 TEST_CASE("display is not a command anymore") {
     REQUIRE(runCli({"display"}) == 2);
-    const std::array<std::string, 2> help{LAPTOP_POWERCTL_BINARY, "help"};
-    const auto helpOutput = laptop_powerctl::runCaptured(help);
+    const auto helpOutput = runCliOutput({"help"});
     REQUIRE(helpOutput.has_value());
     REQUIRE(helpOutput->status == 0);
     REQUIRE(helpOutput->text.find("display") == std::string::npos);
@@ -153,16 +223,14 @@ TEST_CASE("display is not a command anymore") {
 }
 
 TEST_CASE("help keeps the backlight policy without a brightness command") {
-    const std::array<std::string, 3> policy{LAPTOP_POWERCTL_BINARY, "help", "policy"};
-    const auto output = laptop_powerctl::runCaptured(policy);
+    const auto output = runCliOutput({"help", "policy"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("AC_BRIGHTNESS") != std::string::npos);
     REQUIRE(output->text.find("BATTERY_BRIGHTNESS") != std::string::npos);
     REQUIRE(output->text.find("BACKLIGHT") != std::string::npos);
 
-    const std::array<std::string, 2> usage{LAPTOP_POWERCTL_BINARY, "help"};
-    const auto usageOutput = laptop_powerctl::runCaptured(usage);
+    const auto usageOutput = runCliOutput({"help"});
     REQUIRE(usageOutput.has_value());
     REQUIRE(usageOutput->status == 0);
     REQUIRE(usageOutput->text.find("brightness") == std::string::npos);
@@ -174,15 +242,13 @@ TEST_CASE("help keeps the backlight policy without a brightness command") {
 }
 
 TEST_CASE("help and completions describe battery care") {
-    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "help", "charge"};
-    const auto output = laptop_powerctl::runCaptured(command);
+    const auto output = runCliOutput({"help", "charge"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("CONSERVATION_MODE") != std::string::npos);
     REQUIRE(output->text.find("<percent|on|off>") != std::string::npos);
 
-    const std::array<std::string, 2> usage{LAPTOP_POWERCTL_BINARY, "help"};
-    const auto usageOutput = laptop_powerctl::runCaptured(usage);
+    const auto usageOutput = runCliOutput({"help"});
     REQUIRE(usageOutput.has_value());
     REQUIRE(usageOutput->status == 0);
     REQUIRE(usageOutput->text.find("charge set <percent|on|off>") != std::string::npos);
