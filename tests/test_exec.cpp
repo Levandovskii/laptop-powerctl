@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <filesystem>
 #include <string>
 #include <thread>
@@ -11,6 +13,28 @@
 #include "laptop-powerctl/exec.hpp"
 
 namespace {
+
+volatile sig_atomic_t gRacePid{0};
+volatile sig_atomic_t gRaceRecorded{0};
+volatile sig_atomic_t gRaceHandled{0};
+volatile sig_atomic_t gSpawnCallbackCalled{0};
+
+void raceTermHandler(int) {
+    gRaceHandled = 1;
+    const auto pid = static_cast<pid_t>(gRacePid);
+    if (pid > 0)
+        ::kill(pid, SIGTERM);
+}
+
+void raceStarted(pid_t pid, bool) {
+    ::kill(::getpid(), SIGTERM);
+    gRacePid = static_cast<sig_atomic_t>(pid);
+    gRaceRecorded = 1;
+}
+
+void failedSpawnStarted(pid_t, bool) {
+    gSpawnCallbackCalled = 1;
+}
 
 int run(std::vector<std::string> args, std::chrono::milliseconds timeout) {
     return laptop_powerctl::runCommand(args, timeout);
@@ -104,4 +128,52 @@ TEST_CASE("captured command honours the timeout") {
     REQUIRE_FALSE(output.has_value());
     REQUIRE(output.error() == laptop_powerctl::Error::Spawn);
     REQUIRE(elapsed < std::chrono::seconds{4});
+}
+
+TEST_CASE("pending termination arrives after the child callback") {
+    struct sigaction action{};
+    action.sa_handler = raceTermHandler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+    struct sigaction previous{};
+    REQUIRE(sigaction(SIGTERM, &action, &previous) == 0);
+    sigset_t empty{};
+    sigemptyset(&empty);
+    sigset_t previousMask{};
+    REQUIRE(sigprocmask(SIG_SETMASK, &empty, &previousMask) == 0);
+    gRacePid = 0;
+    gRaceRecorded = 0;
+    gRaceHandled = 0;
+    const std::array<std::string, 3> command{"sh", "-c", "sleep 5"};
+    const auto status = laptop_powerctl::runCommandStatus(command, {}, raceStarted);
+    const auto pid = static_cast<pid_t>(gRacePid);
+    const bool recorded = gRaceRecorded != 0;
+    const bool handled = gRaceHandled != 0;
+    sigprocmask(SIG_SETMASK, &previousMask, nullptr);
+    sigaction(SIGTERM, &previous, nullptr);
+    REQUIRE(status.has_value());
+    REQUIRE(*status == 128 + SIGTERM);
+    REQUIRE(recorded);
+    REQUIRE(handled);
+    REQUIRE(pid > 0);
+    REQUIRE(::kill(pid, 0) == -1);
+    REQUIRE(errno == ESRCH);
+}
+
+TEST_CASE("failed status spawn restores the signal mask") {
+    sigset_t empty{};
+    sigemptyset(&empty);
+    sigset_t previousMask{};
+    REQUIRE(sigprocmask(SIG_SETMASK, &empty, &previousMask) == 0);
+    gSpawnCallbackCalled = 0;
+    const std::array<std::string, 1> command{"laptop-powerctl-definitely-missing"};
+    const auto status = laptop_powerctl::runCommandStatus(command, {}, failedSpawnStarted);
+    sigset_t current{};
+    REQUIRE(sigprocmask(SIG_BLOCK, &empty, &current) == 0);
+    sigprocmask(SIG_SETMASK, &previousMask, nullptr);
+    REQUIRE_FALSE(status.has_value());
+    REQUIRE(status.error() == laptop_powerctl::Error::Spawn);
+    REQUIRE(gSpawnCallbackCalled == 0);
+    REQUIRE(sigismember(&current, SIGINT) == 0);
+    REQUIRE(sigismember(&current, SIGTERM) == 0);
 }

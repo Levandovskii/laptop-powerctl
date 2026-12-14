@@ -63,14 +63,22 @@ int spawnChild(pid_t& pid,
                std::span<const std::string> args,
                posix_spawn_file_actions_t* actions,
                bool ownGroup,
-               char* const* environment = environ) {
+               char* const* environment = environ,
+               const sigset_t* childMask = nullptr) {
     auto argv = toArgv(args);
     posix_spawnattr_t attributes;
     posix_spawnattr_init(&attributes);
-    if (ownGroup) {
-        posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
+    short flags = 0;
+    if (ownGroup)
+        flags |= POSIX_SPAWN_SETPGROUP;
+    if (childMask != nullptr)
+        flags |= POSIX_SPAWN_SETSIGMASK;
+    if (flags != 0)
+        posix_spawnattr_setflags(&attributes, flags);
+    if (ownGroup)
         posix_spawnattr_setpgroup(&attributes, 0);
-    }
+    if (childMask != nullptr)
+        posix_spawnattr_setsigmask(&attributes, childMask);
     const int result = posix_spawnp(&pid, argv[0], actions, &attributes, argv.data(), environment);
     posix_spawnattr_destroy(&attributes);
     return result;
@@ -154,11 +162,27 @@ std::expected<int, Error> runCommandStatus(std::span<const std::string> args,
     if (args.empty())
         return std::unexpected(Error::Usage);
     const bool ownGroup = timeout.count() > 0;
+    const bool blockSignals = onStarted != nullptr;
+    sigset_t previousMask{};
+    if (blockSignals) {
+        sigset_t blocked{};
+        sigemptyset(&blocked);
+        sigaddset(&blocked, SIGINT);
+        sigaddset(&blocked, SIGTERM);
+        if (sigprocmask(SIG_BLOCK, &blocked, &previousMask) != 0)
+            return std::unexpected(Error::Spawn);
+    }
     pid_t pid = 0;
-    if (spawnChild(pid, args, nullptr, ownGroup) != 0)
+    const sigset_t* childMask = blockSignals ? &previousMask : nullptr;
+    if (spawnChild(pid, args, nullptr, ownGroup, environ, childMask) != 0) {
+        if (blockSignals)
+            sigprocmask(SIG_SETMASK, &previousMask, nullptr);
         return std::unexpected(Error::Spawn);
+    }
     if (onStarted != nullptr)
         onStarted(pid, ownGroup);
+    if (blockSignals)
+        sigprocmask(SIG_SETMASK, &previousMask, nullptr);
     const int status = waitForChild(pid, timeout, ownGroup);
     if (status < 0)
         return std::unexpected(Error::Spawn);
