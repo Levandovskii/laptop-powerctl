@@ -192,19 +192,79 @@ if [ "$PURGE" -eq 1 ] && [ "$UNINSTALL" -eq 0 ]; then
     die "--purge requires --uninstall"
 fi
 
+manifest_path_valid() {
+    case "$1" in
+        ''|-*)
+            return 1
+            ;;
+    esac
+    case "$1" in
+        /*) ;;
+        *) return 1 ;;
+    esac
+    [ "$1" != "/" ] || return 1
+    case "$1" in
+        *"/../"*|*"/..")
+            return 1
+            ;;
+    esac
+    return 0
+}
+
 if [ "$UNINSTALL" -eq 1 ]; then
     MANIFEST="$BUILD_DIR/install_manifest.txt"
     [ -f "$MANIFEST" ] || die "no install manifest at $MANIFEST; run the installer first"
-    MANIFEST_PREFIX=$PREFIX
-    if installed_bin=$(sed -n '\|/bin/laptop-powerctl$|p' "$MANIFEST" | head -n 1) &&
-       [ -n "$installed_bin" ]; then
-        MANIFEST_PREFIX=${installed_bin%/bin/laptop-powerctl}
+    MANIFEST_PREFIX=
+    HAVE_MANIFEST_PREFIX=0
+    CONFIG_ENTRY=
+    while IFS= read -r file || [ -n "$file" ]; do
+        manifest_path_valid "$file" || die "unsafe path in the install manifest: $file"
+        case "$file" in
+            */bin/laptop-powerctl)
+                if [ "$HAVE_MANIFEST_PREFIX" -eq 0 ]; then
+                    MANIFEST_PREFIX=${file%/bin/laptop-powerctl}
+                    HAVE_MANIFEST_PREFIX=1
+                fi
+                ;;
+            */laptop-powerctl.conf)
+                if [ -z "$CONFIG_ENTRY" ]; then
+                    CONFIG_ENTRY=$file
+                fi
+                ;;
+        esac
+    done < "$MANIFEST"
+    if [ "$HAVE_MANIFEST_PREFIX" -eq 0 ]; then
+        MANIFEST_PREFIX=$PREFIX
     fi
+    [ -n "$MANIFEST_PREFIX" ] ||
+        die "the install manifest has an empty prefix"
+    [ "$MANIFEST_PREFIX" != "/" ] ||
+        die "the install manifest has the root prefix"
+    INIT_ENTRY=
+    if [ -n "$CONFIG_ENTRY" ]; then
+        INIT_ENTRY="${CONFIG_ENTRY%/laptop-powerctl.conf}/init.d/laptop-powerctl-boot"
+    fi
+    while IFS= read -r file || [ -n "$file" ]; do
+        allowed=0
+        case "$file" in
+            "$MANIFEST_PREFIX"/*) allowed=1 ;;
+        esac
+        if [ "$allowed" -eq 0 ] && [ -n "$CONFIG_ENTRY" ] &&
+           [ "$file" = "$CONFIG_ENTRY" ]; then
+            allowed=1
+        fi
+        if [ "$allowed" -eq 0 ] && [ -n "$INIT_ENTRY" ] &&
+           [ "$file" = "$INIT_ENTRY" ]; then
+            allowed=1
+        fi
+        if [ "$allowed" -eq 0 ]; then
+            die "refusing an unexpected path in the install manifest: $file"
+        fi
+    done < "$MANIFEST"
     if [ "$DRY_RUN" -eq 0 ] && [ -z "$DESTDIR" ] && [ "$(id -u)" -ne 0 ]; then
         die "run --uninstall as root (sudo/doas) or with --destdir"
     fi
     while IFS= read -r file || [ -n "$file" ]; do
-        [ -n "$file" ] || continue
         target=$file
         if [ -n "$DESTDIR" ]; then
             case "$file" in
@@ -212,18 +272,16 @@ if [ "$UNINSTALL" -eq 1 ]; then
                 /*) target="$DESTDIR$file" ;;
             esac
         fi
-        case "$target" in
-            */etc/laptop-powerctl.conf)
-                if [ "$PURGE" -eq 0 ]; then
-                    echo "keeping $target (use --purge to remove it)"
-                    continue
-                fi
-                ;;
-        esac
+        if [ -n "$CONFIG_ENTRY" ] && [ "$file" = "$CONFIG_ENTRY" ]; then
+            if [ "$PURGE" -eq 0 ]; then
+                echo "keeping $target (use --purge to remove it)"
+            fi
+            continue
+        fi
         if [ "$DRY_RUN" -eq 1 ]; then
             echo "would remove $target"
         else
-            rm -f "$target"
+            rm -f -- "$target"
         fi
     done < "$MANIFEST"
     reload_udev_rules
@@ -235,17 +293,17 @@ if [ "$UNINSTALL" -eq 1 ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
                 echo "would remove $file"
             else
-                rm -f "$file"
+                rm -f -- "$file"
             fi
         fi
     done
-    if [ "$PURGE" -eq 1 ]; then
-        CONFIG="$DESTDIR/etc/laptop-powerctl.conf"
-        if [ -e "$CONFIG" ]; then
+    if [ "$PURGE" -eq 1 ] && [ -n "$CONFIG_ENTRY" ]; then
+        CONFIG="$DESTDIR$CONFIG_ENTRY"
+        if [ -e "$CONFIG" ] || [ -L "$CONFIG" ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
                 echo "would remove $CONFIG"
             else
-                rm -f "$CONFIG"
+                rm -f -- "$CONFIG"
             fi
         fi
     fi

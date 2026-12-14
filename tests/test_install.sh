@@ -6,8 +6,10 @@ SRC_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
 STAGE2=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
 STAGE3=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
+STAGE4=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
+TAMPER=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
 WRAP=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
-trap 'rm -rf "$STAGE" "$STAGE2" "$STAGE3" "$WRAP"' EXIT HUP INT TERM
+trap 'rm -rf "$STAGE" "$STAGE2" "$STAGE3" "$STAGE4" "$TAMPER" "$WRAP"' EXIT HUP INT TERM
 
 install_stage() {
     sh "$SRC_DIR/install.sh" --destdir "$STAGE" --build-dir "$BUILD_DIR" "$@" >/dev/null
@@ -243,3 +245,70 @@ test ! -e "$MAN3"
 test -f "$STAGE3/etc/laptop-powerctl.conf"
 test -f "$STAGE3/usr/share/man/man1/foreign.1"
 test -f "$STAGE3/usr/share/laptop-powerctl-foreign"
+
+CUSTOM_BUILD="$TAMPER/custom-build"
+mkdir -p "$CUSTOM_BUILD"
+cat > "$CUSTOM_BUILD/install_manifest.txt" <<'EOF'
+/opt/custom/bin/laptop-powerctl
+/opt/custom/bin/laptop-powerctl-helper
+/opt/custom/share/man/man1/laptop-powerctl.1
+/opt/custom/lib/systemd/system/laptop-powerctl-boot.service
+/etc/custom/init.d/laptop-powerctl-boot
+/etc/custom/laptop-powerctl.conf
+EOF
+for path in \
+    opt/custom/bin/laptop-powerctl \
+    opt/custom/bin/laptop-powerctl-helper \
+    opt/custom/share/man/man1/laptop-powerctl.1 \
+    opt/custom/lib/systemd/system/laptop-powerctl-boot.service \
+    etc/custom/init.d/laptop-powerctl-boot \
+    etc/custom/laptop-powerctl.conf; do
+    mkdir -p "$STAGE4/$(dirname "$path")"
+    printf 'installed\n' > "$STAGE4/$path"
+done
+sh "$SRC_DIR/install.sh" --uninstall --destdir "$STAGE4" --prefix /opt/custom \
+    --build-dir "$CUSTOM_BUILD" >/dev/null
+test ! -e "$STAGE4/opt/custom/bin/laptop-powerctl"
+test ! -e "$STAGE4/opt/custom/bin/laptop-powerctl-helper"
+test ! -e "$STAGE4/opt/custom/share/man/man1/laptop-powerctl.1"
+test ! -e "$STAGE4/opt/custom/lib/systemd/system/laptop-powerctl-boot.service"
+test ! -e "$STAGE4/etc/custom/init.d/laptop-powerctl-boot"
+test -f "$STAGE4/etc/custom/laptop-powerctl.conf"
+sh "$SRC_DIR/install.sh" --uninstall --purge --destdir "$STAGE4" --prefix /opt/custom \
+    --build-dir "$CUSTOM_BUILD" >/dev/null
+test ! -e "$STAGE4/etc/custom/laptop-powerctl.conf"
+
+tamper_case() {
+    name=$1
+    line=$2
+    root="$TAMPER/$name"
+    mkdir -p "$root/build" "$root/stage/opt/custom/bin" "$root/outside"
+    printf 'keep\n' > "$root/outside/target"
+    printf 'keep\n' > "$root/stage/opt/custom/bin/laptop-powerctl"
+    printf '%s\n' "/opt/custom/bin/laptop-powerctl" "$line" > "$root/build/install_manifest.txt"
+    if sh "$SRC_DIR/install.sh" --uninstall --destdir "$root/stage" --prefix /opt/custom \
+        --build-dir "$root/build" >/dev/null 2>&1; then
+        echo "uninstall accepted a tampered manifest containing: $line" >&2
+        exit 1
+    fi
+    test -f "$root/outside/target"
+    test -f "$root/stage/opt/custom/bin/laptop-powerctl"
+}
+
+tamper_case traversal '../outside/target'
+tamper_case traversal_abs '/opt/custom/../escape'
+tamper_case relative 'relative/file'
+tamper_case weird '-rf'
+tamper_case outside_prefix '/etc/custom/other.conf'
+tamper_case empty ''
+
+for root_line in '/bin/laptop-powerctl' '//bin/laptop-powerctl'; do
+    root_dir="$TAMPER/prefix-$(printf '%s' "$root_line" | tr '/' '_')"
+    mkdir -p "$root_dir/build" "$root_dir/stage"
+    printf '%s\n' "$root_line" > "$root_dir/build/install_manifest.txt"
+    if sh "$SRC_DIR/install.sh" --uninstall --destdir "$root_dir/stage" --prefix /usr/local \
+        --build-dir "$root_dir/build" >/dev/null 2>&1; then
+        echo "uninstall accepted a bad manifest prefix: $root_line" >&2
+        exit 1
+    fi
+done

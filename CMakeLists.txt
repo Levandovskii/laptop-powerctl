@@ -194,7 +194,8 @@ install(CODE "
         \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_MANDIR}/man1/laptop-powerctl.1\"
         \"${LAPTOP_POWERCTL_SYSCONFDIR}/init.d/laptop-powerctl-boot\"
         \"\${CMAKE_INSTALL_PREFIX}/lib/systemd/system/laptop-powerctl-boot.service\"
-        \"\${CMAKE_INSTALL_PREFIX}/lib/udev/rules.d/90-laptop-powerctl-usb.rules\")
+        \"\${CMAKE_INSTALL_PREFIX}/lib/udev/rules.d/90-laptop-powerctl-usb.rules\"
+        \"${LAPTOP_POWERCTL_SYSCONFDIR}/laptop-powerctl.conf\")
 ")
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
