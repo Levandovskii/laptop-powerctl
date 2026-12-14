@@ -38,6 +38,23 @@ ParseResult parseInvocation(int argc, char** argv, Invocation& invocation) {
     int index = 1;
     while (index < argc) {
         const std::string_view current{argv[index]};
+        if (haveCommand && invocation.command == "gpu-run") {
+            if (invocation.arguments.empty() && current == "--")
+                ++index;
+            while (index < argc)
+                invocation.arguments.emplace_back(argv[index++]);
+            break;
+        }
+        if (haveCommand && invocation.command == "gpu" && invocation.arguments.empty() &&
+            current == "run") {
+            invocation.arguments.emplace_back(current);
+            ++index;
+            if (index < argc && std::string_view{argv[index]} == "--")
+                ++index;
+            while (index < argc)
+                invocation.arguments.emplace_back(argv[index++]);
+            break;
+        }
         if (haveCommand && current == "--") {
             ++index;
             while (index < argc)

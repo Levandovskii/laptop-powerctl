@@ -1347,6 +1347,64 @@ TEST_CASE("gpu run executes directly without a discrete gpu") {
     REQUIRE(env.log(env.helperLog).empty());
 }
 
+TEST_CASE("gpu run passes every argument through to the child") {
+    const CliEnv env;
+    const auto configOption = env.run({"--config",
+                                       env.config.string(),
+                                       "--root",
+                                       env.sysType.string(),
+                                       "gpu",
+                                       "run",
+                                       "/bin/echo",
+                                       "--config",
+                                       "x"});
+    REQUIRE(configOption.has_value());
+    REQUIRE(configOption->status == 0);
+    REQUIRE(configOption->text == "--config x\n");
+    REQUIRE(env.log(env.helperLog).empty());
+
+    const auto separator = env.run({"--config",
+                                    env.config.string(),
+                                    "--root",
+                                    env.sysType.string(),
+                                    "gpu",
+                                    "run",
+                                    "--",
+                                    "/bin/echo",
+                                    "-v"});
+    REQUIRE(separator.has_value());
+    REQUIRE(separator->status == 0);
+    REQUIRE(separator->text == "-v\n");
+    REQUIRE(env.log(env.helperLog).empty());
+
+    const auto alias = env.run({"--config",
+                                env.config.string(),
+                                "--root",
+                                env.sysType.string(),
+                                "gpu-run",
+                                "/bin/echo",
+                                "--root",
+                                "x"});
+    REQUIRE(alias.has_value());
+    REQUIRE(alias->status == 0);
+    REQUIRE(alias->text == "--root x\n");
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("the global separator still ends option parsing") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "status",
+                                 "--",
+                                 "--json"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("\"source\":\"ac\"") != std::string::npos);
+}
+
 TEST_CASE("policy apply ignores a missing discrete gpu") {
     const CliEnv env;
     const auto config = env.dir.path / "nogpu.conf";
