@@ -234,13 +234,22 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
         return 0;
     }
     laptop_powerctl::GpuOffMethod method{laptop_powerctl::GpuOffMethod::None};
-    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config))
+    bool methodValid{false};
+    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config)) {
         method = *resolved;
+        methodValid = *resolved != laptop_powerctl::GpuOffMethod::None;
+    }
     const auto driverState = laptop_powerctl::gpuStateOf(paths);
     const bool settled = method == laptop_powerctl::GpuOffMethod::RuntimePm ||
                          (powerOn ? driverState == laptop_powerctl::GpuState::Loaded
                                   : driverState == laptop_powerctl::GpuState::Unloaded);
-    if (!dryRun && detected->power == target && settled) {
+    bool shortcut = !dryRun && detected->power == target && settled && methodValid &&
+                    !laptop_powerctl::gpuPinned(paths);
+    if (shortcut && !powerOn) {
+        const auto busy = laptop_powerctl::gpuBusyPids(paths);
+        shortcut = busy && busy->empty();
+    }
+    if (shortcut) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
         else if (!laptop_powerctl::quiet())

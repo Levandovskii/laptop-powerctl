@@ -1892,6 +1892,49 @@ TEST_CASE("gpu off fails when runtime pm does not suspend the device") {
     REQUIRE(env.log(env.helperLog).find("gpu-pm auto") != std::string::npos);
 }
 
+TEST_CASE("gpu off refuses the already off shortcut when no method resolves") {
+    const CliEnv env;
+    const auto config = env.dir.path / "none.conf";
+    writeFile(config, "GPU_OFF_METHOD = none\n");
+    const auto off = env.run(
+        {"--config", config.string(), "--root", "tests/fixtures/sys_gpu_unloaded", "gpu", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 1);
+    REQUIRE(off->text.find("dGPU is already off") == std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("gpu off does not skip the pin check for an already off gpu") {
+    const CliEnv env;
+    const auto pin = env.dir.path / "run" / "laptop-powerctl-gpu.pin";
+    writeFile(pin, "manual\n", 0600);
+    const auto off = env.run({"--config",
+                              env.config.string(),
+                              "--root",
+                              "tests/fixtures/sys_gpu_unloaded",
+                              "gpu",
+                              "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 3);
+    REQUIRE(off->text.find("dGPU is already off") == std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+    REQUIRE(readFile(pin) == "manual\n");
+}
+
+TEST_CASE("gpu off refuses the already off shortcut when acpi is invalid on amd") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "amd-acpi-off", "0x1002", true, false, false);
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power_state", "D3cold\n");
+    std::filesystem::create_directories(sysfs / "module");
+    const auto config = env.dir.path / "amd-acpi.conf";
+    writeFile(config, "GPU_OFF_METHOD = acpi\n");
+    const auto off = env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 1);
+    REQUIRE(off->text.find("dGPU is already off") == std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
 TEST_CASE("gpu off trusts the power state under runtime pm") {
     const CliEnv env;
     const auto sysfs = makeGpuSysfs(env.dir.path / "suspended", "0x1002", false, false, false);
