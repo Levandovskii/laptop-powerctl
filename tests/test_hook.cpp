@@ -17,7 +17,6 @@
 
 namespace {
 
-constexpr auto TIMEOUT = std::chrono::seconds{5};
 constexpr uid_t TEST_UID = 1000;
 
 struct TempDir {
