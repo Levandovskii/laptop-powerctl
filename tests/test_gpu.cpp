@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -65,6 +66,23 @@ struct TempDir {
         std::error_code error;
         std::filesystem::remove_all(path, error);
     }
+};
+
+struct CurrentPathGuard {
+    std::filesystem::path previous;
+
+    explicit CurrentPathGuard(const std::filesystem::path& path)
+        : previous{std::filesystem::current_path()} {
+        std::filesystem::current_path(path);
+    }
+
+    ~CurrentPathGuard() {
+        std::error_code error;
+        std::filesystem::current_path(previous, error);
+    }
+
+    CurrentPathGuard(const CurrentPathGuard&) = delete;
+    CurrentPathGuard& operator=(const CurrentPathGuard&) = delete;
 };
 
 }
@@ -197,6 +215,38 @@ TEST_CASE("a held pin lock makes a second writer busy") {
 
     flock(descriptor, LOCK_UN);
     close(descriptor);
+}
+
+TEST_CASE("unpin is a no-op when the pin is missing") {
+    TempDir directory;
+    auto paths = fixturePaths("sys_mod_loaded", "proc_empty", directory.path / "gpu.pin");
+    REQUIRE(laptop_powerctl::gpuPinWrite(paths, false).has_value());
+    REQUIRE_FALSE(std::filesystem::exists(paths.pinPath));
+}
+
+TEST_CASE("unpin reports a removal failure and keeps the pin") {
+    if (::geteuid() == 0)
+        SKIP("root ignores directory write permissions");
+    TempDir directory;
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = FIXTURES / "sys_mod_loaded";
+    paths.procRoot = FIXTURES / "proc_empty";
+    paths.pinPath = "gpu.pin";
+    paths.helperPath = "/bin/true";
+    {
+        CurrentPathGuard cwd{directory.path};
+        REQUIRE(laptop_powerctl::gpuPinWrite(paths, true).has_value());
+        REQUIRE(::chmod(directory.path.c_str(), 0555) == 0);
+        const auto result = laptop_powerctl::gpuPinWrite(paths, false);
+        REQUIRE(::chmod(directory.path.c_str(), 0700) == 0);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error() == laptop_powerctl::Error::Io);
+    }
+    REQUIRE(std::filesystem::exists(directory.path / "gpu.pin"));
+    std::ifstream file{directory.path / "gpu.pin"};
+    std::string content;
+    file >> content;
+    REQUIRE(content == "manual");
 }
 
 TEST_CASE("a symlink pin path is never followed") {

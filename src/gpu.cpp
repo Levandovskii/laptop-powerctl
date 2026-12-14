@@ -729,12 +729,21 @@ bool writePin(int descriptor, std::string_view content) {
     return true;
 }
 
-void closePin(int descriptor, const std::filesystem::path& path, std::string_view expected) {
-    if (readPin(descriptor) == expected) {
-        std::error_code error;
-        std::filesystem::remove(path, error);
-    }
+std::expected<void, Error> removePinFile(const std::filesystem::path& path) {
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    if (error && error != std::errc::no_such_file_or_directory)
+        return std::unexpected(Error::Io);
+    return {};
+}
+
+std::expected<void, Error>
+closePin(int descriptor, const std::filesystem::path& path, std::string_view expected) {
+    std::expected<void, Error> result;
+    if (readPin(descriptor) == expected)
+        result = removePinFile(path);
     close(descriptor);
+    return result;
 }
 
 bool ensurePinDirectory(const std::filesystem::path& path) {
@@ -780,8 +789,9 @@ bool gpuPinned(const GpuPaths& paths) {
         close(descriptor);
         return true;
     }
-    std::error_code error;
-    std::filesystem::remove(paths.pinPath, error);
+    const auto removed = removePinFile(paths.pinPath);
+    if (!removed)
+        logWarn("cannot remove the stale gpu pin file");
     close(descriptor);
     return false;
 }
@@ -805,10 +815,9 @@ std::expected<void, Error> gpuPinWrite(const GpuPaths& paths, bool pinned) {
         return std::unexpected(Error::Busy);
     }
     if (!pinned) {
-        std::error_code error;
-        std::filesystem::remove(paths.pinPath, error);
+        const auto removed = removePinFile(paths.pinPath);
         close(descriptor);
-        return {};
+        return removed;
     }
     if (content == "manual") {
         close(descriptor);
@@ -1004,7 +1013,9 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
     const bool powered = method.has_value() && *method != GpuOffMethod::None;
     const auto loaded = powered ? gpuLoad(paths, config, false) : gpuLoadModules(paths, false);
     if (!loaded) {
-        closePin(descriptor, paths.pinPath, owner);
+        const auto closed = closePin(descriptor, paths.pinPath, owner);
+        if (!closed)
+            logWarn("cannot remove the gpu pin file");
         return std::unexpected(loaded.error());
     }
     struct sigaction forward{};
@@ -1024,7 +1035,9 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
                                   : gpuUnloadModulesImpl(paths, false, true);
     if (!unloaded)
         logWarn("dGPU cleanup failed: {}", describe(unloaded.error()));
-    closePin(descriptor, paths.pinPath, owner);
+    const auto closed = closePin(descriptor, paths.pinPath, owner);
+    if (!closed)
+        logWarn("cannot remove the gpu pin file");
     if (!status)
         return std::unexpected(status.error());
     return *status;
