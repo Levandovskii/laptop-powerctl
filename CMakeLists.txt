@@ -69,6 +69,8 @@ target_include_directories(laptop-powerctl_core PUBLIC include ${CMAKE_BINARY_DI
 
 add_executable(laptop-powerctl
     src/main.cpp
+    src/cli/parse.cpp
+    src/cli/dispatch.cpp
     src/cli/help.cpp
     src/cli/common.cpp
     src/cli/policy.cpp
