@@ -20,10 +20,11 @@ const std::vector<CommandHelp>& commandTable() {
             .synopsis = "policy apply [--source auto|ac|battery] [--dry-run]\n"
                         "policy show [--json]",
             .description = "A policy is the whole set of settings for one power source: the PPD "
-                           "profile, sysfs power knobs, the state of the discrete GPU and the "
-                           "hooks from hooks.d. policy show prints the resolved set and policy "
-                           "apply applies it now. A profile changed by hand is kept until the "
-                           "power source changes.",
+                           "profile, sysfs power knobs, the state of the discrete GPU, the "
+                           "backlight level from AC_BRIGHTNESS and BATTERY_BRIGHTNESS (BACKLIGHT "
+                           "picks the device) and the hooks from hooks.d. policy show prints the "
+                           "resolved set and policy apply applies it now. A profile changed by "
+                           "hand is kept until the power source changes.",
             .examples =
                 {
                     "laptop-powerctl policy show",
@@ -50,24 +51,6 @@ const std::vector<CommandHelp>& commandTable() {
                     "laptop-powerctl gpu off --dry-run",
                     "laptop-powerctl gpu pin on",
                     "laptop-powerctl gpu run ./train --epochs 3",
-                },
-        },
-        {
-            .name = "brightness",
-            .synopsis = "brightness [--json]\n"
-                        "brightness set <percent|+step|-step> [--dry-run] [--json]",
-            .description =
-                "Read or set the screen backlight. The device is BACKLIGHT when that key is set, "
-                "otherwise the panel driven by the boot VGA device; the percentage is rounded. "
-                "brightness set takes an absolute percent or a step, clamps the result to 1..100 "
-                "and writes through laptop-powerctl-helper, so the helper must be installed "
-                "setuid.",
-            .examples =
-                {
-                    "laptop-powerctl brightness",
-                    "laptop-powerctl brightness set 40",
-                    "laptop-powerctl brightness set +10",
-                    "laptop-powerctl brightness set -10",
                 },
         },
         {
@@ -216,8 +199,6 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  gpu pin on|off               prevent the dGPU from being powered off");
     std::println(stream,
                  "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");
-    std::println(stream, "  brightness [--json]          backlight device and brightness");
-    std::println(stream, "  brightness set <pct|+n|-n>   set the backlight through the helper");
     std::println(stream, "  hook list                    hooks.d entries and their state");
     std::println(stream, "  hook run <ac|battery>        run the hooks now for one event");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");

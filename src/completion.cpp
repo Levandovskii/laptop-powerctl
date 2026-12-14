@@ -12,7 +12,6 @@ const std::vector<std::string_view>& commands() {
         "policy",
         "gpu",
         "gpu-run",
-        "brightness",
         "hook",
         "watch",
         "config",
@@ -86,8 +85,6 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "            fi ;;\n"
                "        hook) COMPREPLY=( $(compgen -W \"list run ac battery\" -- \"$cur\") ) "
                ";;\n"
-               "        brightness) COMPREPLY=( $(compgen -W \"set --json --dry-run\" -- "
-               "\"$cur\") ) ;;\n"
                "        watch) COMPREPLY=( $(compgen -W \"status reload --once\" -- \"$cur\") ) "
                ";;\n"
                "        config) COMPREPLY=( $(compgen -W \"show path validate --json\" -- "
@@ -108,7 +105,6 @@ _laptop_powerctl_commands() {
         'policy:show or apply the policy for a source'
         'gpu:inspect or control the discrete GPU'
         'gpu-run:run one command with the discrete GPU'
-        'brightness:read or set the screen backlight'
         'hook:list or run the hooks in hooks.d'
         'watch:follow the AC adapter in the foreground'
         'config:inspect the configuration layers'
@@ -151,19 +147,6 @@ _laptop_powerctl_gpu() {
                         _files
                     fi
                     ;;
-            esac
-            ;;
-    esac
-}
-
-_laptop_powerctl_brightness() {
-    _arguments -C '1:brightness command:->command' '*:: :->args'
-    case $state in
-        command) _values 'brightness command' set ;;
-        args)
-            case $words[1] in
-                set) _arguments '--dry-run[print the action without applying]' \
-                                '--json[print JSON]' ;;
             esac
             ;;
     esac
@@ -229,7 +212,6 @@ typeset -A opt_args
                         _files
                     fi
                     ;;
-                brightness) _laptop_powerctl_brightness ;;
                 watch) _laptop_powerctl_watch ;;
                 config) _laptop_powerctl_config ;;
                 hook) _laptop_powerctl_hook ;;
@@ -241,7 +223,7 @@ typeset -A opt_args
 )ZSH"};
     if (shell == "fish")
         return std::string{R"FISH(# fish completion for laptop-powerctl and its lpctl symlink
-set -l laptop_powerctl_commands status policy gpu gpu-run brightness hook watch config completion version help
+set -l laptop_powerctl_commands status policy gpu gpu-run hook watch config completion version help
 
 for cmd in laptop-powerctl lpctl
     complete -c $cmd -f
@@ -258,7 +240,6 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_use_subcommand' -a policy -d 'show or apply the policy for a source'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu -d 'inspect or control the discrete GPU'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu-run -d 'run one command with the discrete GPU'
-    complete -c $cmd -n '__fish_use_subcommand' -a brightness -d 'read or set the screen backlight'
     complete -c $cmd -n '__fish_use_subcommand' -a hook -d 'list or run the hooks in hooks.d'
     complete -c $cmd -n '__fish_use_subcommand' -a watch -d 'follow the AC adapter in the foreground'
     complete -c $cmd -n '__fish_use_subcommand' -a config -d 'inspect the configuration layers'
@@ -281,10 +262,6 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from run' -F
     complete -c $cmd -n '__fish_seen_subcommand_from gpu-run' -a '(__fish_complete_command)'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu-run' -F
-
-    complete -c $cmd -n '__fish_seen_subcommand_from brightness; and not __fish_seen_subcommand_from set' -a 'set' -d 'brightness command'
-    complete -c $cmd -n '__fish_seen_subcommand_from brightness; and __fish_seen_subcommand_from set' -l dry-run -d 'print the action without applying'
-    complete -c $cmd -n '__fish_seen_subcommand_from brightness' -l json -d 'print JSON'
 
     complete -c $cmd -n '__fish_seen_subcommand_from hook; and not __fish_seen_subcommand_from list run' -a 'list run' -d 'hook command'
     complete -c $cmd -n '__fish_seen_subcommand_from hook; and __fish_seen_subcommand_from run' -a 'ac battery' -d 'hook event'

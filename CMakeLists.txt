@@ -82,7 +82,6 @@ add_executable(laptop-powerctl
     src/cli/common.cpp
     src/cli/policy.cpp
     src/cli/gpu.cpp
-    src/cli/brightness.cpp
     src/cli/config.cpp
     src/cli/hook.cpp
     src/cli/watch.cpp

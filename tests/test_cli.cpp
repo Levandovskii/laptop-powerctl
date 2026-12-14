@@ -152,17 +152,24 @@ TEST_CASE("display is not a command anymore") {
     }
 }
 
-TEST_CASE("help and completions name the brightness command") {
-    const std::array<std::string, 2> command{LAPTOP_POWERCTL_BINARY, "help"};
-    const auto output = laptop_powerctl::runCaptured(command);
+TEST_CASE("help keeps the backlight policy without a brightness command") {
+    const std::array<std::string, 3> policy{LAPTOP_POWERCTL_BINARY, "help", "policy"};
+    const auto output = laptop_powerctl::runCaptured(policy);
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
-    REQUIRE(output->text.find("brightness [--json]") != std::string::npos);
-    REQUIRE(output->text.find("brightness set <pct|+n|-n>") != std::string::npos);
+    REQUIRE(output->text.find("AC_BRIGHTNESS") != std::string::npos);
+    REQUIRE(output->text.find("BATTERY_BRIGHTNESS") != std::string::npos);
+    REQUIRE(output->text.find("BACKLIGHT") != std::string::npos);
+
+    const std::array<std::string, 2> usage{LAPTOP_POWERCTL_BINARY, "help"};
+    const auto usageOutput = laptop_powerctl::runCaptured(usage);
+    REQUIRE(usageOutput.has_value());
+    REQUIRE(usageOutput->status == 0);
+    REQUIRE(usageOutput->text.find("brightness") == std::string::npos);
     for (const auto* shell : {"bash", "zsh", "fish"}) {
         const auto script = laptop_powerctl::completion(shell);
         REQUIRE(script.has_value());
-        REQUIRE(script->find("brightness") != std::string::npos);
+        REQUIRE(script->find("brightness") == std::string::npos);
     }
 }
 
@@ -194,16 +201,8 @@ TEST_CASE("completion for an unsupported shell exits 2") {
 TEST_CASE("completion lists every command") {
     const auto zsh = laptop_powerctl::completion("zsh");
     REQUIRE(zsh.has_value());
-    for (const auto* name : {"status",
-                             "policy",
-                             "gpu",
-                             "brightness",
-                             "hook",
-                             "watch",
-                             "config",
-                             "version",
-                             "completion",
-                             "help"})
+    for (const auto* name :
+         {"status", "policy", "gpu", "hook", "watch", "config", "version", "completion", "help"})
         REQUIRE(zsh->find(name) != std::string::npos);
     REQUIRE(zsh->find("hook command") != std::string::npos);
     REQUIRE(zsh->find("hook event") != std::string::npos);

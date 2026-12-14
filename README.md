@@ -16,8 +16,8 @@ helper performs the privileged steps.
 - `gpu on`, `gpu off`, `gpu load`, `gpu unload`, `gpu pin` and `gpu run`.
 - Separate per-source power (`AC_GPU`, `BATTERY_GPU`) and method
   (`GPU_OFF_METHOD`) settings.
-- Backlight control with `brightness` and per-source `AC_BRIGHTNESS` and
-  `BATTERY_BRIGHTNESS`.
+- Backlight policy with `AC_BRIGHTNESS`, `BATTERY_BRIGHTNESS` and `BACKLIGHT`;
+  manual control stays with `brightnessctl`.
 - Configuration layers, `config show`/`validate`, a man page and shell
   completions for bash, zsh and fish.
 
@@ -116,8 +116,6 @@ laptop-powerctl policy show
 | `gpu load\|unload [--dry-run]` | load or unload the NVIDIA modules |
 | `gpu pin on\|off` | prevent or allow power-off; does not power on |
 | `gpu run <command> [args...]` | power on, run, power off (alias: `gpu-run`) |
-| `brightness [--json]` | backlight device and current brightness |
-| `brightness set <percent\|+step\|-step>` | set the backlight through the helper |
 | `watch [--once]`, `watch status`, `watch reload` | follow AC/battery |
 | `config show\|path\|validate` | inspect the configuration |
 | `completion bash\|zsh\|fish` | print a completion script |
@@ -140,24 +138,9 @@ laptop-powerctl config show
 laptop-powerctl config validate
 ```
 
-## Brightness
+## Backlight policy
 
-Read the backlight device and its current level, or set it:
-
-```sh
-laptop-powerctl brightness                 # device: intel_backlight / brightness: 71%
-laptop-powerctl brightness set 40          # absolute percent
-laptop-powerctl brightness set +10         # relative
-laptop-powerctl brightness set -10
-laptop-powerctl brightness --json          # {"device":"intel_backlight","percent":71,"max":496}
-```
-
-`brightness set` clamps the result to 1..100 and writes through
-`laptop-powerctl-helper brightness-set`, so the helper must be installed with
-its setuid bit. `--dry-run` prints the action without calling the helper, and
-`--quiet` suppresses the confirmation.
-
-The policy can set the level per source:
+The screen backlight is part of the policy, not a command of its own:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -169,9 +152,13 @@ Without `BACKLIGHT`, the device is the backlight whose `device` symlink reaches
 the PCI device with `boot_vga` set to 1, falling back to the first backlight in
 name order with a positive `max_brightness`. Set `BACKLIGHT = intel_backlight`
 (or another entry from `/sys/class/backlight`) when the automatic choice is
-wrong. A configured brightness is applied after the profile and before the
-sysfs knobs; a failure marks the policy application as failed while the
-remaining steps still run.
+wrong.
+
+A configured brightness is written through the setuid
+`laptop-powerctl-helper` after the profile and before the sysfs knobs; a
+failure marks the policy application as failed while the remaining steps still
+run. Manual changes are left to `brightnessctl`: it is not a dependency, and
+`laptop-powerctl` writes sysfs through its helper.
 
 ## Hooks
 

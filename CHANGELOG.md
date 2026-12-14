@@ -18,6 +18,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   explains that under a running compositor the final power-off can be refused
   and the GPU stays on.
 
+### Removed
+
+- The `brightness` and `brightness set` commands. The per-source
+  `AC_BRIGHTNESS` and `BATTERY_BRIGHTNESS` policy is still applied by
+  `policy apply`; manual control is left to `brightnessctl`.
+
 ### Fixed
 
 - `gpu status` reports `safe_to_off` honestly for AMD under runtime PM, where a
