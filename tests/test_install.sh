@@ -4,12 +4,36 @@ set -eu
 BUILD_DIR=${1:?build directory is required}
 SRC_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
-trap 'rm -rf "$STAGE"' EXIT HUP INT TERM
+STAGE2=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
+STAGE3=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
+WRAP=$(mktemp -d "${TMPDIR:-/tmp}/laptop-powerctl-install.XXXXXX")
+trap 'rm -rf "$STAGE" "$STAGE2" "$STAGE3" "$WRAP"' EXIT HUP INT TERM
 
 install_stage() {
     sh "$SRC_DIR/install.sh" --destdir "$STAGE" --build-dir "$BUILD_DIR" "$@" >/dev/null
 }
 
+create_foreign() {
+    root=$1
+    mkdir -p "$root/usr/share/man/man1" \
+        "$root/usr/share/zsh/site-functions" \
+        "$root/usr/share/bash-completion/completions" \
+        "$root/usr/share/fish/vendor_completions.d"
+    printf 'foreign\n' > "$root/usr/share/man/man1/laptop-powerctl.1"
+    printf 'foreign\n' > "$root/usr/share/zsh/site-functions/_laptop-powerctl"
+    printf 'foreign\n' > "$root/usr/share/bash-completion/completions/laptop-powerctl"
+    printf 'foreign\n' > "$root/usr/share/fish/vendor_completions.d/laptop-powerctl.fish"
+}
+
+check_foreign() {
+    root=$1
+    grep -qxF foreign "$root/usr/share/man/man1/laptop-powerctl.1"
+    grep -qxF foreign "$root/usr/share/zsh/site-functions/_laptop-powerctl"
+    grep -qxF foreign "$root/usr/share/bash-completion/completions/laptop-powerctl"
+    grep -qxF foreign "$root/usr/share/fish/vendor_completions.d/laptop-powerctl.fish"
+}
+
+create_foreign "$STAGE"
 install_stage
 
 test -x "$STAGE/usr/local/bin/laptop-powerctl"
@@ -26,6 +50,7 @@ test -f "$STAGE/usr/local/share/doc/laptop-powerctl/README.md"
 test -x "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 sh -n "$STAGE/usr/local/share/laptop-powerctl/examples/display-niri.sh"
 test -f "$STAGE/etc/laptop-powerctl.conf"
+check_foreign "$STAGE"
 
 CMAKE_PREFIX=$(sed -n 's/^CMAKE_INSTALL_PREFIX:PATH=//p' "$BUILD_DIR/CMakeCache.txt")
 test -n "$CMAKE_PREFIX"
@@ -53,6 +78,7 @@ grep -qF 'rc-update add laptop-powerctl-boot default' \
 ! grep -qF 'laptop-powerctl-boot boot' "$SRC_DIR/install.sh"
 ! grep -qF 'laptop-powerctl-boot boot' \
     "$STAGE/usr/local/share/doc/laptop-powerctl/README.md"
+! grep -qF '/usr/share/' "$SRC_DIR/install.sh"
 
 eval "$(sed -n '/^config_missing_keys()/,/^}/p' "$SRC_DIR/install.sh")"
 GAP_DIR=$(mktemp -d)
@@ -68,6 +94,7 @@ grep -qF 'predates the current sample' "$SRC_DIR/install.sh"
 printf 'SENTINEL\n' >> "$STAGE/etc/laptop-powerctl.conf"
 install_stage
 grep -q '^SENTINEL$' "$STAGE/etc/laptop-powerctl.conf"
+check_foreign "$STAGE"
 
 sh "$SRC_DIR/install.sh" --uninstall --destdir "$STAGE" --build-dir "$BUILD_DIR" >/dev/null
 test ! -e "$STAGE/usr/local/bin/laptop-powerctl"
@@ -78,6 +105,139 @@ test ! -e "$STAGE/etc/init.d/laptop-powerctl-boot"
 test ! -e "$SYSTEMD_UNIT"
 test ! -e "$UDEV_RULE"
 test -f "$STAGE/etc/laptop-powerctl.conf"
+check_foreign "$STAGE"
 
 sh "$SRC_DIR/install.sh" --uninstall --purge --destdir "$STAGE" --build-dir "$BUILD_DIR" >/dev/null
 test ! -e "$STAGE/etc/laptop-powerctl.conf"
+
+create_foreign "$STAGE2"
+mkdir -p "$STAGE2/opt/lpctl/share/laptop-powerctl/examples"
+printf 'keep\n' > "$STAGE2/opt/lpctl/share/laptop-powerctl/examples/foreign.sh"
+OUTSIDE_PREFIX=/opt/lpctl
+OUTSIDE_PREFIX_EXISTED=0
+if [ -e "$OUTSIDE_PREFIX" ]; then
+    OUTSIDE_PREFIX_EXISTED=1
+fi
+
+sh "$SRC_DIR/install.sh" --destdir "$STAGE2" --prefix /opt/lpctl \
+    --build-dir "$BUILD_DIR" >/dev/null
+test -x "$STAGE2/opt/lpctl/bin/laptop-powerctl"
+test -x "$STAGE2/opt/lpctl/bin/laptop-powerctl-helper"
+test -L "$STAGE2/opt/lpctl/bin/lpctl"
+test -f "$STAGE2/opt/lpctl/share/man/man1/laptop-powerctl.1"
+test -f "$STAGE2/opt/lpctl/share/zsh/site-functions/_laptop-powerctl"
+test -f "$STAGE2/opt/lpctl/share/bash-completion/completions/laptop-powerctl"
+test -L "$STAGE2/opt/lpctl/share/bash-completion/completions/lpctl"
+test -f "$STAGE2/opt/lpctl/share/fish/vendor_completions.d/laptop-powerctl.fish"
+test -f "$STAGE2/etc/laptop-powerctl.conf"
+UNIT2="$STAGE2/opt/lpctl/lib/systemd/system/laptop-powerctl-boot.service"
+UDEV2="$STAGE2/opt/lpctl/lib/udev/rules.d/90-laptop-powerctl-usb.rules"
+INIT2="$STAGE2/etc/init.d/laptop-powerctl-boot"
+MAN2="$STAGE2/opt/lpctl/share/man/man1/laptop-powerctl.1"
+test -f "$UNIT2"
+test -f "$UDEV2"
+test -x "$INIT2"
+sh -n "$INIT2"
+test -f "$MAN2"
+grep -qF 'ExecStart=/opt/lpctl/bin/laptop-powerctl policy apply --source auto' "$UNIT2"
+grep -qF '/opt/lpctl/bin/laptop-powerctl policy apply --source auto' "$INIT2"
+grep -qF 'RUN+="/opt/lpctl/bin/laptop-powerctl-helper usb-autosuspend-device %k"' "$UDEV2"
+grep -qF '/opt/lpctl/lib/systemd/system/laptop-powerctl-boot.service' "$MAN2"
+for generated in "$UNIT2" "$INIT2" "$UDEV2" "$MAN2"; do
+    ! grep -qF '/usr/local' "$generated"
+done
+! grep -q '@' "$MAN2"
+grep -qE '^\.TH LAPTOP-POWERCTL 1 "[0-9]+-[0-9]+-[0-9]+" "laptop-powerctl [0-9]+\.[0-9]+\.[0-9]+"' \
+    "$MAN2"
+MANIFEST="$BUILD_DIR/install_manifest.txt"
+for expected in \
+    '/opt/lpctl/share/man/man1/laptop-powerctl.1' \
+    '/etc/init.d/laptop-powerctl-boot' \
+    '/opt/lpctl/lib/systemd/system/laptop-powerctl-boot.service' \
+    '/opt/lpctl/lib/udev/rules.d/90-laptop-powerctl-usb.rules'; do
+    grep -qxF "$expected" "$MANIFEST"
+done
+! grep -q '^/usr/local' "$MANIFEST"
+check_foreign "$STAGE2"
+
+REAL_RM=$(command -v rm)
+RM_LOG="$WRAP/rm.log"
+cat > "$WRAP/rm" <<EOF
+#!/bin/sh
+for arg in "\$@"; do
+    case "\$arg" in
+        -*) ;;
+        *) printf '%s\n' "\$arg" >> "$RM_LOG" ;;
+    esac
+done
+exec "$REAL_RM" "\$@"
+EOF
+chmod +x "$WRAP/rm"
+RM_LOG=$RM_LOG PATH="$WRAP:$PATH" sh "$SRC_DIR/install.sh" --uninstall \
+    --destdir "$STAGE2" --prefix /opt/lpctl --build-dir "$BUILD_DIR" >/dev/null
+if [ -f "$RM_LOG" ]; then
+    while IFS= read -r removed; do
+        case "$removed" in
+            "$STAGE2"/*) ;;
+            *)
+                echo "uninstall removed a path outside $STAGE2: $removed" >&2
+                exit 1
+                ;;
+        esac
+    done < "$RM_LOG"
+fi
+test ! -e "$STAGE2/opt/lpctl/bin/laptop-powerctl"
+test ! -e "$STAGE2/opt/lpctl/bin/laptop-powerctl-helper"
+test ! -e "$STAGE2/opt/lpctl/bin/lpctl"
+test ! -e "$UNIT2"
+test ! -e "$UDEV2"
+test ! -e "$INIT2"
+test ! -e "$MAN2"
+test ! -e "$STAGE2/opt/lpctl/share/zsh/site-functions/_laptop-powerctl"
+test ! -e "$STAGE2/opt/lpctl/share/bash-completion/completions/laptop-powerctl"
+test ! -e "$STAGE2/opt/lpctl/share/bash-completion/completions/lpctl"
+test ! -e "$STAGE2/opt/lpctl/share/fish/vendor_completions.d/laptop-powerctl.fish"
+test -f "$STAGE2/etc/laptop-powerctl.conf"
+grep -qxF keep "$STAGE2/opt/lpctl/share/laptop-powerctl/examples/foreign.sh"
+check_foreign "$STAGE2"
+if [ "$OUTSIDE_PREFIX_EXISTED" -eq 0 ]; then
+    test ! -e "$OUTSIDE_PREFIX"
+fi
+
+mkdir -p "$STAGE3/usr/share/man/man1"
+printf 'foreign\n' > "$STAGE3/usr/share/man/man1/foreign.1"
+printf 'foreign\n' > "$STAGE3/usr/share/laptop-powerctl-foreign"
+sh "$SRC_DIR/install.sh" --destdir "$STAGE3" --prefix /usr \
+    --build-dir "$BUILD_DIR" >/dev/null
+test -x "$STAGE3/usr/bin/laptop-powerctl"
+test -x "$STAGE3/usr/bin/laptop-powerctl-helper"
+test -L "$STAGE3/usr/bin/lpctl"
+UNIT3="$STAGE3/usr/lib/systemd/system/laptop-powerctl-boot.service"
+UDEV3="$STAGE3/usr/lib/udev/rules.d/90-laptop-powerctl-usb.rules"
+INIT3="$STAGE3/etc/init.d/laptop-powerctl-boot"
+MAN3="$STAGE3/usr/share/man/man1/laptop-powerctl.1"
+test -f "$UNIT3"
+test -f "$UDEV3"
+test -x "$INIT3"
+test -f "$MAN3"
+grep -qF 'ExecStart=/usr/bin/laptop-powerctl policy apply --source auto' "$UNIT3"
+grep -qF '/usr/bin/laptop-powerctl policy apply --source auto' "$INIT3"
+grep -qF 'RUN+="/usr/bin/laptop-powerctl-helper usb-autosuspend-device %k"' "$UDEV3"
+grep -qF '/usr/lib/systemd/system/laptop-powerctl-boot.service' "$MAN3"
+for generated in "$UNIT3" "$INIT3" "$UDEV3" "$MAN3"; do
+    ! grep -qF '/usr/local' "$generated"
+done
+test -f "$STAGE3/usr/share/man/man1/foreign.1"
+test -f "$STAGE3/usr/share/laptop-powerctl-foreign"
+sh "$SRC_DIR/install.sh" --uninstall --destdir "$STAGE3" --prefix /usr \
+    --build-dir "$BUILD_DIR" >/dev/null
+test ! -e "$STAGE3/usr/bin/laptop-powerctl"
+test ! -e "$STAGE3/usr/bin/laptop-powerctl-helper"
+test ! -e "$STAGE3/usr/bin/lpctl"
+test ! -e "$UNIT3"
+test ! -e "$UDEV3"
+test ! -e "$INIT3"
+test ! -e "$MAN3"
+test -f "$STAGE3/etc/laptop-powerctl.conf"
+test -f "$STAGE3/usr/share/man/man1/foreign.1"
+test -f "$STAGE3/usr/share/laptop-powerctl-foreign"

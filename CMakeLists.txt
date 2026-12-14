@@ -33,25 +33,6 @@ configure_file(
     @ONLY
 )
 
-configure_file(
-    etc/init.d/laptop-powerctl-boot.in
-    ${CMAKE_BINARY_DIR}/init.d/laptop-powerctl-boot
-    @ONLY
-)
-
-configure_file(
-    etc/systemd/system/laptop-powerctl-boot.service.in
-    ${CMAKE_BINARY_DIR}/systemd/laptop-powerctl-boot.service
-    @ONLY
-)
-
-set(LAPTOP_POWERCTL_HELPER "${CMAKE_INSTALL_FULL_BINDIR}/laptop-powerctl-helper")
-configure_file(
-    etc/udev/rules.d/90-laptop-powerctl-usb.rules.in
-    ${CMAKE_BINARY_DIR}/udev/90-laptop-powerctl-usb.rules
-    @ONLY
-)
-
 add_library(laptop-powerctl_core STATIC
     src/error.cpp
     src/config.cpp
@@ -182,18 +163,36 @@ endif()
 
 install(TARGETS laptop-powerctl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS laptop-powerctl-helper RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES "${CMAKE_BINARY_DIR}/man/laptop-powerctl.1"
-        DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
-install(FILES "${CMAKE_BINARY_DIR}/init.d/laptop-powerctl-boot"
-        DESTINATION ${LAPTOP_POWERCTL_SYSCONFDIR}/init.d
+install(CODE "
+    set(CMAKE_INSTALL_FULL_BINDIR \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+    set(LAPTOP_POWERCTL_HELPER \"\${CMAKE_INSTALL_FULL_BINDIR}/laptop-powerctl-helper\")
+    set(PROJECT_VERSION \"${PROJECT_VERSION}\")
+    set(LAPTOP_POWERCTL_MAN_DATE \"${LAPTOP_POWERCTL_MAN_DATE}\")
+    set(stage_prefix \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
+    set(man_dir \"\${stage_prefix}/${CMAKE_INSTALL_MANDIR}/man1\")
+    set(init_dir \"\$ENV{DESTDIR}${LAPTOP_POWERCTL_SYSCONFDIR}/init.d\")
+    set(systemd_dir \"\${stage_prefix}/lib/systemd/system\")
+    set(udev_dir \"\${stage_prefix}/lib/udev/rules.d\")
+    file(MAKE_DIRECTORY \"\${man_dir}\" \"\${init_dir}\" \"\${systemd_dir}\" \"\${udev_dir}\")
+    configure_file(\"${CMAKE_CURRENT_SOURCE_DIR}/man/laptop-powerctl.1.in\"
+        \"\${man_dir}/laptop-powerctl.1\" @ONLY)
+    configure_file(\"${CMAKE_CURRENT_SOURCE_DIR}/etc/init.d/laptop-powerctl-boot.in\"
+        \"\${init_dir}/laptop-powerctl-boot\" @ONLY)
+    file(CHMOD \"\${init_dir}/laptop-powerctl-boot\"
         PERMISSIONS
             OWNER_READ OWNER_WRITE OWNER_EXECUTE
             GROUP_READ GROUP_EXECUTE
             WORLD_READ WORLD_EXECUTE)
-install(FILES "${CMAKE_BINARY_DIR}/systemd/laptop-powerctl-boot.service"
-        DESTINATION lib/systemd/system)
-install(FILES "${CMAKE_BINARY_DIR}/udev/90-laptop-powerctl-usb.rules"
-        DESTINATION lib/udev/rules.d)
+    configure_file(\"${CMAKE_CURRENT_SOURCE_DIR}/etc/systemd/system/laptop-powerctl-boot.service.in\"
+        \"\${systemd_dir}/laptop-powerctl-boot.service\" @ONLY)
+    configure_file(\"${CMAKE_CURRENT_SOURCE_DIR}/etc/udev/rules.d/90-laptop-powerctl-usb.rules.in\"
+        \"\${udev_dir}/90-laptop-powerctl-usb.rules\" @ONLY)
+    list(APPEND CMAKE_INSTALL_MANIFEST_FILES
+        \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_MANDIR}/man1/laptop-powerctl.1\"
+        \"${LAPTOP_POWERCTL_SYSCONFDIR}/init.d/laptop-powerctl-boot\"
+        \"\${CMAKE_INSTALL_PREFIX}/lib/systemd/system/laptop-powerctl-boot.service\"
+        \"\${CMAKE_INSTALL_PREFIX}/lib/udev/rules.d/90-laptop-powerctl-usb.rules\")
+")
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/_laptop-powerctl"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
 install(FILES "${LAPTOP_POWERCTL_COMPLETION_DIR}/laptop-powerctl.bash"

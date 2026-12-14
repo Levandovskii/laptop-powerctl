@@ -289,7 +289,7 @@ For bash, either source it for the current shell:
 .B source <(laptop-powerctl completion bash)
 .RE
 or install it under the bash-completion directory of the install prefix, for example
-.I /usr/local/share/bash-completion/completions/laptop-powerctl ,
+.I @CMAKE_INSTALL_PREFIX@/share/bash-completion/completions/laptop-powerctl ,
 and make sure bash-completion is loaded.
 .PP
 For zsh, save it as
@@ -297,7 +297,7 @@ For zsh, save it as
 in a directory listed in
 .BR fpath ,
 for example
-.I /usr/local/share/zsh/site-functions .
+.I @CMAKE_INSTALL_PREFIX@/share/zsh/site-functions .
 For fish, save it as
 .I ~/.config/fish/completions/laptop-powerctl.fish
 or install it under the fish vendor completion directory; fish reads that directory
@@ -661,7 +661,7 @@ variable refresh rate with the source. Copy it only if you want that behaviour:
 .RS 4
 .nf
 mkdir \-p ~/.config/laptop-powerctl/hooks.d
-cp /usr/local/share/laptop-powerctl/examples/display-niri.sh \\
+cp @CMAKE_INSTALL_PREFIX@/share/laptop-powerctl/examples/display-niri.sh \\
     ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
 chmod +x ~/.config/laptop-powerctl/hooks.d/10-display-niri.sh
 .fi
@@ -720,7 +720,7 @@ and
 .PP
 Variable refresh rate and the output mode are not part of the policy: a display change belongs to
 the session, so use a hook such as
-.I /usr/local/share/laptop-powerctl/examples/display-niri.sh
+.I @CMAKE_INSTALL_PREFIX@/share/laptop-powerctl/examples/display-niri.sh
 in
 .I ~/.config/laptop-powerctl/hooks.d
 instead. The example reads

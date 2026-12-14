@@ -225,18 +225,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     for file in \
         "$DESTDIR$PREFIX/bin/lpctl" \
         "$DESTDIR$PREFIX/share/bash-completion/completions/lpctl" \
-        "$DESTDIR$PREFIX/share/zsh/site-functions/_lpctl" \
-        /usr/share/man/man1/laptop-powerctl.1 \
-        /usr/share/zsh/site-functions/_laptop-powerctl \
-        /usr/share/zsh/site-functions/_lpctl \
-        /usr/share/bash-completion/completions/laptop-powerctl \
-        /usr/share/bash-completion/completions/lpctl \
-        /usr/share/fish/vendor_completions.d/laptop-powerctl.fish; do
-        if [ -n "$DESTDIR" ]; then
-            case "$file" in
-                /usr/share/*) continue ;;
-            esac
-        fi
+        "$DESTDIR$PREFIX/share/zsh/site-functions/_lpctl"; do
         if [ -e "$file" ] || [ -L "$file" ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
                 echo "would remove $file"
@@ -289,15 +278,6 @@ else
     run "$CMAKE" --install "$BUILD_DIR" --prefix "$PREFIX"
 fi
 
-RULE="$DESTDIR$PREFIX/lib/udev/rules.d/90-laptop-powerctl-usb.rules"
-if [ -f "$RULE" ]; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "would set the usb helper path in $RULE"
-    else
-        sed -i 's|^RUN+=.*laptop-powerctl-helper.*$|RUN+="'"$PREFIX"'/bin/laptop-powerctl-helper usb-autosuspend-device %k"|' "$RULE"
-    fi
-fi
-
 TARGET_USER=${DOAS_USER:-${SUDO_USER:-}}
 if [ "$TARGET_USER" = "root" ]; then
     TARGET_USER=
@@ -330,20 +310,6 @@ if [ -z "$DESTDIR" ]; then
     if [ "$DRY_RUN" -eq 0 ] && [ "$(stat -c %a "$HELPER")" != "4750" ]; then
         die "the setuid bit did not stick on $HELPER"
     fi
-fi
-
-if [ -z "$DESTDIR" ] && [ "$PREFIX" != "/usr" ]; then
-    for old in \
-        /usr/share/man/man1/laptop-powerctl.1 \
-        /usr/share/zsh/site-functions/_laptop-powerctl \
-        /usr/share/zsh/site-functions/_lpctl \
-        /usr/share/bash-completion/completions/laptop-powerctl \
-        /usr/share/bash-completion/completions/lpctl \
-        /usr/share/fish/vendor_completions.d/laptop-powerctl.fish; do
-        if [ -e "$old" ] || [ -L "$old" ]; then
-            run rm -f "$old"
-        fi
-    done
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
