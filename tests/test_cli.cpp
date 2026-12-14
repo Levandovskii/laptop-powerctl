@@ -326,3 +326,24 @@ TEST_CASE("completion lists every command") {
     REQUIRE(fish->find("__fish_complete_command") != std::string::npos);
     REQUIRE_FALSE(laptop_powerctl::completion("tcsh").has_value());
 }
+
+TEST_CASE("man page lists every helper operation") {
+    std::ifstream man{LAPTOP_POWERCTL_MAN_PAGE};
+    const std::string text{std::istreambuf_iterator<char>{man}, std::istreambuf_iterator<char>{}};
+    for (const auto* operation : {"gpu-on",
+                                  "gpu-off",
+                                  "gpu-unload",
+                                  "gpu-load",
+                                  "gpu-pm",
+                                  "pm-set",
+                                  "profile-set",
+                                  "ppd-action",
+                                  "usb-autosuspend",
+                                  "usb-autosuspend-device",
+                                  "usb-autosuspend-clear",
+                                  "cpu-power",
+                                  "brightness-set",
+                                  "charge-set",
+                                  "conservation-set"})
+        REQUIRE(text.find(operation) != std::string::npos);
+}

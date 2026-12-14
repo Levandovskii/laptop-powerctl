@@ -617,14 +617,15 @@ binary, usable by the wheel or sudo group. Accepts
 .BI "gpu-pm " "auto|on" ,
 .BI "pm-set " "key value" ,
 .BI "profile-set " "name" ,
+.BI "ppd-action " "name on|off" ,
 .BI "usb-autosuspend " "auto|on" ,
+.BI "usb-autosuspend-device " "name" ,
+.BR usb-autosuspend-clear ,
 .BI "brightness-set " "name percent" ,
-.BR cpu-power .
-Accepts
-.BI "charge-set " "name percent"
+.BR cpu-power ,
+.BI "charge-set " "name percent" ,
 and
-.BI "conservation-set " "name on|off"
-as well.
+.BI "conservation-set " "name on|off" .
 The
 .B profile-set
 operation changes the PPD profile as root, which works even when polkit refuses the change.

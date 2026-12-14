@@ -54,8 +54,9 @@ the application as failed.
 when the source changes. Changing the PPD profile by hand is treated as a
 deliberate choice and is kept until the source changes. The boot oneshot is a
 separate root process that applies the policy once and exits; it reads the
-system configuration only. The user configuration is applied when `watch`
-starts in the session.
+system configuration and the invoking root user's own configuration
+(`$HOME/.config/laptop-powerctl/config` for `HOME=/root`). The user
+configuration is applied when `watch` starts in the session.
 
 Privileged writes go through `laptop-powerctl-helper`, a setuid binary that
 runs one fixed operation per invocation and exits. It is not a daemon and does
