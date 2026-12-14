@@ -73,8 +73,14 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "        return 0\n"
                "    fi\n"
                "    case ${COMP_WORDS[1]} in\n"
-               "        policy) COMPREPLY=( $(compgen -W \"apply show $options\" -- \"$cur\") ) "
+               "        policy)\n"
+               "            case ${COMP_WORDS[2]} in\n"
+               "                apply) COMPREPLY=( $(compgen -W \"--source --dry-run --json\" "
+               "-- \"$cur\") ) ;;\n"
+               "                show) COMPREPLY=( $(compgen -W \"--source --json\" -- \"$cur\") ) "
                ";;\n"
+               "                *) COMPREPLY=( $(compgen -W \"apply show\" -- \"$cur\") ) ;;\n"
+               "            esac ;;\n"
                "        gpu)\n"
                "            if [[ ${COMP_WORDS[2]} == run ]]; then\n"
                "                COMPREPLY=( $(compgen -c -- \"$cur\") )\n"
@@ -84,8 +90,14 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "--dry-run\" "
                "-- \"$cur\") )\n"
                "            fi ;;\n"
-               "        charge) COMPREPLY=( $(compgen -W \"show set on off --json --dry-run\" "
+               "        charge)\n"
+               "            case ${COMP_WORDS[2]} in\n"
+               "                show) COMPREPLY=( $(compgen -W \"--json\" -- \"$cur\") ) ;;\n"
+               "                set) COMPREPLY=( $(compgen -W \"on off --dry-run --json\" "
                "-- \"$cur\") ) ;;\n"
+               "                *) COMPREPLY=( $(compgen -W \"show set --json\" -- \"$cur\") ) "
+               ";;\n"
+               "            esac ;;\n"
                "        hook) COMPREPLY=( $(compgen -W \"list run ac battery\" -- \"$cur\") ) "
                ";;\n"
                "        watch) COMPREPLY=( $(compgen -W \"status reload --once --json\" -- "
@@ -147,7 +159,10 @@ _laptop_powerctl_gpu() {
         args)
             case $words[1] in
                 status) _arguments '--json[print JSON]' ;;
-                on|off|load|unload) _arguments '--dry-run[print the actions without applying]' ;;
+                on|off|load|unload)
+                    _arguments '--dry-run[print the actions without applying]' \
+                               '--json[print JSON]'
+                    ;;
                 pin) _values 'pin state' on off ;;
                 run)
                     if (( $#words == 2 )); then
@@ -292,6 +307,7 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and not __fish_seen_subcommand_from status on off load unload pin run' -a 'status on off load unload pin run' -d 'gpu command'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from status' -l json -d 'print JSON'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from on off load unload' -l dry-run -d 'print the actions without applying'
+    complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from on off load unload' -l json -d 'print JSON'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from pin' -a 'on off' -d 'pin state'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from run' -a '(__fish_complete_command)'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from run' -F

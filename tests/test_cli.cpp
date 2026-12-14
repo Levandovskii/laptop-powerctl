@@ -343,10 +343,43 @@ TEST_CASE("completion scripts advertise the supported options") {
     REQUIRE(bash->find("completion) COMPREPLY=( $(compgen -W \"bash zsh fish\"") !=
             std::string::npos);
     REQUIRE(bash->find("--json --dry-run --source") != std::string::npos);
-    REQUIRE(bash->find("policy) COMPREPLY=( $(compgen -W \"apply show $options\"") !=
-            std::string::npos);
     REQUIRE(bash->find("watch) COMPREPLY=( $(compgen -W \"status reload --once --json\"") !=
             std::string::npos);
+    const auto bashPolicyStart = bash->find("policy)");
+    const auto bashGpuStart = bash->find("gpu)");
+    REQUIRE(bashPolicyStart != std::string::npos);
+    REQUIRE(bashGpuStart != std::string::npos);
+    REQUIRE(bashGpuStart > bashPolicyStart);
+    const std::string bashPolicy = bash->substr(bashPolicyStart, bashGpuStart - bashPolicyStart);
+    const auto bashApplyStart = bashPolicy.find("apply)");
+    const auto bashShowStart = bashPolicy.find("show)");
+    REQUIRE(bashApplyStart != std::string::npos);
+    REQUIRE(bashShowStart != std::string::npos);
+    REQUIRE(bashShowStart > bashApplyStart);
+    const std::string bashApply = bashPolicy.substr(bashApplyStart, bashShowStart - bashApplyStart);
+    const std::string bashShow = bashPolicy.substr(bashShowStart);
+    REQUIRE(bashApply.find("--dry-run") != std::string::npos);
+    REQUIRE(bashApply.find("--json") != std::string::npos);
+    REQUIRE(bashShow.find("--json") != std::string::npos);
+    REQUIRE(bashShow.find("--dry-run") == std::string::npos);
+    const auto bashChargeStart = bash->find("charge)");
+    const auto bashHookStart = bash->find("hook)");
+    REQUIRE(bashChargeStart != std::string::npos);
+    REQUIRE(bashHookStart != std::string::npos);
+    REQUIRE(bashHookStart > bashChargeStart);
+    const std::string bashCharge = bash->substr(bashChargeStart, bashHookStart - bashChargeStart);
+    const auto bashChargeShowStart = bashCharge.find("show)");
+    const auto bashChargeSetStart = bashCharge.find("set)");
+    REQUIRE(bashChargeShowStart != std::string::npos);
+    REQUIRE(bashChargeSetStart != std::string::npos);
+    REQUIRE(bashChargeSetStart > bashChargeShowStart);
+    const std::string bashChargeShow =
+        bashCharge.substr(bashChargeShowStart, bashChargeSetStart - bashChargeShowStart);
+    const std::string bashChargeSet = bashCharge.substr(bashChargeSetStart);
+    REQUIRE(bashChargeShow.find("--json") != std::string::npos);
+    REQUIRE(bashChargeShow.find("--dry-run") == std::string::npos);
+    REQUIRE(bashChargeSet.find("--dry-run") != std::string::npos);
+    REQUIRE(bashChargeSet.find("--json") != std::string::npos);
 
     const auto zsh = laptop_powerctl::completion("zsh");
     REQUIRE(zsh.has_value());
@@ -368,6 +401,20 @@ TEST_CASE("completion scripts advertise the supported options") {
     REQUIRE(apply.find("'--json[print JSON]'") != std::string::npos);
     REQUIRE(show.find("'--source=") != std::string::npos);
     REQUIRE(show.find("'--json[print JSON]'") != std::string::npos);
+    const auto gpuStart = zsh->find("_laptop_powerctl_gpu()");
+    const auto chargeStart = zsh->find("_laptop_powerctl_charge()");
+    REQUIRE(gpuStart != std::string::npos);
+    REQUIRE(chargeStart != std::string::npos);
+    REQUIRE(chargeStart > gpuStart);
+    const std::string gpu = zsh->substr(gpuStart, chargeStart - gpuStart);
+    const auto gpuOptionsStart = gpu.find("on|off|load|unload)");
+    const auto pinStart = gpu.find("pin)");
+    REQUIRE(gpuOptionsStart != std::string::npos);
+    REQUIRE(pinStart != std::string::npos);
+    REQUIRE(pinStart > gpuOptionsStart);
+    const std::string gpuOptions = gpu.substr(gpuOptionsStart, pinStart - gpuOptionsStart);
+    REQUIRE(gpuOptions.find("'--dry-run[") != std::string::npos);
+    REQUIRE(gpuOptions.find("'--json[print JSON]'") != std::string::npos);
     const auto watchStart = zsh->find("_laptop_powerctl_watch()");
     const auto watchEnd = zsh->find("_laptop_powerctl_config()");
     REQUIRE(watchStart != std::string::npos);
@@ -386,6 +433,8 @@ TEST_CASE("completion scripts advertise the supported options") {
                        "show' -l source") != std::string::npos);
     REQUIRE(fish->find("__fish_seen_subcommand_from watch; and __fish_seen_subcommand_from "
                        "status' -l json") != std::string::npos);
+    REQUIRE(fish->find("__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from "
+                       "on off load unload' -l json") != std::string::npos);
 }
 
 TEST_CASE("man page lists every helper operation") {
