@@ -53,11 +53,14 @@ run() {
     "$@"
 }
 
-init_script_installed() {
-    init_dir=$(sed -n 's/^LAPTOP_POWERCTL_SYSCONFDIR:PATH=//p' \
+configured_sysconfdir() {
+    value=$(sed -n 's/^LAPTOP_POWERCTL_SYSCONFDIR:PATH=//p' \
         "$BUILD_DIR/CMakeCache.txt" 2>/dev/null || :)
-    [ -n "$init_dir" ] || init_dir=/etc
-    [ -f "$init_dir/init.d/laptop-powerctl-boot" ]
+    printf '%s\n' "${value:-/etc}"
+}
+
+init_script_installed() {
+    [ -f "$(configured_sysconfdir)/init.d/laptop-powerctl-boot" ]
 }
 
 report_systemd_service() {
@@ -92,6 +95,36 @@ report_boot_service() {
         report_openrc_service
     fi
     return 0
+}
+
+config_missing_keys() {
+    sample=$1
+    config=$2
+    [ -f "$sample" ] && [ -f "$config" ] || return 1
+    awk '
+        function key(line,   k) {
+            if (line ~ /^[[:space:]]*#/) return ""
+            if (index(line, "=") == 0) return ""
+            k = substr(line, 1, index(line, "=") - 1)
+            gsub(/[[:space:]]/, "", k)
+            return k
+        }
+        FNR == NR { if ((k = key($0)) != "") expected[k] = 1; next }
+        { if ((k = key($0)) != "") delete expected[k] }
+        END { for (k in expected) print k }
+    ' "$sample" "$config" | sort -u
+}
+
+report_config_gaps() {
+    config=$(configured_sysconfdir)/laptop-powerctl.conf
+    sample=$SRC_DIR/etc/laptop-powerctl.conf
+    [ -f "$config" ] || return 0
+    missing=$(config_missing_keys "$sample" "$config" || :)
+    [ -n "$missing" ] || return 0
+    echo
+    echo "The installed $config predates the current sample; these keys are missing:"
+    printf '%s\n' "$missing" | sed 's/^/  /'
+    echo "Missing keys use their defaults; run 'laptop-powerctl config show' to see them."
 }
 
 while [ $# -gt 0 ]; do
@@ -311,6 +344,7 @@ echo
 echo "Installed laptop-powerctl in $PREFIX."
 
 report_boot_service
+report_config_gaps
 
 if pgrep -f '[l]aptop-powerctl watch' >/dev/null 2>&1; then
     echo

@@ -51,6 +51,17 @@ grep -qF 'rc-update add laptop-powerctl-boot default' \
 ! grep -qF 'laptop-powerctl-boot boot' \
     "$STAGE/usr/local/share/doc/laptop-powerctl/README.md"
 
+eval "$(sed -n '/^config_missing_keys()/,/^}/p' "$SRC_DIR/install.sh")"
+GAP_DIR=$(mktemp -d)
+printf 'ALPHA = 1\n# BETA = 2\nGAMMA =\n' > "$GAP_DIR/sample.conf"
+printf 'ALPHA = 1\n' > "$GAP_DIR/config.conf"
+test "$(config_missing_keys "$GAP_DIR/sample.conf" "$GAP_DIR/config.conf")" = "GAMMA"
+printf 'ALPHA = 1\nGAMMA = 3\n' > "$GAP_DIR/config.conf"
+test -z "$(config_missing_keys "$GAP_DIR/sample.conf" "$GAP_DIR/config.conf")"
+rm -rf "$GAP_DIR"
+grep -qF 'report_config_gaps' "$SRC_DIR/install.sh"
+grep -qF 'predates the current sample' "$SRC_DIR/install.sh"
+
 printf 'SENTINEL\n' >> "$STAGE/etc/laptop-powerctl.conf"
 install_stage
 grep -q '^SENTINEL$' "$STAGE/etc/laptop-powerctl.conf"

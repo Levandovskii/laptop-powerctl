@@ -4,6 +4,15 @@ All notable changes to laptop-powerctl are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `install.sh` compares the keys of an existing `/etc/laptop-powerctl.conf` with
+  the shipped sample and names the keys that are missing. New settings used to
+  appear only in `config show` as defaults, so an upgraded configuration
+  silently kept old behaviour.
+
 ## [0.7.2] - 2026-12-14
 
 ### Fixed
