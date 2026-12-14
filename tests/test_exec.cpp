@@ -151,7 +151,7 @@ TEST_CASE("captured command honours the timeout") {
     const auto output = laptop_powerctl::runCaptured(command, std::chrono::milliseconds{100});
     const auto elapsed = std::chrono::steady_clock::now() - started;
     REQUIRE_FALSE(output.has_value());
-    REQUIRE(output.error() == laptop_powerctl::Error::Spawn);
+    REQUIRE(output.error() == laptop_powerctl::Error::Timeout);
     REQUIRE(elapsed < std::chrono::seconds{4});
 }
 

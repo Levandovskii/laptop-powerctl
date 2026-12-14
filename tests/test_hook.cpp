@@ -241,6 +241,21 @@ TEST_CASE("hooks do not run as root") {
     REQUIRE_FALSE(std::filesystem::exists(log));
 }
 
+TEST_CASE("a hook with a missing interpreter reports a spawn failure") {
+    const TempDir directory;
+    const auto path = directory.path / "bad-shebang.sh";
+    {
+        std::ofstream file{path, std::ios::binary};
+        file << "#!/nonexistent/laptop-powerctl-interpreter\nexit 0\n";
+    }
+    ::chmod(path.c_str(), 0755);
+    const auto result = laptop_powerctl::runHookFile(path, std::chrono::seconds{2}, {});
+    REQUIRE_FALSE(result.timedOut);
+    REQUIRE(result.spawnFailed);
+    REQUIRE(result.status == -1);
+    REQUIRE(result.output.empty());
+}
+
 TEST_CASE("captured output is capped") {
     const std::string large(5000, 'x');
     const auto capped = laptop_powerctl::capHookOutput(large, 4096);

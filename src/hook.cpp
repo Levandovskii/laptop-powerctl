@@ -77,14 +77,24 @@ HookResult runHookFile(const std::filesystem::path& path,
     options.maxOutputBytes = HOOK_OUTPUT_LIMIT;
     const std::vector<std::string> args{path.string()};
     const auto captured = runCaptured(args, timeout, options);
-    if (!captured)
-        return HookResult{-1, true, {}};
+    if (!captured) {
+        HookResult result;
+        result.status = -1;
+        if (captured.error() == Error::Timeout)
+            result.timedOut = true;
+        else
+            result.spawnFailed = true;
+        return result;
+    }
     std::string text = captured->text;
     if (captured->truncated) {
         text += HOOK_TRUNCATED_MARKER;
         text += '\n';
     }
-    return HookResult{captured->status, false, std::move(text)};
+    HookResult result;
+    result.status = captured->status;
+    result.output = std::move(text);
+    return result;
 }
 
 HookReport runHooks(const Config& config, std::string_view event, bool dryRun, uid_t effectiveUid) {
@@ -120,6 +130,9 @@ HookReport runHooks(const Config& config, std::string_view event, bool dryRun, u
         printHookOutput(entry.name, result.output);
         if (result.timedOut) {
             logWarn("hook {} timed out after {} s", entry.name, config.hookTimeout);
+            report.failed = true;
+        } else if (result.spawnFailed) {
+            logWarn("hook {} could not start", entry.name);
             report.failed = true;
         } else if (result.status != 0) {
             logWarn("hook {} exited with status {}", entry.name, result.status);

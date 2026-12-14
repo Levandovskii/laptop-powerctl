@@ -238,7 +238,7 @@ std::expected<ReadOutput, Error> readAll(int fileDescriptor,
             const auto remaining = deadline - std::chrono::steady_clock::now();
             if (remaining <= std::chrono::milliseconds::zero()) {
                 terminateChild(pid, group);
-                return std::unexpected(Error::Spawn);
+                return std::unexpected(Error::Timeout);
             }
             const auto wait = std::min(
                 std::chrono::duration_cast<std::chrono::milliseconds>(remaining), POLL_SLICE);
@@ -337,7 +337,7 @@ std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> arg
         remaining = std::max(remaining, std::chrono::milliseconds{1});
         status = waitForChild(pid, remaining, options.ownProcessGroup);
         if (status < 0)
-            return std::unexpected(Error::Spawn);
+            return std::unexpected(Error::Timeout);
     } else {
         while (waitpid(pid, &status, 0) == -1) {
             if (errno != EINTR)

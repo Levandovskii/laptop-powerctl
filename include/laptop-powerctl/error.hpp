@@ -12,6 +12,7 @@ enum class Error : std::uint8_t {
     Busy,
     Unsupported,
     Spawn,
+    Timeout,
     Invalid,
     Ambiguous,
 };

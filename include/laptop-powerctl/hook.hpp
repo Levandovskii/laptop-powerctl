@@ -25,6 +25,7 @@ struct HookEntry {
 struct HookResult {
     int status{0};
     bool timedOut{false};
+    bool spawnFailed{false};
     std::string output;
 };
 

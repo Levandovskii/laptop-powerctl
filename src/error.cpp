@@ -16,6 +16,8 @@ std::string_view describe(Error error) {
         return "not supported on this system";
     case Error::Spawn:
         return "cannot start a process";
+    case Error::Timeout:
+        return "timed out";
     case Error::Invalid:
         return "invalid value";
     case Error::Ambiguous:
