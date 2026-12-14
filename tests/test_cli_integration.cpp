@@ -1876,6 +1876,22 @@ TEST_CASE("gpu modules are a no-op on amd") {
     REQUIRE(env.log(env.helperLog).empty());
 }
 
+TEST_CASE("gpu off fails when runtime pm does not suspend the device") {
+    const CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "stuck", "0x1002", false, false, false);
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
+    const auto runtime = env.dir.path / "stuck.conf";
+    writeFile(runtime, "GPU_OFF_METHOD = runtime-pm\n");
+
+    const auto off =
+        env.run({"--config", runtime.string(), "--root", sysfs.string(), "gpu", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 1);
+    REQUIRE(off->text.find("dGPU off:") == std::string::npos);
+    REQUIRE(off->text.find("cannot power off the dGPU") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("gpu-pm auto") != std::string::npos);
+}
+
 TEST_CASE("gpu off trusts the power state under runtime pm") {
     const CliEnv env;
     const auto sysfs = makeGpuSysfs(env.dir.path / "suspended", "0x1002", false, false, false);

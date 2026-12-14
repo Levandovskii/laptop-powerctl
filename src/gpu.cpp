@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <csignal>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <thread>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -32,6 +34,8 @@ namespace {
 
 constexpr auto HELPER_TIMEOUT = std::chrono::milliseconds{30000};
 constexpr auto DRAW_TIMEOUT = std::chrono::milliseconds{500};
+constexpr auto POWER_TIMEOUT = std::chrono::milliseconds{3000};
+constexpr auto POWER_POLL = std::chrono::milliseconds{50};
 
 volatile sig_atomic_t gChildPid{0};
 volatile sig_atomic_t gChildGroup{0};
@@ -1111,10 +1115,24 @@ gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ign
     if (*method == GpuOffMethod::Acpi)
         return callHelper(
             paths, std::array<std::string, 1>{"gpu-off"}, dryRun, "power off the dGPU (acpi)");
-    return callHelper(paths,
-                      std::array<std::string, 2>{"gpu-pm", "auto"},
-                      dryRun,
-                      "power off the dGPU (runtime-pm)");
+    const auto called = callHelper(paths,
+                                   std::array<std::string, 2>{"gpu-pm", "auto"},
+                                   dryRun,
+                                   "power off the dGPU (runtime-pm)");
+    if (!called || dryRun)
+        return called;
+    const auto deadline = std::chrono::steady_clock::now() + POWER_TIMEOUT;
+    while (true) {
+        const auto after = gpuDetect(paths);
+        if (!after || after->power == GpuPowerState::D3cold ||
+            after->power == GpuPowerState::Unknown)
+            return {};
+        if (std::chrono::steady_clock::now() >= deadline) {
+            logWarn("cannot power off the dGPU: still in {}", gpuPowerStateName(after->power));
+            return std::unexpected(Error::Unsupported);
+        }
+        std::this_thread::sleep_for(POWER_POLL);
+    }
 }
 
 std::expected<void, Error>
