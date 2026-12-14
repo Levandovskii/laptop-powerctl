@@ -154,6 +154,10 @@ std::expected<void, Error> pmApply(const Config& config,
         } else if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0) {
             logWarn("failed to set usb autosuspend={}", *usbValue);
         }
+    } else if (!usbValue && !dryRun) {
+        const std::vector<std::string> args{helper, "usb-autosuspend-clear"};
+        if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
+            logWarn("failed to clear the usb autosuspend state");
     }
     return {};
 }
@@ -769,6 +773,14 @@ std::expected<void, Error> helperUsbAutosuspend(const GpuPaths& paths, bool auto
     if (directoryError || !writeSysfs(paths.runDir, "usb-autosuspend", value))
         return std::unexpected(Error::Io);
     return failures ? std::unexpected(Error::Io) : std::expected<void, Error>{};
+}
+
+std::expected<void, Error> helperUsbAutosuspendClear(const GpuPaths& paths) {
+    std::error_code error;
+    std::filesystem::remove(paths.runDir / "usb-autosuspend", error);
+    if (error)
+        return std::unexpected(Error::Io);
+    return {};
 }
 
 namespace {

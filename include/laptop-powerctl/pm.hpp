@@ -51,6 +51,7 @@ void cleanupStaleNvidiaNodes(const GpuPaths& paths);
 std::expected<void, Error>
 helperPmSet(const std::filesystem::path& sysfsRoot, std::string_view key, std::string_view value);
 std::expected<void, Error> helperUsbAutosuspend(const GpuPaths& paths, bool autosuspend);
+std::expected<void, Error> helperUsbAutosuspendClear(const GpuPaths& paths);
 std::expected<void, Error> helperUsbAutosuspendDevice(const GpuPaths& paths, std::string_view name);
 
 }

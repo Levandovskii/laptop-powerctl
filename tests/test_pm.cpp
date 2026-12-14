@@ -597,3 +597,16 @@ TEST_CASE("helper usb autosuspend device tolerates a vanished device") {
 
     REQUIRE(laptop_powerctl::helperUsbAutosuspendDevice(paths, "1-1").has_value());
 }
+
+TEST_CASE("helper usb autosuspend clear removes the recorded value") {
+    const TempDir dir;
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = dir.path / "sys";
+    paths.runDir = dir.path / "run";
+    std::filesystem::create_directories(paths.runDir);
+    writeFile(paths.runDir / "usb-autosuspend", "auto");
+
+    REQUIRE(laptop_powerctl::helperUsbAutosuspendClear(paths).has_value());
+    REQUIRE_FALSE(std::filesystem::exists(paths.runDir / "usb-autosuspend"));
+    REQUIRE(laptop_powerctl::helperUsbAutosuspendClear(paths).has_value());
+}
