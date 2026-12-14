@@ -2475,6 +2475,37 @@ TEST_CASE("policy apply applies the charge limit") {
     REQUIRE(env.log(env.helperLog).find("charge-set BAT1 80") != std::string::npos);
 }
 
+TEST_CASE("policy apply clears usb autosuspend state only when present") {
+    const CliEnv env;
+    const auto config = env.dir.path / "usb-clear.conf";
+    writeFile(config, "USB_AUTOSUSPEND = 0\n");
+
+    const auto first = env.run({"--config",
+                                config.string(),
+                                "--root",
+                                "tests/fixtures/empty",
+                                "policy",
+                                "apply",
+                                "--source",
+                                "ac"});
+    REQUIRE(first.has_value());
+    REQUIRE(first->status == 0);
+    REQUIRE(env.log(env.helperLog).find("usb-autosuspend-clear") == std::string::npos);
+
+    writeFile(env.dir.path / "run" / "usb-autosuspend", "auto");
+    const auto second = env.run({"--config",
+                                 config.string(),
+                                 "--root",
+                                 "tests/fixtures/empty",
+                                 "policy",
+                                 "apply",
+                                 "--source",
+                                 "ac"});
+    REQUIRE(second.has_value());
+    REQUIRE(second->status == 0);
+    REQUIRE(env.log(env.helperLog).find("usb-autosuspend-clear") != std::string::npos);
+}
+
 TEST_CASE("config show lists the battery care keys") {
     const CliEnv env;
     const auto output = env.run({"--config", env.config.string(), "config", "show"});

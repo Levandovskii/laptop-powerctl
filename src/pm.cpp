@@ -154,9 +154,13 @@ std::expected<void, Error> pmApply(const Config& config,
             logWarn("failed to set usb autosuspend={}", *usbValue);
         }
     } else if (!usbValue && !dryRun) {
-        const std::vector<std::string> args{helper, "usb-autosuspend-clear"};
-        if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
-            logWarn("failed to clear the usb autosuspend state");
+        const auto statePath = gpuPathsDefault().runDir / "usb-autosuspend";
+        std::error_code error;
+        if (std::filesystem::exists(statePath, error)) {
+            const std::vector<std::string> args{helper, "usb-autosuspend-clear"};
+            if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
+                logWarn("failed to clear the usb autosuspend state");
+        }
     }
     return {};
 }
