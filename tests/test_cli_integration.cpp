@@ -1216,6 +1216,22 @@ TEST_CASE("gpu power and modules are a no-op without a discrete gpu") {
     REQUIRE(json->text.find("\"vendor\":\"none\"") != std::string::npos);
 }
 
+TEST_CASE("gpu pin is a no-op without a discrete gpu") {
+    const CliEnv env;
+    const auto on = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", "pin", "on"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("no discrete GPU") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(env.dir.path / "run" / "laptop-powerctl-gpu.pin"));
+
+    const auto off = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", "pin", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 0);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
 TEST_CASE("gpu run executes directly without a discrete gpu") {
     const CliEnv env;
     const auto output = env.run({"--config",
