@@ -163,13 +163,14 @@ int commandCharge(const Globals& globals,
                                                enable ? "on" : "off"};
         if (runCommandInherit(command, std::chrono::milliseconds{10000}) != 0)
             return reportError(Error::Spawn, "cannot set the conservation mode");
-        if (json) {
-            ChargeReport report =
-                reportOf(batteryFound(globals.sysfsRoot), conservationFound(globals.sysfsRoot));
+        ChargeReport report =
+            reportOf(batteryFound(globals.sysfsRoot), conservationFound(globals.sysfsRoot));
+        if (!report.conservation)
             report.conservation = enable;
+        if (json) {
             printCharge(report, true);
         } else if (!quiet()) {
-            std::println("conservation: {}", enable ? "on" : "off");
+            std::println("conservation: {}", *report.conservation ? "on" : "off");
         }
         return 0;
     }
@@ -191,13 +192,14 @@ int commandCharge(const Globals& globals,
         helperExecutable().string(), "charge-set", battery->name, std::to_string(*percent)};
     if (runCommandInherit(command, std::chrono::milliseconds{10000}) != 0)
         return reportError(Error::Spawn, "cannot set the charge limit");
-    if (json) {
-        ChargeReport report =
-            reportOf(batteryFound(globals.sysfsRoot), conservationFound(globals.sysfsRoot));
+    ChargeReport report =
+        reportOf(batteryFound(globals.sysfsRoot), conservationFound(globals.sysfsRoot));
+    if (!report.limit)
         report.limit = *percent;
+    if (json) {
         printCharge(report, true);
     } else if (!quiet()) {
-        std::println("charge limit: {}%", *percent);
+        std::println("charge limit: {}%", *report.limit);
     }
     return 0;
 }
