@@ -90,6 +90,7 @@ std::string_view gpuStateName(GpuState state);
 GpuDraw gpuDrawOf(const GpuPaths& paths);
 std::string gpuPowerText(const GpuDraw& draw, GpuPowerState state);
 std::expected<std::vector<pid_t>, Error> gpuBusyPids(const GpuPaths& paths);
+std::string pidListText(const std::vector<pid_t>& pids);
 std::expected<GpuOffMethod, Error> gpuResolveMethod(const GpuPaths& paths, const Config& config);
 GpuReadiness gpuReadiness(const GpuPaths& paths,
                           const Config& config,

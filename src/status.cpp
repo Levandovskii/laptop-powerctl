@@ -24,14 +24,6 @@
 namespace laptop_powerctl {
 namespace {
 
-std::optional<int> toInt(std::string_view text) {
-    int value{};
-    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc{} || pointer != text.data() + text.size())
-        return std::nullopt;
-    return value;
-}
-
 std::string_view sourceName(bool online) {
     return online ? "ac" : "battery";
 }
@@ -208,7 +200,7 @@ void printJsonStatus(const StatusReport& report) {
                  "\"gpu\":{{\"state\":\"{}\",\"power\":\"{}\",\"draw_w\":{},\"method\":\"{}\"}},"
                  "\"charge_types\":{},\"charge_type\":{}}}",
                  report.online ? sourceName(*report.online == "1") : "unknown",
-                 report.capacity ? optionalNumber(toInt(*report.capacity)) : "null",
+                 report.capacity ? optionalNumber(parseInt(*report.capacity)) : "null",
                  optionalString(report.state),
                  optionalString(report.profile),
                  optionalWatts(report.power),
@@ -237,7 +229,7 @@ void printHumanStatus(const StatusReport& report) {
                  report.online ? paintOut(sourceName(onAc), onAc ? COLOR_GREEN : COLOR_YELLOW)
                                : paintOut("unknown", COLOR_DIM));
 
-    if (const auto percent = report.capacity ? toInt(*report.capacity) : std::nullopt)
+    if (const auto percent = report.capacity ? parseInt(*report.capacity) : std::nullopt)
         std::println("capacity: {}", paintOut(capacityText(percent), capacityColor(*percent)));
     else
         std::println("capacity: unknown");

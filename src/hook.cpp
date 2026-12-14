@@ -10,6 +10,7 @@
 
 #include "laptop-powerctl/exec.hpp"
 #include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/paths.hpp"
 
 namespace laptop_powerctl {
 namespace {
@@ -39,11 +40,10 @@ std::filesystem::path hooksDirectory() {
     if (const char* override = std::getenv("LAPTOP_POWERCTL_HOOKS_DIR");
         override != nullptr && *override != '\0')
         return override;
-    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')
-        return std::filesystem::path{xdg} / "laptop-powerctl" / "hooks.d";
-    if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
-        return std::filesystem::path{home} / ".config" / "laptop-powerctl" / "hooks.d";
-    return {};
+    const auto configHome = configHomeDirectory();
+    if (configHome.empty())
+        return {};
+    return configHome / "laptop-powerctl" / "hooks.d";
 }
 
 std::vector<HookEntry> listHooks(const std::filesystem::path& directory) {

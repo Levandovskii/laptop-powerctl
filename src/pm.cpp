@@ -309,16 +309,6 @@ std::optional<std::string> removeModule(const GpuPaths& paths, const std::string
     return std::format("{}: {}", name, std::strerror(lastError));
 }
 
-std::string pidList(const std::vector<pid_t>& pids) {
-    std::string text;
-    for (const auto pid : pids) {
-        if (!text.empty())
-            text += ' ';
-        text += std::to_string(pid);
-    }
-    return text;
-}
-
 bool nvidiaModulePresent(const std::filesystem::path& sysfsRoot) {
     std::error_code error;
     std::filesystem::directory_iterator iterator{sysfsRoot / "module", error};
@@ -487,7 +477,7 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     if (!busy)
         return std::unexpected(busy.error());
     if (!busy->empty()) {
-        std::println(stderr, "dGPU busy, pids: {}", pidList(*busy));
+        std::println(stderr, "dGPU busy, pids: {}", pidListText(*busy));
         return std::unexpected(Error::Busy);
     }
     std::vector<std::string> failures;
@@ -522,7 +512,7 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     if (!recheck)
         return std::unexpected(Error::Busy);
     if (!recheck->empty()) {
-        std::println(stderr, "dGPU busy, pids: {}", pidList(*recheck));
+        std::println(stderr, "dGPU busy, pids: {}", pidListText(*recheck));
         return std::unexpected(Error::Busy);
     }
     const auto called = acpiCall(paths, device.acpiPath, "._OFF");
@@ -630,7 +620,7 @@ std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
     if (!busy)
         return std::unexpected(busy.error());
     if (!busy->empty()) {
-        std::println(stderr, "dGPU busy, pids: {}", pidList(*busy));
+        std::println(stderr, "dGPU busy, pids: {}", pidListText(*busy));
         return std::unexpected(Error::Busy);
     }
     std::vector<std::string> failures;
@@ -806,22 +796,9 @@ std::expected<void, Error> helperUsbAutosuspendClear(const GpuPaths& paths) {
     return {};
 }
 
-namespace {
-
-bool usbDeviceNameValid(std::string_view name) {
-    if (name.empty() || name.size() > 64 || name.front() == '.')
-        return false;
-    return std::ranges::all_of(name, [](char symbol) {
-        return std::isalnum(static_cast<unsigned char>(symbol)) != 0 || symbol == '.' ||
-               symbol == '_' || symbol == ':' || symbol == '-';
-    });
-}
-
-}
-
 std::expected<void, Error> helperUsbAutosuspendDevice(const GpuPaths& paths,
                                                       std::string_view name) {
-    if (!usbDeviceNameValid(name))
+    if (!sysfsNameValid(name, "._:-"))
         return std::unexpected(Error::Invalid);
     const auto state = readSysfs(paths.runDir, "usb-autosuspend");
     if (!state || (*state != "auto" && *state != "on"))

@@ -1,6 +1,5 @@
 #include "laptop-powerctl/config.hpp"
 
-#include <charconv>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -9,6 +8,8 @@
 #include "laptop-powerctl/brightness.hpp"
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/log.hpp"
+#include "laptop-powerctl/paths.hpp"
+#include "laptop-powerctl/sysfs.hpp"
 #include "laptop-powerctl/version.hpp"
 
 namespace laptop_powerctl {
@@ -24,13 +25,10 @@ std::string_view trimView(std::string_view text) {
 }
 
 std::expected<int, Error> parseInteger(std::string_view text) {
-    int value{};
-    const auto* begin = text.data();
-    const auto* end = text.data() + text.size();
-    const auto [pointer, error] = std::from_chars(begin, end, value);
-    if (error != std::errc{} || pointer != end)
+    const auto value = parseInt(text);
+    if (!value)
         return std::unexpected(Error::Invalid);
-    return value;
+    return *value;
 }
 
 std::expected<bool, Error> parseBoolean(std::string_view text) {
@@ -189,11 +187,10 @@ std::filesystem::path systemConfigPath() {
 }
 
 std::filesystem::path userConfigPath() {
-    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')
-        return std::filesystem::path{xdg} / "laptop-powerctl" / "config";
-    if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
-        return std::filesystem::path{home} / ".config" / "laptop-powerctl" / "config";
-    return {};
+    const auto configHome = configHomeDirectory();
+    if (configHome.empty())
+        return {};
+    return configHome / "laptop-powerctl" / "config";
 }
 
 std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>& layers) {

@@ -872,6 +872,16 @@ GpuDraw gpuDrawOf(const GpuPaths& paths) {
     return draw;
 }
 
+std::string pidListText(const std::vector<pid_t>& pids) {
+    std::string text;
+    for (const auto pid : pids) {
+        if (!text.empty())
+            text += ' ';
+        text += std::to_string(pid);
+    }
+    return text;
+}
+
 std::string gpuPowerText(const GpuDraw& draw, GpuPowerState state) {
     if (draw.moduleLoaded)
         return draw.watts ? std::format("{:.1f} W", *draw.watts) : "unknown";
@@ -1063,16 +1073,6 @@ std::expected<void, Error> gpuPinWrite(const GpuPaths& paths, bool pinned) {
 
 namespace {
 
-std::string pidText(const std::vector<pid_t>& pids) {
-    std::string text;
-    for (const auto pid : pids) {
-        if (!text.empty())
-            text += ' ';
-        text += std::to_string(pid);
-    }
-    return text;
-}
-
 std::string pinWarning(const GpuPaths& paths) {
     const int descriptor = openPinFile(paths.pinPath, O_RDONLY);
     if (descriptor < 0)
@@ -1109,7 +1109,7 @@ gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ign
     if (!busy)
         return std::unexpected(busy.error());
     if (!busy->empty()) {
-        logWarn("dGPU is busy, pids: {}", pidText(*busy));
+        logWarn("dGPU is busy, pids: {}", pidListText(*busy));
         return std::unexpected(Error::Busy);
     }
     if (*method == GpuOffMethod::Acpi)
@@ -1158,7 +1158,7 @@ gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
     if (!busy)
         return std::unexpected(busy.error());
     if (!busy->empty()) {
-        logWarn("dGPU is busy, pids: {}", pidText(*busy));
+        logWarn("dGPU is busy, pids: {}", pidListText(*busy));
         return std::unexpected(Error::Busy);
     }
     return callHelper(
@@ -1229,7 +1229,7 @@ gpuRun(const GpuPaths& paths, const Config& config, std::span<const std::string>
     }
     if (const auto busy = gpuBusyPids(paths); busy && !busy->empty())
         logWarn("the dGPU is already held by pids {}; it may stay powered after the command",
-                pidText(*busy));
+                pidListText(*busy));
     const std::string owner = std::to_string(getpid());
     if (!ensurePinDirectory(paths.pinPath)) {
         logError("cannot create the gpu pin directory");

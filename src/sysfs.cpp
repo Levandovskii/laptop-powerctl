@@ -1,13 +1,20 @@
 #include "laptop-powerctl/sysfs.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <fcntl.h>
 #include <fstream>
 #include <string>
 #include <unistd.h>
 
 namespace laptop_powerctl {
+namespace {
+
+constexpr std::size_t MAX_NAME_LENGTH{64};
+
+}
 
 std::expected<std::string, Error> readSysfs(const std::filesystem::path& root,
                                             std::string_view relativePath) {
@@ -54,6 +61,43 @@ std::expected<void, Error> writeSysfs(const std::filesystem::path& root,
 bool sysfsExists(const std::filesystem::path& root, std::string_view relativePath) {
     std::error_code error;
     return std::filesystem::exists(root / relativePath, error);
+}
+
+std::optional<int> parseInt(std::string_view text) {
+    int value{};
+    const auto [pointer, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || pointer != text.data() + text.size())
+        return std::nullopt;
+    return value;
+}
+
+std::optional<int> sysfsReadInt(const std::filesystem::path& root, std::string_view relativePath) {
+    const auto text = readSysfs(root, relativePath);
+    if (!text)
+        return std::nullopt;
+    return parseInt(*text);
+}
+
+std::vector<std::string> sysfsEntryNames(const std::filesystem::path& directory) {
+    std::vector<std::string> names;
+    std::error_code error;
+    std::filesystem::directory_iterator iterator{directory, error};
+    if (error)
+        return names;
+    for (const auto& entry : iterator)
+        names.push_back(entry.path().filename().string());
+    std::ranges::sort(names);
+    return names;
+}
+
+bool sysfsNameValid(std::string_view name, std::string_view extraChars) {
+    if (name.empty() || name.size() > MAX_NAME_LENGTH || name.front() == '.')
+        return false;
+    return std::ranges::all_of(name, [extraChars](char symbol) {
+        return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') ||
+               (symbol >= '0' && symbol <= '9') ||
+               extraChars.find(symbol) != std::string_view::npos;
+    });
 }
 
 }

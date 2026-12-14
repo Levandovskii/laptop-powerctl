@@ -1,10 +1,8 @@
 #include "laptop-powerctl/brightness.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "laptop-powerctl/sysfs.hpp"
 
@@ -13,23 +11,12 @@ namespace {
 
 constexpr std::string_view BACKLIGHT_DIR{"class/backlight"};
 
-std::optional<int> readNumber(const std::filesystem::path& directory, std::string_view name) {
-    const auto text = readSysfs(directory, name);
-    if (!text)
-        return std::nullopt;
-    int value{};
-    const auto [pointer, error] = std::from_chars(text->data(), text->data() + text->size(), value);
-    if (error != std::errc{} || pointer != text->data() + text->size())
-        return std::nullopt;
-    return value;
-}
-
 std::optional<BacklightDevice> readDevice(const std::filesystem::path& directory,
                                           const std::string& name) {
-    const auto maximum = readNumber(directory, "max_brightness");
+    const auto maximum = sysfsReadInt(directory, "max_brightness");
     if (!maximum || *maximum <= 0)
         return std::nullopt;
-    const auto current = readNumber(directory, "brightness");
+    const auto current = sysfsReadInt(directory, "brightness");
     if (!current)
         return std::nullopt;
     return BacklightDevice{
@@ -49,18 +36,6 @@ bool bootVgaDevice(const std::filesystem::path& entry) {
     return boot && *boot == "1";
 }
 
-std::expected<std::vector<std::string>, Error> entryNames(const std::filesystem::path& directory) {
-    std::error_code error;
-    std::filesystem::directory_iterator iterator{directory, error};
-    if (error)
-        return std::unexpected(Error::Unsupported);
-    std::vector<std::string> names;
-    for (const auto& entry : iterator)
-        names.push_back(entry.path().filename().string());
-    std::ranges::sort(names);
-    return names;
-}
-
 std::filesystem::path brightnessPath(std::string_view name) {
     return std::filesystem::path{BACKLIGHT_DIR} / std::string{name} / "brightness";
 }
@@ -68,38 +43,37 @@ std::filesystem::path brightnessPath(std::string_view name) {
 }
 
 bool backlightNameValid(std::string_view name) {
-    if (name.empty())
-        return false;
-    return std::ranges::all_of(name, [](char symbol) {
-        return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') ||
-               (symbol >= '0' && symbol <= '9') || symbol == '_' || symbol == '-';
-    });
+    return sysfsNameValid(name, "_-");
 }
 
 std::expected<BacklightDevice, Error> backlightFind(const std::filesystem::path& sysfsRoot,
                                                     std::string_view override) {
     const auto directory = sysfsRoot / BACKLIGHT_DIR;
-    const auto names = entryNames(directory);
-    if (!names)
-        return std::unexpected(names.error());
+    const auto names = sysfsEntryNames(directory);
+    if (names.empty()) {
+        std::error_code error;
+        const std::filesystem::directory_iterator probe{directory, error};
+        if (error)
+            return std::unexpected(Error::Unsupported);
+    }
     if (!override.empty()) {
         if (!backlightNameValid(override))
             return std::unexpected(Error::NotFound);
-        if (std::ranges::find(*names, override) == names->end())
+        if (std::ranges::find(names, override) == names.end())
             return std::unexpected(Error::NotFound);
         const auto device = readDevice(directory / std::string{override}, std::string{override});
         if (!device)
             return std::unexpected(Error::Unsupported);
         return *device;
     }
-    for (const auto& name : *names) {
+    for (const auto& name : names) {
         const auto path = directory / name;
         if (!bootVgaDevice(path))
             continue;
         if (auto device = readDevice(path, name))
             return *device;
     }
-    for (const auto& name : *names) {
+    for (const auto& name : names) {
         if (auto device = readDevice(directory / name, name))
             return *device;
     }
@@ -111,7 +85,7 @@ backlightWrite(const std::filesystem::path& sysfsRoot, std::string_view name, in
     if (!backlightNameValid(name))
         return std::unexpected(Error::Invalid);
     const auto directory = sysfsRoot / BACKLIGHT_DIR / std::string{name};
-    const auto maximum = readNumber(directory, "max_brightness");
+    const auto maximum = sysfsReadInt(directory, "max_brightness");
     if (!maximum || *maximum <= 0)
         return std::unexpected(Error::NotFound);
     const int clamped = std::clamp(percent, 1, 100);
@@ -122,12 +96,10 @@ backlightWrite(const std::filesystem::path& sysfsRoot, std::string_view name, in
 std::expected<void, Error> helperBrightnessSet(const std::filesystem::path& sysfsRoot,
                                                std::string_view name,
                                                std::string_view percent) {
-    int value{};
-    const auto [pointer, error] =
-        std::from_chars(percent.data(), percent.data() + percent.size(), value);
-    if (error != std::errc{} || pointer != percent.data() + percent.size())
+    const auto value = parseInt(percent);
+    if (!value)
         return std::unexpected(Error::Invalid);
-    return backlightWrite(sysfsRoot, name, value);
+    return backlightWrite(sysfsRoot, name, *value);
 }
 
 }
