@@ -23,6 +23,9 @@ struct FakeState {
     std::string current;
     std::string scripted;
     bool hasScripted{false};
+    std::vector<std::string> profileScript;
+    std::size_t profileIndex{0};
+    int readProfileCount{0};
     bool failApply{false};
     bool reloadAfterFirstApply{false};
     bool hasReloadConfig{false};
@@ -44,8 +47,14 @@ laptop_powerctl::WatchIo makeIo(FakeState& state) {
                 return source;
             },
         .readProfile = [&state]() -> std::expected<std::string, laptop_powerctl::Error> {
-            if (state.hasScripted)
+            ++state.readProfileCount;
+            if (!state.profileScript.empty()) {
+                const auto index = std::min(state.profileIndex, state.profileScript.size() - 1);
+                state.current = state.profileScript[index];
+                ++state.profileIndex;
+            } else if (state.hasScripted) {
                 state.current = state.scripted;
+            }
             return state.current;
         },
         .apply = [&state](laptop_powerctl::PowerSource source,
@@ -144,14 +153,12 @@ TEST_CASE("policy is applied on transition") {
 TEST_CASE("manual profile survives until the source changes") {
     const auto config = laptop_powerctl::loadConfig({}).value();
     FakeState state;
-    state.sources = {laptop_powerctl::PowerSource::Ac,
-                     laptop_powerctl::PowerSource::Ac,
-                     laptop_powerctl::PowerSource::Ac};
+    state.sources.assign(31, laptop_powerctl::PowerSource::Ac);
     state.current = "balanced";
     state.scripted = "performance";
     state.hasScripted = true;
     auto io = makeIo(state);
-    REQUIRE(laptop_powerctl::watchRun(config, io, 3).has_value());
+    REQUIRE(laptop_powerctl::watchRun(config, io, 31).has_value());
     REQUIRE(state.applyCount == 1);
     REQUIRE(state.current == "performance");
 }
@@ -159,14 +166,13 @@ TEST_CASE("manual profile survives until the source changes") {
 TEST_CASE("transition drops the manual profile") {
     const auto config = laptop_powerctl::loadConfig({}).value();
     FakeState state;
-    state.sources = {laptop_powerctl::PowerSource::Ac,
-                     laptop_powerctl::PowerSource::Ac,
-                     laptop_powerctl::PowerSource::Battery};
+    state.sources.assign(16, laptop_powerctl::PowerSource::Ac);
+    state.sources.push_back(laptop_powerctl::PowerSource::Battery);
     state.current = "balanced";
     state.scripted = "performance";
     state.hasScripted = true;
     auto io = makeIo(state);
-    REQUIRE(laptop_powerctl::watchRun(config, io, 3).has_value());
+    REQUIRE(laptop_powerctl::watchRun(config, io, 17).has_value());
     REQUIRE(state.applyCount == 2);
     REQUIRE(state.current == "power-saver");
 }
@@ -175,12 +181,70 @@ TEST_CASE("failed apply backs off") {
     const auto config = laptop_powerctl::loadConfig({}).value();
     FakeState state;
     state.sources.assign(31, laptop_powerctl::PowerSource::Ac);
-    state.scripted = "power-saver";
-    state.hasScripted = true;
+    state.current = "balanced";
     state.failApply = true;
     auto io = makeIo(state);
     REQUIRE(laptop_powerctl::watchRun(config, io, 31).has_value());
     REQUIRE(state.applyCount == 3);
+}
+
+TEST_CASE("manual profile changed after a failure is kept") {
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    FakeState state;
+    state.sources.assign(31, laptop_powerctl::PowerSource::Ac);
+    state.scripted = "performance";
+    state.hasScripted = true;
+    state.failApply = true;
+    auto io = makeIo(state);
+    REQUIRE(laptop_powerctl::watchRun(config, io, 31).has_value());
+    REQUIRE(state.applyCount == 1);
+    REQUIRE(state.current == "performance");
+}
+
+TEST_CASE("a late failure with a matching profile keeps a manual change") {
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    FakeState state;
+    state.sources.assign(31, laptop_powerctl::PowerSource::Ac);
+    state.profileScript = {"balanced", "performance"};
+    state.failApply = true;
+    auto io = makeIo(state);
+    REQUIRE(laptop_powerctl::watchRun(config, io, 31).has_value());
+    REQUIRE(state.applyCount == 1);
+    REQUIRE(state.current == "performance");
+}
+
+TEST_CASE("matching profile retries a failed apply only on the retry tick") {
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    FakeState state;
+    state.sources.assign(16, laptop_powerctl::PowerSource::Ac);
+    state.current = "balanced";
+    state.failApply = true;
+    auto io = makeIo(state);
+    REQUIRE(laptop_powerctl::watchRun(config, io, 16).has_value());
+    REQUIRE(state.applyCount == 2);
+}
+
+TEST_CASE("profile reads are sampled while healthy and per tick after failures") {
+    const auto config = laptop_powerctl::loadConfig({}).value();
+    {
+        FakeState state;
+        state.sources.assign(16, laptop_powerctl::PowerSource::Ac);
+        state.current = "balanced";
+        auto io = makeIo(state);
+        REQUIRE(laptop_powerctl::watchRun(config, io, 16).has_value());
+        REQUIRE(state.applyCount == 1);
+        REQUIRE(state.readProfileCount == 1);
+    }
+    {
+        FakeState state;
+        state.sources.assign(6, laptop_powerctl::PowerSource::Ac);
+        state.current = "balanced";
+        state.failApply = true;
+        auto io = makeIo(state);
+        REQUIRE(laptop_powerctl::watchRun(config, io, 6).has_value());
+        REQUIRE(state.applyCount == 1);
+        REQUIRE(state.readProfileCount == 5);
+    }
 }
 
 TEST_CASE("fail fast reports the apply error") {

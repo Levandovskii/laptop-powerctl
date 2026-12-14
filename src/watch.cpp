@@ -73,15 +73,21 @@ Action decideAction(
     }
     if (!watchIo.readProfile)
         return Action::Skip;
+    if (state.failures == 0 && tick % DRIFT_RETRY_TICKS != 0)
+        return Action::Skip;
     const auto current = watchIo.readProfile();
     if (!current)
         return Action::Skip;
-    if (*current == desired)
+    if (*current == desired) {
+        if (state.failures > 0 && tick % DRIFT_RETRY_TICKS == 0)
+            return Action::Apply;
         return Action::Skip;
+    }
     if (!state.overrideValue.empty() && *current == state.overrideValue)
         return Action::Skip;
-    if (state.failures == 0) {
+    if (state.overrideValue.empty()) {
         state.overrideValue = *current;
+        state.failures = 0;
         logInfo("keeping manually selected profile {} until the power source changes", *current);
         return Action::Skip;
     }
