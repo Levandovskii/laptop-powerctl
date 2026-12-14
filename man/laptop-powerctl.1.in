@@ -20,7 +20,7 @@ laptop-powerctl \- power policy and dGPU control for laptops
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
-profile, several sysfs power knobs, the backlight level, the battery charge limit, it powers the
+profile, several sysfs power knobs, the backlight level, the battery care settings, it powers the
 discrete GPU on, off or
 leaves it alone according to
 .B AC_GPU
@@ -172,33 +172,51 @@ is an alias. The exit status of the command is returned unchanged; when the comm
 started or the GPU cannot be prepared, laptop-powerctl exits with 1.
 .TP
 .B charge [\-\-json]
-Print the battery, its charge limit and the start threshold:
+Print the battery and every battery care mechanism the firmware exposes:
 .BR device: ,
-.B limit:
-and, when the firmware exposes it,
-.BR start: .
+.BR limit: ,
+.B start:
+and
+.BR conservation: .
 The limit is read from
 .I charge_control_end_threshold
-and the start threshold from
+and shown as
+.B not supported
+when the attribute is absent; the start threshold comes from
 .IR charge_control_start_threshold .
-With
+.B conservation:
+is the Lenovo/ideapad
+.I conservation_mode
+of the platform device, where
+.I on
+asks the embedded controller for its fixed charge limit, and the line is omitted when the
+machine has no such device. With
 .B \-\-json
-the object carries
-.IR device ", " limit
+the object carries the stable keys
+.IR device ", " limit ", " start ", " conservation
 and
-.I start
-(null when the attribute is absent). Hardware without the attribute is reported as unsupported.
+.I conservation_device
+(null for a missing value; hardware without a battery is reported as unsupported).
 .TP
-.BI "charge set " "percent " [\-\-dry-run] [\-\-json]"
-Set the charge limit to a percent from 1 to 100. The value is written to
+.BI "charge set " "percent|on|off " [\-\-dry-run] [\-\-json]"
+A percent from 1 to 100 is written to
 .I charge_control_end_threshold
 through
-.BR "laptop-powerctl-helper charge-set" ,
-so the helper must be installed setuid; the start threshold is never written. The write is
+.BR "laptop-powerctl-helper charge-set" ;
+.B on
+and
+.B off
+write
+.I conservation_mode
+through
+.BR "laptop-powerctl-helper conservation-set" .
+Both need the helper installed setuid; the start threshold is never written. Either write is
 transient: the next
 .B policy apply
 restores
-.BR CHARGE_LIMIT .
+.B CHARGE_LIMIT
+and
+.BR CONSERVATION_MODE .
 With
 .B \-\-dry-run
 the action is printed and nothing is called. The confirmation is suppressed by
@@ -326,7 +344,7 @@ standard error. Field names are stable:
 .IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " ac_brightness ", " battery_brightness ", " backlight ", " charge_limit ", " hook_timeout
 .TP
 .B charge
-.IR device ", " limit ", " start .
+.IR device ", " limit ", " start ", " conservation ", " conservation_device .
 .TP
 .B gpu status
 .IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " stale_nodes ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason ", " stuck_module .
@@ -439,6 +457,18 @@ is read and shown by
 but never written; use
 .B charge set
 for a one-off change, which the next policy application overwrites.
+.TP
+.B CONSERVATION_MODE\fR (auto)
+Lenovo/ideapad battery conservation for every source: the firmware sets a fixed limit in the
+embedded controller instead of a percentage, and the attribute is absent on other machines.
+.B auto
+leaves it alone,
+.B on
+asks for the fixed limit and
+.B off
+disables it; any other value is invalid. The setting is independent of
+.BR CHARGE_LIMIT ,
+so a machine that exposes only one of the two still honours that one.
 .TP
 .B AUDIO_POWER_SAVE\fR (1)
 Set
@@ -581,6 +611,8 @@ binary, usable by the wheel or sudo group. Accepts
 .BR cpu-power .
 Accepts
 .BI "charge-set " "name percent"
+and
+.BI "conservation-set " "name on|off"
 as well.
 The
 .B profile-set

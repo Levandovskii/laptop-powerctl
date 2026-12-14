@@ -18,7 +18,7 @@ helper performs the privileged steps.
   (`GPU_OFF_METHOD`) settings.
 - Backlight policy with `AC_BRIGHTNESS`, `BATTERY_BRIGHTNESS` and `BACKLIGHT`;
   manual control stays with `brightnessctl`.
-- Global battery charge limit with `CHARGE_LIMIT` and `charge`.
+- Global battery care with `CHARGE_LIMIT`, Lenovo `CONSERVATION_MODE` and `charge`.
 - Configuration layers, `config show`/`validate`, a man page and shell
   completions for bash, zsh and fish.
 
@@ -117,8 +117,8 @@ laptop-powerctl policy show
 | `gpu load\|unload [--dry-run]` | load or unload the NVIDIA modules |
 | `gpu pin on\|off` | prevent or allow power-off; does not power on |
 | `gpu run <command> [args...]` | power on, run, power off (alias: `gpu-run`) |
-| `charge [--json]` | battery charge limit and start threshold |
-| `charge set <percent>` | set the charge limit through the helper |
+| `charge [--json]` | battery charge limit, start threshold, conservation mode |
+| `charge set <percent\|on\|off>` | set the threshold or conservation through the helper |
 | `watch [--once]`, `watch status`, `watch reload` | follow AC/battery |
 | `config show\|path\|validate` | inspect the configuration |
 | `completion bash\|zsh\|fish` | print a completion script |
@@ -163,28 +163,33 @@ failure marks the policy application as failed while the remaining steps still
 run. Manual changes are left to `brightnessctl`: it is not a dependency, and
 `laptop-powerctl` writes sysfs through its helper.
 
-## Charge limit
+## Battery care
 
-Battery care is independent of the power source, so `CHARGE_LIMIT` is a single
-global key:
+Battery care is independent of the power source, so both keys are global:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `CHARGE_LIMIT` | `keep` | `keep` or a percent from 1 to 100 |
+| `CONSERVATION_MODE` | `auto` | `auto`, `on` or `off` |
 
 `keep` leaves the firmware threshold alone. A percent is written to
-`charge_control_end_threshold` by `policy apply`, through the setuid helper.
-Not every laptop exposes the attribute, and the policy only warns when it is
-missing, so the rest of the policy still applies.
+`charge_control_end_threshold`. `CONSERVATION_MODE` is the Lenovo/ideapad
+`conservation_mode` attribute: the embedded controller applies a fixed limit,
+not a percentage, and `auto` leaves it alone. Both are written by `policy apply`
+through the setuid helper; not every laptop exposes either attribute, and the
+policy only warns when one is missing, so the other mechanisms and the rest of
+the policy still apply. The two are independent, so a machine with only one of
+them is fully usable.
 
 ```sh
 laptop-powerctl charge            # device: BAT0 / limit: 80% / start: 75%
-laptop-powerctl charge set 80     # one-off change through the helper
-laptop-powerctl charge --json     # {"device":"BAT0","limit":80,"start":75}
+laptop-powerctl charge set 80     # percent threshold through the helper
+laptop-powerctl charge set on     # Lenovo conservation mode on
+laptop-powerctl charge --json     # {"device":"BAT0","limit":80,"start":75, ...}
 ```
 
-`charge set` is transient: the next `policy apply` restores `CHARGE_LIMIT`. The
-start threshold is shown but never written.
+`charge set` is transient: the next `policy apply` restores `CHARGE_LIMIT` and
+`CONSERVATION_MODE`. The start threshold is shown but never written.
 
 ## Hooks
 

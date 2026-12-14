@@ -548,6 +548,12 @@ std::filesystem::path makeBatteryTree(const std::filesystem::path& root, bool en
     return sysfs;
 }
 
+void addConservationTree(const std::filesystem::path& sysfs) {
+    const auto platform = sysfs / "bus/platform/devices/VPC2004:00";
+    std::filesystem::create_directories(platform);
+    std::ofstream{platform / "conservation_mode"} << "0\n";
+}
+
 }
 
 TEST_CASE("the policy applies the charge limit") {
@@ -595,6 +601,73 @@ TEST_CASE("a missing charge threshold only warns") {
     REQUIRE(capture.text().find("cannot apply the charge limit") != std::string::npos);
     REQUIRE(readText(tree.calls).find("charge-set") == std::string::npos);
     REQUIRE(readText(tree.calls).find("profile-set balanced") != std::string::npos);
+}
+
+TEST_CASE("the policy applies the conservation mode") {
+    const HookTree tree;
+    const auto sysfs = makeBatteryTree(tree.root, true);
+    addConservationTree(sysfs);
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.conservationMode = "on";
+
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(readText(tree.calls).find("conservation-set VPC2004:00 on") != std::string::npos);
+    REQUIRE(readText(tree.calls).find("charge-set") == std::string::npos);
+}
+
+TEST_CASE("a policy dry run prints the conservation mode") {
+    const HookTree tree;
+    const auto sysfs = makeBatteryTree(tree.root, true);
+    addConservationTree(sysfs);
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.conservationMode = "off";
+
+    const StreamCapture capture{STDOUT_FILENO};
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(capture.text().find("would set conservation mode off") != std::string::npos);
+    REQUIRE(readText(tree.calls).find("conservation-set") == std::string::npos);
+}
+
+TEST_CASE("a missing conservation device only warns") {
+    const HookTree tree;
+    const auto sysfs = makeBatteryTree(tree.root, true);
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.conservationMode = "on";
+
+    const StreamCapture capture{STDERR_FILENO};
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(capture.text().find("cannot apply the conservation mode") != std::string::npos);
+    REQUIRE(readText(tree.calls).find("conservation-set") == std::string::npos);
+    REQUIRE(readText(tree.calls).find("profile-set balanced") != std::string::npos);
+}
+
+TEST_CASE("a missing charge threshold does not skip the conservation mode") {
+    const HookTree tree;
+    const auto sysfs = makeBatteryTree(tree.root, false);
+    addConservationTree(sysfs);
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.chargeLimit = "80";
+    config.conservationMode = "on";
+
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(readText(tree.calls).find("charge-set") == std::string::npos);
+    REQUIRE(readText(tree.calls).find("conservation-set VPC2004:00 on") != std::string::npos);
 }
 
 TEST_CASE("the hooks run after the knobs") {

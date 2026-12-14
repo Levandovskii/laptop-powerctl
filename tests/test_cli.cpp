@@ -173,6 +173,27 @@ TEST_CASE("help keeps the backlight policy without a brightness command") {
     }
 }
 
+TEST_CASE("help and completions describe battery care") {
+    const std::array<std::string, 3> command{LAPTOP_POWERCTL_BINARY, "help", "charge"};
+    const auto output = laptop_powerctl::runCaptured(command);
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("CONSERVATION_MODE") != std::string::npos);
+    REQUIRE(output->text.find("<percent|on|off>") != std::string::npos);
+
+    const std::array<std::string, 2> usage{LAPTOP_POWERCTL_BINARY, "help"};
+    const auto usageOutput = laptop_powerctl::runCaptured(usage);
+    REQUIRE(usageOutput.has_value());
+    REQUIRE(usageOutput->status == 0);
+    REQUIRE(usageOutput->text.find("charge set <percent|on|off>") != std::string::npos);
+
+    for (const auto* shell : {"bash", "zsh", "fish"}) {
+        const auto script = laptop_powerctl::completion(shell);
+        REQUIRE(script.has_value());
+        REQUIRE(script->find("on off") != std::string::npos);
+    }
+}
+
 TEST_CASE("config path exits 0") {
     REQUIRE(runCli({"config", "path"}) == 0);
 }

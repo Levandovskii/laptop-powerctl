@@ -97,6 +97,10 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
         if (!validPercentOrKeep(value))
             return KeyResult::Invalid;
         config.chargeLimit = value;
+    } else if (key == "CONSERVATION_MODE") {
+        if (value != "auto" && value != "on" && value != "off")
+            return KeyResult::Invalid;
+        config.conservationMode = value;
     } else {
         return KeyResult::Unknown;
     }
@@ -166,6 +170,7 @@ std::vector<std::pair<std::string_view, std::string>> configValues(const Config&
         {"BATTERY_BRIGHTNESS", config.batteryBrightness},
         {"BACKLIGHT", config.backlight},
         {"CHARGE_LIMIT", config.chargeLimit},
+        {"CONSERVATION_MODE", config.conservationMode},
     };
 }
 

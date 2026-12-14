@@ -84,8 +84,8 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "--dry-run\" "
                "-- \"$cur\") )\n"
                "            fi ;;\n"
-               "        charge) COMPREPLY=( $(compgen -W \"show set --json --dry-run\" -- "
-               "\"$cur\") ) ;;\n"
+               "        charge) COMPREPLY=( $(compgen -W \"show set on off --json --dry-run\" "
+               "-- \"$cur\") ) ;;\n"
                "        hook) COMPREPLY=( $(compgen -W \"list run ac battery\" -- \"$cur\") ) "
                ";;\n"
                "        watch) COMPREPLY=( $(compgen -W \"status reload --once\" -- \"$cur\") ) "
@@ -163,8 +163,11 @@ _laptop_powerctl_charge() {
         args)
             case $words[1] in
                 show) _arguments '--json[print JSON]' ;;
-                set) _arguments '--dry-run[print the action without applying]' \
-                                '--json[print JSON]' ;;
+                set)
+                    _arguments '1:value:(on off)' \
+                               '--dry-run[print the action without applying]' \
+                               '--json[print JSON]'
+                    ;;
             esac
             ;;
     esac
@@ -285,6 +288,7 @@ for cmd in laptop-powerctl lpctl
 
     complete -c $cmd -n '__fish_seen_subcommand_from charge; and not __fish_seen_subcommand_from show set' -a 'show set' -d 'charge command'
     complete -c $cmd -n '__fish_seen_subcommand_from charge; and __fish_seen_subcommand_from show' -l json -d 'print JSON'
+    complete -c $cmd -n '__fish_seen_subcommand_from charge; and __fish_seen_subcommand_from set' -a 'on off' -d 'conservation mode'
     complete -c $cmd -n '__fish_seen_subcommand_from charge; and __fish_seen_subcommand_from set' -l dry-run -d 'print the action without applying'
     complete -c $cmd -n '__fish_seen_subcommand_from charge; and __fish_seen_subcommand_from set' -l json -d 'print JSON'
 

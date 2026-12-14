@@ -1670,7 +1670,7 @@ TEST_CASE("watch once applies the policy and status has no daemon") {
     REQUIRE(reload->status == 1);
 }
 
-TEST_CASE("charge prints the device, the limit and the start threshold") {
+TEST_CASE("charge prints the battery and the conservation mode") {
     const CliEnv env;
     const auto text =
         env.run({"--config", env.config.string(), "--root", env.sysType.string(), "charge"});
@@ -1679,6 +1679,7 @@ TEST_CASE("charge prints the device, the limit and the start threshold") {
     REQUIRE(text->text.find("device: BAT1") != std::string::npos);
     REQUIRE(text->text.find("limit: 100%") != std::string::npos);
     REQUIRE(text->text.find("start: 95%") != std::string::npos);
+    REQUIRE(text->text.find("conservation: off") != std::string::npos);
 
     const auto shown = env.run(
         {"--config", env.config.string(), "--root", env.sysType.string(), "charge", "show"});
@@ -1687,17 +1688,59 @@ TEST_CASE("charge prints the device, the limit and the start threshold") {
     REQUIRE(shown->text.find("limit: 100%") != std::string::npos);
 }
 
-TEST_CASE("charge json prints the object") {
+TEST_CASE("charge json prints the stable keys") {
     const CliEnv env;
     const auto shown = env.run(
         {"--config", env.config.string(), "--root", env.sysType.string(), "charge", "--json"});
     REQUIRE(shown.has_value());
     REQUIRE(shown->status == 0);
-    REQUIRE(shown->text.find("{\"device\":\"BAT1\",\"limit\":100,\"start\":95}") !=
-            std::string::npos);
+    REQUIRE(shown->text.find("{\"device\":\"BAT1\",\"limit\":100,\"start\":95,"
+                             "\"conservation\":false,"
+                             "\"conservation_device\":\"VPC2004:00\"}") != std::string::npos);
 }
 
-TEST_CASE("charge fails without the threshold attribute") {
+TEST_CASE("charge works on a machine with only the conservation mode") {
+    const CliEnv env;
+    const auto sysfs = env.dir.path / "conservation-only";
+    writeFile(sysfs / "class/power_supply/BAT0/type", "Battery\n");
+    writeFile(sysfs / "bus/platform/devices/VPC2004:00/conservation_mode", "0\n");
+
+    const auto text = env.run({"--root", sysfs.string(), "charge"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("device: BAT0") != std::string::npos);
+    REQUIRE(text->text.find("limit: not supported") != std::string::npos);
+    REQUIRE(text->text.find("start:") == std::string::npos);
+    REQUIRE(text->text.find("conservation: off") != std::string::npos);
+
+    const auto json = env.run({"--root", sysfs.string(), "charge", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("{\"device\":\"BAT0\",\"limit\":null,\"start\":null,"
+                            "\"conservation\":false,"
+                            "\"conservation_device\":\"VPC2004:00\"}") != std::string::npos);
+}
+
+TEST_CASE("charge shows the battery without a conservation device") {
+    const CliEnv env;
+    const auto sysfs = env.dir.path / "threshold-only";
+    writeFile(sysfs / "class/power_supply/BAT0/type", "Battery\n");
+    writeFile(sysfs / "class/power_supply/BAT0/charge_control_end_threshold", "80\n");
+
+    const auto text = env.run({"--root", sysfs.string(), "charge"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("limit: 80%") != std::string::npos);
+    REQUIRE(text->text.find("conservation:") == std::string::npos);
+
+    const auto json = env.run({"--root", sysfs.string(), "charge", "--json"});
+    REQUIRE(json.has_value());
+    REQUIRE(json->status == 0);
+    REQUIRE(json->text.find("\"conservation\":null") != std::string::npos);
+    REQUIRE(json->text.find("\"conservation_device\":null") != std::string::npos);
+}
+
+TEST_CASE("charge fails without a battery") {
     const CliEnv env;
     const auto output = env.run({"--root", "tests/fixtures/sys_gpu_unloaded", "charge"});
     REQUIRE(output.has_value());
@@ -1727,9 +1770,84 @@ TEST_CASE("charge set json keeps the requested limit") {
                                  "--json"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
-    REQUIRE(output->text.find("{\"device\":\"BAT1\",\"limit\":65,\"start\":95}") !=
-            std::string::npos);
+    REQUIRE(output->text.find("{\"device\":\"BAT1\",\"limit\":65,\"start\":95,"
+                              "\"conservation\":false,"
+                              "\"conservation_device\":\"VPC2004:00\"}") != std::string::npos);
     REQUIRE(env.log(env.helperLog).find("charge-set BAT1 65") != std::string::npos);
+}
+
+TEST_CASE("charge set on writes the conservation mode") {
+    const CliEnv env;
+    const auto output = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "charge", "set", "on"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("conservation: on") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("conservation-set VPC2004:00 on") != std::string::npos);
+
+    const auto off = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "charge", "set", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 0);
+    REQUIRE(off->text.find("conservation: off") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("conservation-set VPC2004:00 off") != std::string::npos);
+}
+
+TEST_CASE("charge set on json reports the stable keys") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "charge",
+                                 "set",
+                                 "on",
+                                 "--json"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("{\"device\":\"BAT1\",\"limit\":100,\"start\":95,"
+                              "\"conservation\":true,"
+                              "\"conservation_device\":\"VPC2004:00\"}") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("conservation-set VPC2004:00 on") != std::string::npos);
+}
+
+TEST_CASE("charge set on dry run calls nothing") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "charge",
+                                 "set",
+                                 "on",
+                                 "--dry-run"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("would set conservation mode on") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("charge set on fails without a conservation device") {
+    const CliEnv env;
+    const auto sysfs = env.dir.path / "no-conservation";
+    writeFile(sysfs / "class/power_supply/BAT0/type", "Battery\n");
+    const auto output = env.run({"--root", sysfs.string(), "charge", "set", "on"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 1);
+    REQUIRE(output->text.find("no conservation mode") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("charge set percent fails without a threshold") {
+    const CliEnv env;
+    const auto sysfs = env.dir.path / "no-threshold";
+    writeFile(sysfs / "class/power_supply/BAT0/type", "Battery\n");
+    writeFile(sysfs / "bus/platform/devices/VPC2004:00/conservation_mode", "0\n");
+    const auto output = env.run({"--root", sysfs.string(), "charge", "set", "80"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 1);
+    REQUIRE(output->text.find("no charge threshold") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
 }
 
 TEST_CASE("charge set dry run calls nothing") {
@@ -1781,12 +1899,13 @@ TEST_CASE("policy apply applies the charge limit") {
     REQUIRE(env.log(env.helperLog).find("charge-set BAT1 80") != std::string::npos);
 }
 
-TEST_CASE("config show lists the charge limit") {
+TEST_CASE("config show lists the battery care keys") {
     const CliEnv env;
     const auto output = env.run({"--config", env.config.string(), "config", "show"});
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
     REQUIRE(output->text.find("CHARGE_LIMIT = keep") != std::string::npos);
+    REQUIRE(output->text.find("CONSERVATION_MODE = auto") != std::string::npos);
 }
 
 TEST_CASE("help and completions name the charge command") {
@@ -1795,7 +1914,7 @@ TEST_CASE("help and completions name the charge command") {
     REQUIRE(help.has_value());
     REQUIRE(help->status == 0);
     REQUIRE(help->text.find("charge [--json]") != std::string::npos);
-    REQUIRE(help->text.find("charge set <percent>") != std::string::npos);
+    REQUIRE(help->text.find("charge set <percent|on|off>") != std::string::npos);
 
     const auto zsh = env.run({"completion", "zsh"});
     REQUIRE(zsh.has_value());

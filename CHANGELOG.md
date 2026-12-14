@@ -8,6 +8,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `CONSERVATION_MODE` and `charge set on|off`: the Lenovo/ideapad
+  `conservation_mode` attribute, a fixed EC limit applied by `policy apply`.
+  The percent threshold and the boolean mode are independent and both are
+  firmware-dependent, so a laptop that exposes only one of them is fully
+  usable.
 - `CHARGE_LIMIT` and the `charge` / `charge set` commands: a global battery
   charge limit written to `charge_control_end_threshold` and applied by
   `policy apply`. `charge_control_start_threshold` is read only.

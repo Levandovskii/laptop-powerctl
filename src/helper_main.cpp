@@ -29,7 +29,7 @@ void printUsage(std::string_view program) {
         "usage: {} gpu-off|gpu-on|gpu-unload|gpu-load|gpu-pm <auto|on>|pm-set <key> <value>|"
         "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|"
         "usb-autosuspend-device <name>|cpu-power|brightness-set <name> <percent>|"
-        "charge-set <name> <percent>",
+        "charge-set <name> <percent>|conservation-set <name> <on|off>",
         program);
 }
 
@@ -105,6 +105,12 @@ int handleBrightnessSet(Arguments arguments, const laptop_powerctl::GpuPaths& pa
 int handleChargeSet(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     const auto result =
         laptop_powerctl::helperChargeSet(paths.sysfsRoot, arguments[0], arguments[1]);
+    return result ? 0 : exitCodeFor(result.error());
+}
+
+int handleConservationSet(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    const auto result =
+        laptop_powerctl::helperConservationSet(paths.sysfsRoot, arguments[0], arguments[1]);
     return result ? 0 : exitCodeFor(result.error());
 }
 
@@ -202,6 +208,12 @@ constexpr Operation OP_CHARGE_SET{
     .run = handleChargeSet,
     .mutating = true,
 };
+constexpr Operation OP_CONSERVATION_SET{
+    .name = "conservation-set",
+    .argumentCount = 2,
+    .run = handleConservationSet,
+    .mutating = true,
+};
 constexpr std::array OPERATIONS{
     OP_GPU_OFF,
     OP_GPU_ON,
@@ -216,6 +228,7 @@ constexpr std::array OPERATIONS{
     OP_CPU_POWER,
     OP_BRIGHTNESS_SET,
     OP_CHARGE_SET,
+    OP_CONSERVATION_SET,
 };
 
 }

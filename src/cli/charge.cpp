@@ -18,17 +18,76 @@
 namespace laptop_powerctl::cli {
 namespace {
 
-void printCharge(const ChargeDevice& device, int limit, bool json) {
+struct ChargeReport {
+    std::optional<std::string> device;
+    std::optional<int> limit;
+    std::optional<int> start;
+    std::optional<bool> conservation;
+    std::optional<std::string> conservationDevice;
+};
+
+std::string jsonText(const std::optional<std::string>& value) {
+    return value ? "\"" + jsonEscape(*value) + "\"" : "null";
+}
+
+template <typename T> std::string jsonNumber(const std::optional<T>& value) {
+    return value ? std::to_string(*value) : "null";
+}
+
+std::string jsonBool(const std::optional<bool>& value) {
+    if (!value)
+        return "null";
+    return *value ? "true" : "false";
+}
+
+void printCharge(const ChargeReport& report, bool json) {
     if (json) {
-        const std::string start = device.start ? std::to_string(*device.start) : "null";
         std::println(
-            R"({{"device":"{}","limit":{},"start":{}}})", jsonEscape(device.name), limit, start);
+            R"({{"device":{},"limit":{},"start":{},"conservation":{},"conservation_device":{}}})",
+            jsonText(report.device),
+            jsonNumber(report.limit),
+            jsonNumber(report.start),
+            jsonBool(report.conservation),
+            jsonText(report.conservationDevice));
         return;
     }
-    std::println("device: {}", device.name);
-    std::println("limit: {}%", limit);
-    if (device.start)
-        std::println("start: {}%", *device.start);
+    if (report.device)
+        std::println("device: {}", *report.device);
+    std::println("limit: {}",
+                 report.limit ? std::to_string(*report.limit) + "%" : std::string{"not supported"});
+    if (report.start)
+        std::println("start: {}%", *report.start);
+    if (report.conservation)
+        std::println("conservation: {}", *report.conservation ? "on" : "off");
+}
+
+ChargeReport reportOf(const std::optional<ChargeDevice>& battery,
+                      const std::optional<ConservationDevice>& conservation) {
+    ChargeReport report;
+    if (battery) {
+        report.device = battery->name;
+        report.limit = battery->limit;
+        report.start = battery->start;
+    }
+    if (conservation) {
+        report.conservation = conservation->enabled;
+        report.conservationDevice = conservation->name;
+    }
+    return report;
+}
+
+std::optional<ChargeDevice> batteryFound(const std::filesystem::path& sysfsRoot) {
+    auto device = chargeDevice(sysfsRoot);
+    if (!device)
+        return std::nullopt;
+    return *device;
+}
+
+std::optional<ConservationDevice> conservationFound(const std::filesystem::path& sysfsRoot) {
+    auto device = conservationDevice(sysfsRoot);
+    if (!device)
+        return std::nullopt;
+    return *device;
 }
 
 std::expected<int, Error> parsePercent(std::string_view text) {
@@ -57,7 +116,7 @@ int commandCharge(const Globals& globals,
     if (subcommand != "show" && subcommand != "set") {
         std::println(
             stderr, "laptop-powerctl: error: unknown charge subcommand \"{}\"", subcommand);
-        std::println(stderr, "usage: {} charge [--json] | charge set <percent>", program);
+        std::println(stderr, "usage: {} charge [--json] | charge set <percent|on|off>", program);
         return 2;
     }
     bool json{false};
@@ -77,37 +136,66 @@ int commandCharge(const Globals& globals,
             return 2;
         }
     }
+    const auto conservation = conservationFound(globals.sysfsRoot);
     if (subcommand == "show") {
-        const auto device = chargeDevice(globals.sysfsRoot);
-        if (!device)
-            return reportError(device.error(), "cannot read the charge limit");
-        printCharge(*device, device->limit, json);
+        const auto battery = chargeDevice(globals.sysfsRoot);
+        if (!battery)
+            return reportError(battery.error(), "cannot read the charge limit");
+        printCharge(reportOf(*battery, conservation), json);
         return 0;
     }
     if (!value) {
-        std::println(stderr, "laptop-powerctl: error: missing charge percentage");
-        std::println(stderr, "usage: {} charge set <percent> [--dry-run] [--json]", program);
+        std::println(stderr, "laptop-powerctl: error: missing charge value");
+        std::println(stderr, "usage: {} charge set <percent|on|off> [--dry-run] [--json]", program);
         return 2;
+    }
+    if (*value == "on" || *value == "off") {
+        const bool enable = *value == "on";
+        if (!conservation)
+            return reportError(Error::Unsupported, "this machine has no conservation mode");
+        if (dryRun) {
+            std::println("would set conservation mode {}", enable ? "on" : "off");
+            return 0;
+        }
+        const std::vector<std::string> command{helperExecutable().string(),
+                                               "conservation-set",
+                                               conservation->name,
+                                               enable ? "on" : "off"};
+        if (runCommandInherit(command, std::chrono::milliseconds{10000}) != 0)
+            return reportError(Error::Spawn, "cannot set the conservation mode");
+        if (json) {
+            ChargeReport report =
+                reportOf(batteryFound(globals.sysfsRoot), conservationFound(globals.sysfsRoot));
+            report.conservation = enable;
+            printCharge(report, true);
+        } else if (!quiet()) {
+            std::println("conservation: {}", enable ? "on" : "off");
+        }
+        return 0;
     }
     const auto percent = parsePercent(*value);
     if (!percent) {
-        std::println(stderr, "laptop-powerctl: error: invalid charge percentage \"{}\"", *value);
+        std::println(stderr, "laptop-powerctl: error: invalid charge value \"{}\"", *value);
         return 2;
     }
-    const auto device = chargeDevice(globals.sysfsRoot);
-    if (!device)
-        return reportError(device.error(), "cannot read the charge limit");
+    const auto battery = chargeDevice(globals.sysfsRoot);
+    if (!battery)
+        return reportError(battery.error(), "cannot read the charge limit");
+    if (!battery->limit)
+        return reportError(Error::Unsupported, "the battery has no charge threshold");
     if (dryRun) {
-        std::println("would set charge limit {}% on {}", *percent, device->name);
+        std::println("would set charge limit {}% on {}", *percent, battery->name);
         return 0;
     }
     const std::vector<std::string> command{
-        helperExecutable().string(), "charge-set", device->name, std::to_string(*percent)};
+        helperExecutable().string(), "charge-set", battery->name, std::to_string(*percent)};
     if (runCommandInherit(command, std::chrono::milliseconds{10000}) != 0)
         return reportError(Error::Spawn, "cannot set the charge limit");
     if (json) {
-        const auto updated = chargeDevice(globals.sysfsRoot);
-        printCharge(updated ? *updated : *device, *percent, true);
+        ChargeReport report =
+            reportOf(batteryFound(globals.sysfsRoot), conservationFound(globals.sysfsRoot));
+        report.limit = *percent;
+        printCharge(report, true);
     } else if (!quiet()) {
         std::println("charge limit: {}%", *percent);
     }

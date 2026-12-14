@@ -312,6 +312,45 @@ TEST_CASE("invalid charge limits are reported and keep the default") {
     std::filesystem::remove(path);
 }
 
+TEST_CASE("the conservation mode is parsed") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-conservation-" + std::to_string(::getpid()) + ".conf");
+    const auto load = [&path](const std::string& text) {
+        std::ofstream file{path};
+        file << "CONSERVATION_MODE = " + text + "\n";
+        file.close();
+        return laptop_powerctl::loadConfig({path});
+    };
+    const auto defaults = laptop_powerctl::loadConfig({});
+    REQUIRE(defaults.has_value());
+    REQUIRE(defaults->conservationMode == "auto");
+    for (const std::string value : {"auto", "on", "off"}) {
+        const auto config = load(value);
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys.empty());
+        REQUIRE(config->conservationMode == value);
+        REQUIRE(config->origins.at("CONSERVATION_MODE") == path.string());
+    }
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("invalid conservation modes are reported and keep the default") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-conservation-bad-" + std::to_string(::getpid()) + ".conf");
+    for (const std::string value : {"1", "true", "keep", ""}) {
+        {
+            std::ofstream file{path};
+            file << "CONSERVATION_MODE = " + value + "\n";
+        }
+        const auto config = laptop_powerctl::loadConfig({path});
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys.size() == 1);
+        REQUIRE(config->invalidKeys.at(0) == "CONSERVATION_MODE");
+        REQUIRE(config->conservationMode == "auto");
+    }
+    std::filesystem::remove(path);
+}
+
 TEST_CASE("sample configuration is valid") {
     const auto config = laptop_powerctl::loadConfig({"etc/laptop-powerctl.conf"});
     REQUIRE(config.has_value());
@@ -327,4 +366,5 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->batteryBrightness == "keep");
     REQUIRE(config->backlight.empty());
     REQUIRE(config->chargeLimit == "keep");
+    REQUIRE(config->conservationMode == "auto");
 }

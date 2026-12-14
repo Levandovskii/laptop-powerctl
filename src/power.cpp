@@ -217,12 +217,18 @@ bool applyBrightnessStep(const Config& config,
     return false;
 }
 
-void applyChargeStep(const Config& config, const std::filesystem::path& sysfsRoot, bool dryRun) {
+void applyChargeLimitStep(const Config& config,
+                          const std::filesystem::path& sysfsRoot,
+                          bool dryRun) {
     if (config.chargeLimit == "keep")
         return;
     const auto device = chargeDevice(sysfsRoot);
     if (!device) {
         logWarn("cannot apply the charge limit: {}", describe(device.error()));
+        return;
+    }
+    if (!device->limit) {
+        logWarn("cannot apply the charge limit: {}", describe(Error::Unsupported));
         return;
     }
     int percent{};
@@ -238,6 +244,32 @@ void applyChargeStep(const Config& config, const std::filesystem::path& sysfsRoo
         helperExecutable().string(), "charge-set", device->name, std::to_string(percent)};
     if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
         logWarn("failed to set the charge limit");
+}
+
+void applyConservationStep(const Config& config,
+                           const std::filesystem::path& sysfsRoot,
+                           bool dryRun) {
+    if (config.conservationMode == "auto")
+        return;
+    const auto device = conservationDevice(sysfsRoot);
+    if (!device) {
+        logWarn("cannot apply the conservation mode: {}", describe(device.error()));
+        return;
+    }
+    const bool enable = config.conservationMode == "on";
+    if (dryRun) {
+        std::println("would set conservation mode {}", enable ? "on" : "off");
+        return;
+    }
+    const std::vector<std::string> args{
+        helperExecutable().string(), "conservation-set", device->name, enable ? "on" : "off"};
+    if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
+        logWarn("failed to set the conservation mode");
+}
+
+void applyChargeStep(const Config& config, const std::filesystem::path& sysfsRoot, bool dryRun) {
+    applyChargeLimitStep(config, sysfsRoot, dryRun);
+    applyConservationStep(config, sysfsRoot, dryRun);
 }
 
 void notifyApplied(const Config& config, PowerSource source) {
