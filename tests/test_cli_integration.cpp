@@ -377,6 +377,7 @@ TEST_CASE("policy show lists the brightness keys") {
     REQUIRE(text->text.find("battery_brightness: keep") != std::string::npos);
     REQUIRE(text->text.find("backlight: intel_backlight") != std::string::npos);
     REQUIRE(text->text.find("charge_limit: keep") != std::string::npos);
+    REQUIRE(text->text.find("conservation_mode: auto") != std::string::npos);
 
     const auto json =
         env.run({"--config", config.string(), "policy", "show", "--source", "ac", "--json"});
@@ -384,6 +385,7 @@ TEST_CASE("policy show lists the brightness keys") {
     REQUIRE(json->status == 0);
     REQUIRE(json->text.find("\"ac_brightness\":\"40\"") != std::string::npos);
     REQUIRE(json->text.find("\"backlight\":\"intel_backlight\"") != std::string::npos);
+    REQUIRE(json->text.find("\"conservation_mode\":\"auto\"") != std::string::npos);
 }
 
 TEST_CASE("hook list shows every entry and its state") {

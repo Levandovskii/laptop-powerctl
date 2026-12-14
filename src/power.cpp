@@ -362,7 +362,8 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     if (json) {
         std::println(R"({{"source":"{}","profile":"{}","gpu":"{}","ac_gpu":"{}",)"
                      R"("battery_gpu":"{}","ac_brightness":"{}","battery_brightness":"{}",)"
-                     R"("backlight":"{}","charge_limit":"{}","hook_timeout":{}}})",
+                     R"("backlight":"{}","charge_limit":"{}","conservation_mode":"{}",)"
+                     R"("hook_timeout":{}}})",
                      sourceName(source),
                      jsonEscape(profile),
                      gpuActionName(gpuActionFor(config, source)),
@@ -373,6 +374,7 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
                      jsonEscape(config.backlight.empty() ? std::string_view{"auto"}
                                                          : std::string_view{config.backlight}),
                      jsonEscape(config.chargeLimit),
+                     jsonEscape(config.conservationMode),
                      config.hookTimeout);
         return;
     }
@@ -393,6 +395,7 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     std::println("battery_brightness: {}", config.batteryBrightness);
     std::println("backlight: {}", config.backlight.empty() ? "auto" : config.backlight);
     std::println("charge_limit: {}", config.chargeLimit);
+    std::println("conservation_mode: {}", config.conservationMode);
     std::println("hook_timeout: {}", config.hookTimeout);
 }
 
