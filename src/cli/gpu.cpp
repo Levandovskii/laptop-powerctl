@@ -232,9 +232,9 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
     if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config))
         method = *resolved;
     const auto driverState = laptop_powerctl::gpuStateOf(paths);
-    const bool settled = powerOn ? driverState == laptop_powerctl::GpuState::Loaded
-                                 : method == laptop_powerctl::GpuOffMethod::RuntimePm ||
-                                       driverState == laptop_powerctl::GpuState::Unloaded;
+    const bool settled = method == laptop_powerctl::GpuOffMethod::RuntimePm ||
+                         (powerOn ? driverState == laptop_powerctl::GpuState::Loaded
+                                  : driverState == laptop_powerctl::GpuState::Unloaded);
     if (!dryRun && detected->power == target && settled) {
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
