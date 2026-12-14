@@ -98,6 +98,25 @@ struct TempDir {
     }
 };
 
+std::filesystem::path copyFixture(const std::filesystem::path& destination, std::string_view name) {
+    const auto target = destination / name;
+    std::filesystem::copy(FIXTURES / name,
+                          target,
+                          std::filesystem::copy_options::recursive |
+                              std::filesystem::copy_options::copy_symlinks);
+    return target;
+}
+
+laptop_powerctl::GpuPaths
+copiedFixturePaths(const TempDir& directory, std::string_view sysfs, std::string_view proc) {
+    auto paths = fixturePaths(sysfs, proc);
+    paths.sysfsRoot = copyFixture(directory.path, sysfs);
+    paths.procRoot = copyFixture(directory.path, proc);
+    paths.devRoot = copyFixture(directory.path, "dev_empty");
+    paths.pinPath = directory.path / "pin";
+    return paths;
+}
+
 void writeScript(const std::filesystem::path& path, std::string_view body) {
     std::filesystem::create_directories(path.parent_path());
     writeText(path, body);
@@ -213,18 +232,20 @@ struct PowerTree {
 }
 
 TEST_CASE("helper keeps an already powered-off gpu untouched") {
-    const auto paths = fixturePaths("sys_gpu_unloaded", "proc_acpi");
-    const auto call = FIXTURES / "proc_acpi/acpi/call";
-    const SavedFile file{call, "0x0\n"};
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_gpu_unloaded", "proc_acpi");
+    const auto call = paths.procRoot / "acpi/call";
+    writeText(call, "0x0\n");
 
     REQUIRE(laptop_powerctl::helperGpuOff(paths).has_value());
     REQUIRE(readText(call) == "0x0\n");
 }
 
 TEST_CASE("helper refuses to unload a busy gpu") {
-    const auto paths = fixturePaths("sys_mod_loaded", "proc_busy");
-    const auto call = FIXTURES / "proc_busy/acpi/call";
-    const SavedFile file{call, "0x0\n"};
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_mod_loaded", "proc_busy");
+    const auto call = paths.procRoot / "acpi/call";
+    writeText(call, "0x0\n");
 
     const auto result = laptop_powerctl::helperGpuOff(paths);
     REQUIRE_FALSE(result.has_value());
@@ -259,26 +280,28 @@ TEST_CASE("helper gpu off loads acpi_call before touching modules") {
 }
 
 TEST_CASE("helper gpu off rejects a malformed firmware path") {
-    const auto paths = fixturePaths("sys_acpi_loaded", "proc_acpi");
-    const auto call = FIXTURES / "proc_acpi/acpi/call";
-    const auto path = FIXTURES / "sys_acpi_loaded/bus/pci/devices/0000:01:00.0/firmware_node/path";
-    const SavedFile node{path, "PEGP\n"};
-    const SavedFile file{call, "0x0\n"};
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_acpi_loaded", "proc_acpi");
+    const auto call = paths.procRoot / "acpi/call";
+    const auto path = paths.sysfsRoot / "bus/pci/devices/0000:01:00.0/firmware_node/path";
+    writeText(path, "PEGP\n");
+    writeText(call, "0x0\n");
 
     const auto result = laptop_powerctl::helperGpuOff(paths);
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
     REQUIRE(readText(call) == "0x0\n");
-    REQUIRE(std::filesystem::exists(FIXTURES / "sys_acpi_loaded/module/nvidia_drm"));
+    REQUIRE(std::filesystem::exists(paths.sysfsRoot / "module/nvidia_drm"));
 }
 
 TEST_CASE("helper gpu off unbinds device functions before the acpi call") {
-    const auto paths = fixturePaths("sys_acpi_off", "proc_acpi");
-    const auto root = FIXTURES / "sys_acpi_off";
-    const auto call = FIXTURES / "proc_acpi/acpi/call";
-    const SavedFile file{call, "0x0\n"};
-    const SavedFile nvidia{root / "bus/pci/drivers/nvidia/unbind", ""};
-    const SavedFile audio{root / "bus/pci/drivers/snd_hda_intel/unbind", ""};
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_acpi_off", "proc_acpi");
+    const auto root = paths.sysfsRoot;
+    const auto call = paths.procRoot / "acpi/call";
+    writeText(call, "0x0\n");
+    writeText(root / "bus/pci/drivers/nvidia/unbind", "");
+    writeText(root / "bus/pci/drivers/snd_hda_intel/unbind", "");
 
     const auto result = laptop_powerctl::helperGpuOff(paths);
     REQUIRE_FALSE(result.has_value());
@@ -290,12 +313,13 @@ TEST_CASE("helper gpu off unbinds device functions before the acpi call") {
 }
 
 TEST_CASE("helper gpu off cuts power through the acpi off method") {
-    const auto paths = fixturePaths("sys_acpi_free", "proc_acpi");
-    const auto root = FIXTURES / "sys_acpi_free";
-    const auto call = FIXTURES / "proc_acpi/acpi/call";
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_acpi_free", "proc_acpi");
+    const auto root = paths.sysfsRoot;
+    const auto call = paths.procRoot / "acpi/call";
     const auto power = root / "bus/pci/devices/0000:01:00.0/power_state";
-    const SavedFile file{call, "0x0\n"};
-    const SavedFile state{power, "D0\n"};
+    writeText(call, "0x0\n");
+    writeText(power, "D0\n");
     std::jthread responder{[&](std::stop_token token) {
         if (!waitForText(call, "._OFF", token))
             return;
@@ -310,11 +334,11 @@ TEST_CASE("helper gpu off cuts power through the acpi off method") {
 }
 
 TEST_CASE("helper gpu off reports a device that stays powered") {
-    const auto paths = fixturePaths("sys_acpi_free", "proc_acpi");
-    const auto call = FIXTURES / "proc_acpi/acpi/call";
-    const SavedFile file{call, "0x0\n"};
-    const SavedFile state{FIXTURES / "sys_acpi_free/bus/pci/devices/0000:01:00.0/power_state",
-                          "D0\n"};
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_acpi_free", "proc_acpi");
+    const auto call = paths.procRoot / "acpi/call";
+    writeText(call, "0x0\n");
+    writeText(paths.sysfsRoot / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
 
     const auto result = laptop_powerctl::helperGpuOff(paths);
     REQUIRE_FALSE(result.has_value());
@@ -330,7 +354,7 @@ TEST_CASE("helper refuses to unload a module that is stuck unloading") {
     const std::string modules = "nvidia_drm 100 0 nvidia, Unloading 0x0000000000000000\n"
                                 "nvidia_uvm 100 0 nvidia, Unloading 0x0000000000000000\n";
     writeText(proc / "modules", modules);
-    auto paths = fixturePaths("sys_mod_loaded", "proc_empty");
+    auto paths = copiedFixturePaths(directory, "sys_mod_loaded", "proc_empty");
     paths.procRoot = proc;
 
     std::optional<laptop_powerctl::Error> failure;
@@ -345,7 +369,7 @@ TEST_CASE("helper refuses to unload a module that is stuck unloading") {
     REQUIRE(text.find("nvidia_drm is stuck in the Unloading state; reboot required") !=
             std::string::npos);
     REQUIRE(readText(proc / "modules") == modules);
-    REQUIRE(std::filesystem::exists(FIXTURES / "sys_mod_loaded/module/nvidia_drm"));
+    REQUIRE(std::filesystem::exists(paths.sysfsRoot / "module/nvidia_drm"));
 }
 
 TEST_CASE("helper gpu on loads modules when the gpu is already powered") {
@@ -366,16 +390,17 @@ TEST_CASE("helper gpu on loads modules when the gpu is already powered") {
 }
 
 TEST_CASE("helper gpu on restores the device through the acpi on method") {
-    const auto paths = fixturePaths("sys_acpi_on", "proc_acpi");
-    const auto root = FIXTURES / "sys_acpi_on";
-    const auto call = FIXTURES / "proc_acpi/acpi/call";
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_acpi_on", "proc_acpi");
+    const auto root = paths.sysfsRoot;
+    const auto call = paths.procRoot / "acpi/call";
     const auto power = root / "bus/pci/devices/0000:01:00.0/power_state";
     const auto probe = root / "bus/pci/drivers_probe";
     const auto driver = root / "bus/pci/devices/0000:01:00.0/driver";
-    const SavedFile file{call, "0x0\n"};
-    const SavedFile state{power, "D3cold\n"};
-    const SavedFile rescan{root / "bus/pci/rescan", ""};
-    const SavedFile probed{probe, ""};
+    writeText(call, "0x0\n");
+    writeText(power, "D3cold\n");
+    writeText(root / "bus/pci/rescan", "");
+    writeText(probe, "");
     const RemovedPath link{driver};
     std::jthread responder{[&](std::stop_token token) {
         if (!waitForText(call, "._ON", token))
@@ -554,7 +579,7 @@ TEST_CASE("helper gpu off removes stale nvidia nodes") {
     std::filesystem::create_symlink("/dev/zero", dev / "nvidia0");
     std::filesystem::create_symlink("/dev/null", dev / "nvidiactl");
     std::filesystem::create_symlink("/dev/null", dev / "nvidia-caps/nvidia-cap1");
-    auto paths = fixturePaths("sys_gpu_unloaded", "proc_empty");
+    auto paths = copiedFixturePaths(directory, "sys_gpu_unloaded", "proc_empty");
     paths.devRoot = dev;
 
     REQUIRE(laptop_powerctl::staleNvidiaNodes(paths) == 2);
@@ -570,7 +595,7 @@ TEST_CASE("stale nvidia nodes are kept while a module is loaded") {
     const auto dev = directory.path / "dev";
     std::filesystem::create_directories(dev);
     std::filesystem::create_symlink("/dev/zero", dev / "nvidia0");
-    auto paths = fixturePaths("sys_mod_loaded", "proc_empty");
+    auto paths = copiedFixturePaths(directory, "sys_mod_loaded", "proc_empty");
     paths.devRoot = dev;
 
     REQUIRE(laptop_powerctl::staleNvidiaNodes(paths) == 0);
@@ -583,7 +608,7 @@ TEST_CASE("stale node cleanup leaves non-character entries alone") {
     const auto dev = directory.path / "dev";
     std::filesystem::create_directories(dev / "nvidia-directory");
     writeText(dev / "nvidia-file", "keep\n");
-    auto paths = fixturePaths("sys_gpu_unloaded", "proc_empty");
+    auto paths = copiedFixturePaths(directory, "sys_gpu_unloaded", "proc_empty");
     paths.devRoot = dev;
 
     laptop_powerctl::cleanupStaleNvidiaNodes(paths);
@@ -596,7 +621,7 @@ TEST_CASE("a stale node that cannot be removed is only a warning") {
     const auto dev = directory.path / "dev";
     std::filesystem::create_directories(dev);
     std::filesystem::create_symlink("/dev/zero", dev / "nvidia0");
-    auto paths = fixturePaths("sys_gpu_unloaded", "proc_empty");
+    auto paths = copiedFixturePaths(directory, "sys_gpu_unloaded", "proc_empty");
     paths.devRoot = dev;
     std::filesystem::permissions(
         dev, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec);

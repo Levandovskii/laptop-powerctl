@@ -21,6 +21,8 @@
 
 namespace {
 
+const std::filesystem::path FIXTURES{"tests/fixtures"};
+
 const laptop_powerctl::Config& defaults() {
     static const auto config = laptop_powerctl::loadConfig({}).value();
     return config;
@@ -47,6 +49,15 @@ struct TempDir {
     TempDir(const TempDir&) = delete;
     TempDir& operator=(const TempDir&) = delete;
 };
+
+std::filesystem::path copyFixture(const TempDir& directory, std::string_view name) {
+    const auto target = directory.path / name;
+    std::filesystem::copy(FIXTURES / name,
+                          target,
+                          std::filesystem::copy_options::recursive |
+                              std::filesystem::copy_options::copy_symlinks);
+    return target;
+}
 
 struct PathGuard {
     bool hadValue{false};
@@ -106,23 +117,6 @@ void writeFile(const std::filesystem::path& path, std::string_view text) {
     std::ofstream file{path, std::ios::binary | std::ios::trunc};
     file.write(text.data(), static_cast<std::streamsize>(text.size()));
 }
-
-struct SavedFile {
-    std::filesystem::path path;
-    std::string original;
-
-    SavedFile(std::filesystem::path target, std::string_view initial)
-        : path{std::move(target)}, original{readFile(path)} {
-        writeFile(path, initial);
-    }
-
-    ~SavedFile() {
-        writeFile(path, original);
-    }
-
-    SavedFile(const SavedFile&) = delete;
-    SavedFile& operator=(const SavedFile&) = delete;
-};
 
 bool waitForContent(const std::filesystem::path& path,
                     std::string_view needle,
@@ -195,54 +189,62 @@ TEST_CASE("acpi call ensure loads the module through modprobe") {
 }
 
 TEST_CASE("acpi call accepts a successful result") {
+    const TempDir dir;
+    const auto proc = copyFixture(dir, "proc_acpi");
     laptop_powerctl::GpuPaths paths;
-    paths.procRoot = "tests/fixtures/proc_acpi";
-    const auto call = paths.procRoot / "acpi/call";
-    const SavedFile file{call, "0x0\n"};
+    paths.procRoot = proc;
+    const auto call = proc / "acpi/call";
+    writeFile(call, "0x0\n");
 
     REQUIRE(laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF").has_value());
     REQUIRE(readFile(call) == "0x0\n\\_SB_.PC00.PEG1.PEGP._OFF");
 }
 
 TEST_CASE("acpi call accepts the exact success codes") {
+    const TempDir dir;
+    const auto proc = copyFixture(dir, "proc_acpi");
     laptop_powerctl::GpuPaths paths;
-    paths.procRoot = "tests/fixtures/proc_acpi";
-    const auto call = paths.procRoot / "acpi/call";
+    paths.procRoot = proc;
+    const auto call = proc / "acpi/call";
     for (const std::string result : {"0x0\n", "0x00\n", "0x02\n"}) {
-        const SavedFile file{call, result};
+        writeFile(call, result);
         REQUIRE(laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF").has_value());
     }
 }
 
 TEST_CASE("acpi call rejects an unexpected result code") {
+    const TempDir dir;
+    const auto proc = copyFixture(dir, "proc_acpi");
     laptop_powerctl::GpuPaths paths;
-    paths.procRoot = "tests/fixtures/proc_acpi";
-    const auto call = paths.procRoot / "acpi/call";
-    const SavedFile file{call, "0x09\n"};
+    paths.procRoot = proc;
+    const auto call = proc / "acpi/call";
+    writeFile(call, "0x09\n");
     const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
 }
 
 TEST_CASE("acpi call reports firmware failures") {
+    const TempDir dir;
+    const auto proc = copyFixture(dir, "proc_acpi");
     laptop_powerctl::GpuPaths paths;
-    paths.procRoot = "tests/fixtures/proc_acpi";
-    const auto call = paths.procRoot / "acpi/call";
+    paths.procRoot = proc;
+    const auto call = proc / "acpi/call";
 
     {
-        const SavedFile file{call, "Error: AE_NOT_FOUND\n"};
+        writeFile(call, "Error: AE_NOT_FOUND\n");
         const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
         REQUIRE_FALSE(result.has_value());
         REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
     }
     {
-        const SavedFile file{call, "0x1 the cat walked on the keyboard\n"};
+        writeFile(call, "0x1 the cat walked on the keyboard\n");
         const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
         REQUIRE_FALSE(result.has_value());
         REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
     }
     {
-        const SavedFile file{call, "0x0\nError: mixed result\n"};
+        writeFile(call, "0x0\nError: mixed result\n");
         const auto result = laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
         REQUIRE_FALSE(result.has_value());
         REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
@@ -250,10 +252,12 @@ TEST_CASE("acpi call reports firmware failures") {
 }
 
 TEST_CASE("acpi call appends the request verbatim") {
+    const TempDir dir;
+    const auto proc = copyFixture(dir, "proc_acpi");
     laptop_powerctl::GpuPaths paths;
-    paths.procRoot = "tests/fixtures/proc_acpi";
-    const auto call = paths.procRoot / "acpi/call";
-    const SavedFile file{call, ""};
+    paths.procRoot = proc;
+    const auto call = proc / "acpi/call";
+    writeFile(call, "");
 
     (void)laptop_powerctl::acpiCall(paths, "\\_SB_.PC00.PEG1.PEGP", "._OFF");
     REQUIRE(readFile(call) == "\\_SB_.PC00.PEG1.PEGP._OFF");
@@ -342,10 +346,11 @@ TEST_CASE("helper pm set rejects bad values") {
 }
 
 TEST_CASE("helper pm set writes an existing knob") {
-    REQUIRE(
-        laptop_powerctl::helperPmSet("tests/fixtures/sys_pm", "audio_power_save", "1").has_value());
-    const auto value = laptop_powerctl::readSysfs("tests/fixtures/sys_pm",
-                                                  "module/snd_hda_intel/parameters/power_save");
+    const TempDir dir;
+    const auto sys = copyFixture(dir, "sys_pm");
+    REQUIRE(laptop_powerctl::helperPmSet(sys, "audio_power_save", "1").has_value());
+    const auto value =
+        laptop_powerctl::readSysfs(sys, "module/snd_hda_intel/parameters/power_save");
     REQUIRE(value.has_value());
     REQUIRE(*value == "1");
 }
