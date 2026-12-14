@@ -52,6 +52,9 @@ int commandPolicy(const Globals& globals,
             laptop_powerctl::printPolicy(config, *source, json);
             return 0;
         }
+        if (*source == laptop_powerctl::PowerSource::Unknown)
+            return reportError(laptop_powerctl::Error::Unsupported,
+                               "cannot determine the power source");
         const auto result =
             laptop_powerctl::applyPolicy(config, globals.sysfsRoot, *source, dryRun);
         if (json) {

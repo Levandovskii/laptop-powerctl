@@ -1594,6 +1594,21 @@ TEST_CASE("gpu run powers on, runs and powers off") {
     }
 }
 
+TEST_CASE("policy apply refuses an unknown power source") {
+    const CliEnv env;
+    const auto apply = env.run(
+        {"--root", "tests/fixtures/empty", "policy", "apply", "--source", "auto", "--dry-run"});
+    REQUIRE(apply.has_value());
+    REQUIRE(apply->status == 1);
+    REQUIRE(apply->text.find("cannot determine the power source") != std::string::npos);
+
+    const auto show =
+        env.run({"--root", "tests/fixtures/empty", "policy", "show", "--source", "auto"});
+    REQUIRE(show.has_value());
+    REQUIRE(show->status == 0);
+    REQUIRE(show->text.find("source: unknown") != std::string::npos);
+}
+
 TEST_CASE("gpu status reports a missing method") {
     CliEnv env;
     env.set("LAPTOP_POWERCTL_PROC_ROOT", "tests/fixtures/proc_empty");
