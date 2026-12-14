@@ -45,10 +45,15 @@ the saving. Once a module is already loaded, it reads the GPU draw with
 .TP
 .B status [\-\-json]
 Print the power source, battery capacity as a percentage and its state, the active PPD profile,
-the battery power draw, the CPU package power when the platform exposes RAPL, the discrete GPU
-state, power state, draw and method, and the active charge type.
-The capacity is coloured by level (red below 15 percent, yellow below 30) and the charge type
-warns about rapid charging.
+the battery power draw, the CPU package power when the platform exposes RAPL, and the discrete GPU
+state, power state, draw and method.
+The capacity is coloured by level (red below 15 percent, yellow below 30).
+The active charge type is not printed in the human output; with
+.B \-\-json
+the object carries
+.B charge_types
+and
+.BR charge_type .
 .TP
 .BI "policy apply [\-\-source " "auto|ac|battery" "] [\-\-dry-run]"
 Apply the policy for the given source. The default

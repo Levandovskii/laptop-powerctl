@@ -128,9 +128,11 @@ and `/usr/local`.
 ### Boot service
 
 `install.sh` installs a oneshot that applies the policy once at boot, before
-the display manager. The discrete GPU is then already off when a compositor
-starts, so its DRM nodes never appear. The service waits up to 30 seconds for
-udev to settle first; the wait is skipped when `udevadm` is not available.
+the display manager. If `AC_GPU = off` or `BATTERY_GPU = off` is configured
+for the boot source (both default to `keep`), the discrete GPU is then already
+off when a compositor starts, so its DRM nodes never appear; with `keep` the
+oneshot leaves the GPU alone. The service waits up to 30 seconds for udev to
+settle first; the wait is skipped when `udevadm` is not available.
 
 Both init systems are installed side by side. Enable the one the machine runs:
 
@@ -453,8 +455,9 @@ unbinds the driver and the device leaves the bus until `_ON` runs. Requiring
 `GPU_OFF_METHOD = acpi` keeps that choice explicit.
 
 `gpu status` reports the driver state, vendor, resolved method, PCI power
-state, draw, pin, busy processes, stale NVIDIA nodes and a short reason when
-the device is not safe to power off. The driver state is `loaded`, `partial` or
+state, draw, pin, busy processes and stale NVIDIA nodes; with `--json` it also
+carries a short `reason` when the device is not safe to power off. The human
+output does not include `reason`. The driver state is `loaded`, `partial` or
 `unloaded` for NVIDIA; for AMD it reports the runtime status (`active`,
 `suspended`) instead. Draw comes from `nvidia-smi` on NVIDIA and from the
 `amdgpu` hwmon node on AMD when the platform exposes it. A partial NVIDIA
