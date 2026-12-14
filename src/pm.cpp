@@ -225,9 +225,15 @@ std::expected<int, Error> helperLockAcquire(const std::filesystem::path& runDir,
     if (error || ::chmod(runDir.c_str(), 0755) != 0)
         return std::unexpected(Error::Io);
     const auto path = runDir / "laptop-powerctl-helper.lock";
-    const int descriptor = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
+    const int descriptor = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (descriptor < 0)
         return std::unexpected(Error::Io);
+    struct stat info{};
+    if (::fstat(descriptor, &info) != 0 || !S_ISREG(info.st_mode) || info.st_uid != geteuid() ||
+        ::fchmod(descriptor, 0600) != 0) {
+        ::close(descriptor);
+        return std::unexpected(Error::Io);
+    }
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (::flock(descriptor, LOCK_EX | LOCK_NB) != 0) {
         if (errno != EWOULDBLOCK && errno != EINTR) {

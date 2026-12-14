@@ -773,6 +773,12 @@ TEST_CASE("the helper lock serialises two operations") {
     REQUIRE(mode == (std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
                      std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
                      std::filesystem::perms::others_exec));
+    const auto lockPath = runDir / "laptop-powerctl-helper.lock";
+    struct stat info{};
+    REQUIRE(::stat(lockPath.c_str(), &info) == 0);
+    REQUIRE(S_ISREG(info.st_mode));
+    REQUIRE((info.st_mode & 0777) == 0600);
+    REQUIRE(info.st_uid == geteuid());
 
     const auto second = laptop_powerctl::helperLockAcquire(runDir, std::chrono::milliseconds{100});
     REQUIRE_FALSE(second.has_value());
@@ -798,6 +804,24 @@ TEST_CASE("a waiting helper lock is granted when the holder releases") {
     releaser.join();
     REQUIRE(second.has_value());
     ::close(*second);
+}
+
+TEST_CASE("helper lock tightens an old permissive lock file") {
+    TempDir directory;
+    const auto lockPath = directory.path / "laptop-powerctl-helper.lock";
+    writeText(lockPath, "12345\n");
+    REQUIRE(::chmod(lockPath.c_str(), 0644) == 0);
+
+    const auto lock =
+        laptop_powerctl::helperLockAcquire(directory.path, std::chrono::milliseconds{100});
+    REQUIRE(lock.has_value());
+    ::close(*lock);
+    struct stat info{};
+    REQUIRE(::stat(lockPath.c_str(), &info) == 0);
+    REQUIRE(S_ISREG(info.st_mode));
+    REQUIRE((info.st_mode & 0777) == 0600);
+    REQUIRE(info.st_uid == geteuid());
+    REQUIRE(readText(lockPath) == "12345\n");
 }
 
 TEST_CASE("a stale helper lock file does not block") {
