@@ -251,3 +251,20 @@ TEST_CASE("captured output is capped") {
     const std::string small = "short\n";
     REQUIRE(laptop_powerctl::capHookOutput(small, 4096) == small);
 }
+
+TEST_CASE("hook output is bounded while the pipe keeps draining") {
+    const TempDir directory;
+    writeScript(directory.path / "noisy.sh",
+                "i=0\n"
+                "while [ \"$i\" -lt 3000 ]; do\n"
+                "    printf '%0100d\\n' 0\n"
+                "    i=$((i + 1))\n"
+                "done\n");
+    const auto result =
+        laptop_powerctl::runHookFile(directory.path / "noisy.sh", std::chrono::seconds{5}, {});
+    REQUIRE_FALSE(result.timedOut);
+    REQUIRE(result.status == 0);
+    REQUIRE(result.output.size() ==
+            laptop_powerctl::HOOK_OUTPUT_LIMIT + laptop_powerctl::HOOK_TRUNCATED_MARKER.size() + 1);
+    REQUIRE(result.output.ends_with(std::string{laptop_powerctl::HOOK_TRUNCATED_MARKER} + "\n"));
+}

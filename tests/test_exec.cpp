@@ -80,7 +80,20 @@ TEST_CASE("captured output keeps every line") {
     const auto output = laptop_powerctl::runCaptured(command);
     REQUIRE(output.has_value());
     REQUIRE(output->status == 0);
+    REQUIRE_FALSE(output->truncated);
     REQUIRE(output->text == "a\nb\n");
+}
+
+TEST_CASE("captured output can be bounded while still draining the pipe") {
+    const std::array<std::string, 3> command{"sh", "-c", "yes x | head -c 200000"};
+    laptop_powerctl::SpawnOptions options;
+    options.ownProcessGroup = true;
+    options.maxOutputBytes = 100;
+    const auto output = laptop_powerctl::runCaptured(command, std::chrono::seconds{5}, options);
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->truncated);
+    REQUIRE(output->text.size() == 100);
 }
 
 TEST_CASE("captured failure reports the exit status") {

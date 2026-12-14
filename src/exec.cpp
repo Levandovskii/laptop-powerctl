@@ -4,6 +4,7 @@
 #include <array>
 #include <cerrno>
 #include <csignal>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
@@ -98,6 +99,11 @@ int exitStatusOf(int status) {
         return 128 + WTERMSIG(status);
     return -1;
 }
+
+struct ReadOutput {
+    std::string text;
+    bool truncated{false};
+};
 
 int waitForChild(pid_t pid,
                  std::chrono::milliseconds timeout,
@@ -216,9 +222,13 @@ void terminateChild(pid_t pid, bool group) {
     waitpid(pid, nullptr, 0);
 }
 
-std::expected<std::string, Error>
-readAll(int fileDescriptor, pid_t pid, std::chrono::milliseconds timeout, bool group) {
+std::expected<ReadOutput, Error> readAll(int fileDescriptor,
+                                         pid_t pid,
+                                         std::chrono::milliseconds timeout,
+                                         bool group,
+                                         std::size_t maxOutputBytes) {
     std::string text;
+    bool truncated{false};
     std::array<char, 4096> buffer{};
     const bool endless = timeout.count() <= 0;
     const auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -250,11 +260,21 @@ readAll(int fileDescriptor, pid_t pid, std::chrono::milliseconds timeout, bool g
             continue;
         const ssize_t length = read(descriptor.fd, buffer.data(), buffer.size());
         if (length > 0) {
-            text.append(buffer.data(), static_cast<std::size_t>(length));
+            const auto count = static_cast<std::size_t>(length);
+            if (maxOutputBytes == 0) {
+                text.append(buffer.data(), count);
+            } else if (text.size() < maxOutputBytes) {
+                const auto take = std::min(maxOutputBytes - text.size(), count);
+                text.append(buffer.data(), take);
+                if (take < count)
+                    truncated = true;
+            } else {
+                truncated = true;
+            }
             continue;
         }
         if (length == 0)
-            return text;
+            return ReadOutput{std::move(text), truncated};
         if (errno == EINTR || errno == EAGAIN)
             continue;
         terminateChild(pid, group);
@@ -304,10 +324,11 @@ std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> arg
         return std::unexpected(Error::Spawn);
     }
     const auto started = std::chrono::steady_clock::now();
-    auto text = readAll(descriptors[0], pid, timeout, options.ownProcessGroup);
+    auto read =
+        readAll(descriptors[0], pid, timeout, options.ownProcessGroup, options.maxOutputBytes);
     close(descriptors[0]);
-    if (!text)
-        return std::unexpected(text.error());
+    if (!read)
+        return std::unexpected(read.error());
     int status = 0;
     if (timeout.count() > 0) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -325,8 +346,9 @@ std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> arg
         status = exitStatusOf(status);
     }
     CommandOutput output;
-    output.text = std::move(*text);
+    output.text = std::move(read->text);
     output.status = status;
+    output.truncated = read->truncated;
     return output;
 }
 

@@ -74,11 +74,17 @@ HookResult runHookFile(const std::filesystem::path& path,
     options.workingDirectory = homeDirectory();
     options.environment = environment;
     options.ownProcessGroup = true;
+    options.maxOutputBytes = HOOK_OUTPUT_LIMIT;
     const std::vector<std::string> args{path.string()};
     const auto captured = runCaptured(args, timeout, options);
     if (!captured)
         return HookResult{-1, true, {}};
-    return HookResult{captured->status, false, captured->text};
+    std::string text = captured->text;
+    if (captured->truncated) {
+        text += HOOK_TRUNCATED_MARKER;
+        text += '\n';
+    }
+    return HookResult{captured->status, false, std::move(text)};
 }
 
 HookReport runHooks(const Config& config, std::string_view event, bool dryRun, uid_t effectiveUid) {

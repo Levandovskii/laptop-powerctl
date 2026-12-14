@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <span>
@@ -28,6 +29,7 @@ runCommandStatus(std::span<const std::string> args,
                  CommandFinished onFinished = nullptr);
 struct CommandOutput {
     int status{0};
+    bool truncated{false};
     std::string text;
 };
 
@@ -35,6 +37,7 @@ struct SpawnOptions {
     std::filesystem::path workingDirectory;
     std::vector<std::pair<std::string, std::string>> environment;
     bool ownProcessGroup{false};
+    std::size_t maxOutputBytes{0};
 };
 
 std::expected<CommandOutput, Error> runCaptured(std::span<const std::string> args);
