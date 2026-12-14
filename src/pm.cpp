@@ -524,6 +524,8 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         std::println(stderr, "firmware accepted _OFF but the device stayed powered");
         return std::unexpected(Error::Unsupported);
     }
+    if (const auto saved = gpuOffRecordSave(paths, device); !saved)
+        logWarn("cannot save the gpu off record: {}", describe(saved.error()));
     cleanupStaleNvidiaNodes(paths);
     return {};
 }
@@ -598,6 +600,8 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
         std::println(stderr, "the device did not return to D0 with a driver bound");
         return std::unexpected(Error::Io);
     }
+    if (const auto cleared = gpuOffRecordClear(paths); !cleared)
+        logWarn("cannot clear the gpu off record: {}", describe(cleared.error()));
     return {};
 }
 

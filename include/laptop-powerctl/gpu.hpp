@@ -32,6 +32,13 @@ struct GpuDevice {
     bool runtimeD3{false};
 };
 
+struct GpuOffRecord {
+    std::string acpiPath;
+    GpuVendor vendor{GpuVendor::None};
+    std::string pciName;
+    std::vector<std::string> functionNames;
+};
+
 struct GpuPaths {
     std::filesystem::path sysfsRoot{"/sys"};
     std::filesystem::path procRoot{"/proc"};
@@ -71,6 +78,9 @@ bool moduleStuck(const ModuleStatus& status);
 std::optional<StuckModule> gpuStuckModule(const GpuPaths& paths);
 
 std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths);
+std::expected<void, Error> gpuOffRecordSave(const GpuPaths& paths, const GpuDevice& device);
+std::optional<GpuOffRecord> gpuOffRecordLoad(const GpuPaths& paths);
+std::expected<void, Error> gpuOffRecordClear(const GpuPaths& paths);
 std::string_view gpuVendorName(GpuVendor vendor);
 std::string_view gpuMethodName(GpuOffMethod method);
 std::string_view gpuPowerStateName(GpuPowerState state);

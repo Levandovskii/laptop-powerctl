@@ -275,6 +275,162 @@ std::filesystem::path canonicalDevicePath(const std::filesystem::path& device) {
     return error ? device : canonical;
 }
 
+constexpr std::size_t RECORD_LIMIT{8192};
+constexpr std::size_t FUNCTION_LIMIT{32};
+
+bool pciNameValid(std::string_view name) {
+    if (name.empty() || name.size() > 64 || name.front() == '.' || name.back() == '.' ||
+        name.contains("..") || !name.contains(':') || !name.contains('.'))
+        return false;
+    return std::ranges::all_of(name, [](char symbol) {
+        return (symbol >= '0' && symbol <= '9') || (symbol >= 'a' && symbol <= 'f') ||
+               (symbol >= 'A' && symbol <= 'F') || symbol == ':' || symbol == '.';
+    });
+}
+
+std::filesystem::path gpuOffRecordPath(const GpuPaths& paths) {
+    return paths.runDir / "gpu-off";
+}
+
+std::optional<std::string> readRecordText(const GpuPaths& paths) {
+    const auto path = gpuOffRecordPath(paths);
+    const int descriptor = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (descriptor < 0)
+        return std::nullopt;
+    struct stat info{};
+    if (::fstat(descriptor, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0 ||
+        static_cast<std::uintmax_t>(info.st_size) > RECORD_LIMIT) {
+        ::close(descriptor);
+        return std::nullopt;
+    }
+    std::string text;
+    std::array<char, 256> buffer{};
+    while (true) {
+        const ssize_t length = ::read(descriptor, buffer.data(), buffer.size());
+        if (length > 0) {
+            text.append(buffer.data(), static_cast<std::size_t>(length));
+            if (text.size() > RECORD_LIMIT) {
+                ::close(descriptor);
+                return std::nullopt;
+            }
+            continue;
+        }
+        if (length == 0)
+            break;
+        if (errno == EINTR)
+            continue;
+        ::close(descriptor);
+        return std::nullopt;
+    }
+    ::close(descriptor);
+    return text;
+}
+
+std::optional<GpuOffRecord> parseGpuOffRecord(std::string_view text) {
+    GpuOffRecord record;
+    bool haveAcpi{false};
+    bool haveVendor{false};
+    bool havePci{false};
+    bool haveFunctions{false};
+    std::size_t offset{0};
+    while (offset < text.size()) {
+        const auto end = text.find('\n', offset);
+        const auto line = text.substr(
+            offset, end == std::string_view::npos ? text.size() - offset : end - offset);
+        offset = end == std::string_view::npos ? text.size() : end + 1;
+        if (line.empty() || line.back() == '\r')
+            return std::nullopt;
+        const auto equals = line.find('=');
+        if (equals == std::string_view::npos)
+            return std::nullopt;
+        const auto key = line.substr(0, equals);
+        const auto value = line.substr(equals + 1);
+        if (key == "acpi") {
+            if (haveAcpi || !acpiPathValid(value))
+                return std::nullopt;
+            record.acpiPath = std::string{value};
+            haveAcpi = true;
+        } else if (key == "vendor") {
+            if (haveVendor)
+                return std::nullopt;
+            if (value == "nvidia")
+                record.vendor = GpuVendor::Nvidia;
+            else if (value == "amd")
+                record.vendor = GpuVendor::Amd;
+            else
+                return std::nullopt;
+            haveVendor = true;
+        } else if (key == "pci") {
+            if (havePci || !pciNameValid(value))
+                return std::nullopt;
+            record.pciName = std::string{value};
+            havePci = true;
+        } else if (key == "functions") {
+            if (haveFunctions || value.empty())
+                return std::nullopt;
+            std::size_t start{0};
+            while (start <= value.size()) {
+                const auto comma = value.find(',', start);
+                const auto name = value.substr(
+                    start, comma == std::string_view::npos ? value.size() - start : comma - start);
+                if (!pciNameValid(name) || record.functionNames.size() >= FUNCTION_LIMIT)
+                    return std::nullopt;
+                if (std::ranges::find(record.functionNames, std::string{name}) !=
+                    record.functionNames.end())
+                    return std::nullopt;
+                record.functionNames.emplace_back(name);
+                if (comma == std::string_view::npos)
+                    break;
+                start = comma + 1;
+            }
+            haveFunctions = true;
+        } else {
+            return std::nullopt;
+        }
+    }
+    if (!haveAcpi || !haveVendor || !havePci || !haveFunctions)
+        return std::nullopt;
+    const auto dot = record.pciName.rfind('.');
+    const auto prefix = record.pciName.substr(0, dot + 1);
+    for (const auto& name : record.functionNames) {
+        if (name != record.pciName && !name.starts_with(prefix))
+            return std::nullopt;
+    }
+    return record;
+}
+
+std::expected<void, Error> writeRecordText(const GpuPaths& paths, std::string_view text) {
+    std::error_code error;
+    std::filesystem::create_directories(paths.runDir, error);
+    if (error)
+        return std::unexpected(Error::Io);
+    const auto path = gpuOffRecordPath(paths);
+    const int descriptor =
+        ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+    if (descriptor < 0)
+        return std::unexpected(Error::Io);
+    struct stat info{};
+    if (::fstat(descriptor, &info) != 0 || !S_ISREG(info.st_mode) ||
+        ::fchmod(descriptor, 0644) != 0) {
+        ::close(descriptor);
+        return std::unexpected(Error::Io);
+    }
+    std::size_t offset{0};
+    while (offset < text.size()) {
+        const ssize_t written = ::write(descriptor, text.data() + offset, text.size() - offset);
+        if (written < 0) {
+            if (errno == EINTR)
+                continue;
+            ::close(descriptor);
+            return std::unexpected(Error::Io);
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    if (::close(descriptor) != 0)
+        return std::unexpected(Error::Io);
+    return {};
+}
+
 std::expected<GpuDevice, Error> detectPciDevice(const GpuPaths& paths) {
     const auto devices = paths.sysfsRoot / "bus/pci/devices";
     std::error_code error;
@@ -337,11 +493,69 @@ void findDrmNodes(const GpuPaths& paths, GpuDevice& device) {
 
 std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths) {
     const auto detected = detectPciDevice(paths);
-    if (!detected)
-        return std::unexpected(detected.error());
+    if (!detected) {
+        if (detected.error() != Error::NotFound)
+            return std::unexpected(detected.error());
+        const auto record = gpuOffRecordLoad(paths);
+        if (!record)
+            return std::unexpected(Error::NotFound);
+        GpuDevice device;
+        device.vendor = record->vendor;
+        device.power = GpuPowerState::D3cold;
+        const auto devices = paths.sysfsRoot / "bus/pci/devices";
+        device.pciPath = canonicalDevicePath(devices / record->pciName);
+        device.functions.reserve(record->functionNames.size());
+        for (const auto& name : record->functionNames)
+            device.functions.push_back(devices / name);
+        device.acpiPath = record->acpiPath;
+        return device;
+    }
     GpuDevice device = *detected;
     findDrmNodes(paths, device);
     return device;
+}
+
+std::expected<void, Error> gpuOffRecordSave(const GpuPaths& paths, const GpuDevice& device) {
+    if (device.vendor != GpuVendor::Nvidia && device.vendor != GpuVendor::Amd)
+        return std::unexpected(Error::Invalid);
+    if (!acpiPathValid(device.acpiPath))
+        return std::unexpected(Error::Invalid);
+    const auto pciName = device.pciPath.filename().string();
+    if (!pciNameValid(pciName) || device.functions.empty() ||
+        device.functions.size() > FUNCTION_LIMIT)
+        return std::unexpected(Error::Invalid);
+    std::string functions;
+    for (const auto& function : device.functions) {
+        const auto name = function.filename().string();
+        if (!pciNameValid(name))
+            return std::unexpected(Error::Invalid);
+        if (!functions.empty())
+            functions += ',';
+        functions += name;
+    }
+    const auto text = std::format("acpi={}\nvendor={}\npci={}\nfunctions={}\n",
+                                  device.acpiPath,
+                                  gpuVendorName(device.vendor),
+                                  pciName,
+                                  functions);
+    if (!parseGpuOffRecord(text))
+        return std::unexpected(Error::Invalid);
+    return writeRecordText(paths, text);
+}
+
+std::optional<GpuOffRecord> gpuOffRecordLoad(const GpuPaths& paths) {
+    const auto text = readRecordText(paths);
+    if (!text)
+        return std::nullopt;
+    return parseGpuOffRecord(*text);
+}
+
+std::expected<void, Error> gpuOffRecordClear(const GpuPaths& paths) {
+    std::error_code error;
+    std::filesystem::remove(gpuOffRecordPath(paths), error);
+    if (error && error != std::errc::no_such_file_or_directory)
+        return std::unexpected(Error::Io);
+    return {};
 }
 
 namespace {
@@ -507,6 +721,9 @@ GpuPaths gpuPathsDefault() {
     if (const char* procRoot = std::getenv("LAPTOP_POWERCTL_PROC_ROOT");
         procRoot != nullptr && *procRoot != '\0')
         paths.procRoot = procRoot;
+    if (const char* runDir = std::getenv("LAPTOP_POWERCTL_RUN_DIR");
+        runDir != nullptr && *runDir != '\0')
+        paths.runDir = runDir;
     return paths;
 }
 

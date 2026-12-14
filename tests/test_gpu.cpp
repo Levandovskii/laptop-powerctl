@@ -603,6 +603,7 @@ struct GpuTree {
         value.procRoot = proc;
         value.devRoot = root / "dev";
         value.pinPath = root / "pin";
+        value.runDir = root / "run";
         value.helperPath = "/bin/true";
         return value;
     }
@@ -733,6 +734,74 @@ TEST_CASE("no discrete gpu is reported as not found") {
     const auto detected = laptop_powerctl::gpuDetect(tree.paths());
     REQUIRE_FALSE(detected.has_value());
     REQUIRE(detected.error() == laptop_powerctl::Error::NotFound);
+}
+
+TEST_CASE("gpu detect honours the saved off record when the device is gone") {
+    GpuTree tree;
+    const auto paths = tree.paths();
+    std::filesystem::create_directories(paths.runDir);
+    const auto record = paths.runDir / "gpu-off";
+    {
+        std::ofstream file{record};
+        file << "acpi=\\_SB_.PC00.PEG1.PEGP\n"
+                "vendor=nvidia\n"
+                "pci=0000:01:00.0\n"
+                "functions=0000:01:00.0,0000:01:00.1\n";
+    }
+
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->vendor == laptop_powerctl::GpuVendor::Nvidia);
+    REQUIRE(detected->power == laptop_powerctl::GpuPowerState::D3cold);
+    REQUIRE(detected->acpiPath == "\\_SB_.PC00.PEG1.PEGP");
+    REQUIRE(detected->pciPath == tree.sysfs / "bus/pci/devices/0000:01:00.0");
+    REQUIRE(detected->functions == std::vector<std::filesystem::path>{
+                                       tree.sysfs / "bus/pci/devices/0000:01:00.0",
+                                       tree.sysfs / "bus/pci/devices/0000:01:00.1",
+                                   });
+
+    for (const auto* tampered : {"acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\npci=../x\n"
+                                 "functions=0000:01:00.0\n",
+                                 "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\n"
+                                 "pci=0000:01:00.0\nfunctions=../../etc/passwd\n",
+                                 "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=intel\n"
+                                 "pci=0000:01:00.0\nfunctions=0000:01:00.0\n",
+                                 "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\n"
+                                 "pci=0000:01:00.0\nfunctions=0000:02:00.0\n",
+                                 "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\n"
+                                 "pci=0000:01:00.0\nfunctions=0000:01:00.0\nunknown=1\n"}) {
+        {
+            std::ofstream file{record, std::ios::trunc};
+            file << tampered;
+        }
+        const auto rejected = laptop_powerctl::gpuDetect(paths);
+        REQUIRE_FALSE(rejected.has_value());
+        REQUIRE(rejected.error() == laptop_powerctl::Error::NotFound);
+    }
+}
+
+TEST_CASE("the saved off record is written and cleared") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x10de");
+    tree.addAcpi(device);
+    tree.addFunction("0000:01:00.1");
+    const auto paths = tree.paths();
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    REQUIRE(detected.has_value());
+
+    REQUIRE(laptop_powerctl::gpuOffRecordSave(paths, *detected).has_value());
+    const auto record = paths.runDir / "gpu-off";
+    REQUIRE(std::filesystem::exists(record));
+    const auto loaded = laptop_powerctl::gpuOffRecordLoad(paths);
+    REQUIRE(loaded.has_value());
+    REQUIRE(loaded->acpiPath == "\\_SB_.PC00.PEG1.PEGP");
+    REQUIRE(loaded->vendor == laptop_powerctl::GpuVendor::Nvidia);
+    REQUIRE(loaded->pciName == "0000:01:00.0");
+    REQUIRE(loaded->functionNames == std::vector<std::string>{"0000:01:00.0", "0000:01:00.1"});
+
+    REQUIRE(laptop_powerctl::gpuOffRecordClear(paths).has_value());
+    REQUIRE_FALSE(std::filesystem::exists(record));
+    REQUIRE(laptop_powerctl::gpuOffRecordClear(paths).has_value());
 }
 
 TEST_CASE("power state is mapped from sysfs") {

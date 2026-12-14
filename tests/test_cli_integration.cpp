@@ -212,6 +212,7 @@ struct CliEnv {
         set("PATH", bin.string() + ":/usr/bin:/bin");
         set("HOME", (dir.path / "home").string());
         set("XDG_RUNTIME_DIR", (dir.path / "run").string());
+        set("LAPTOP_POWERCTL_RUN_DIR", (dir.path / "run").string());
         set("XDG_CONFIG_HOME", (dir.path / "config").string());
         set("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + (dir.path / "test-bus").string());
         set("LAPTOP_POWERCTL_HOOKS_DIR", hooksDir.string());
@@ -1460,6 +1461,65 @@ TEST_CASE("gpu pin off reports a removal failure without a supported gpu") {
     REQUIRE(unsupported->text.find("cannot update the pin file") != std::string::npos);
     REQUIRE(readFile(target) == "manual\n");
     REQUIRE(std::filesystem::is_symlink(pin));
+}
+
+TEST_CASE("gpu status shows the saved off record and gpu on clears it") {
+    CliEnv env;
+    const auto sysfs = env.dir.path / "recorded";
+    std::filesystem::create_directories(sysfs / "bus/pci/devices");
+    std::filesystem::create_directories(sysfs / "class/drm");
+    std::filesystem::create_directories(sysfs / "module");
+    const auto runDir = env.dir.path / "run";
+    const auto record = runDir / "gpu-off";
+    writeFile(record,
+              "acpi=\\_SB_.PC00.PEG1.PEGP\n"
+              "vendor=nvidia\n"
+              "pci=0000:01:00.0\n"
+              "functions=0000:01:00.0,0000:01:00.1\n",
+              0644);
+
+    const auto status = env.run(
+        {"--config", env.config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
+    REQUIRE(status.has_value());
+    REQUIRE(status->status == 0);
+    REQUIRE(status->text.find("\"state\":\"unloaded\"") != std::string::npos);
+    REQUIRE(status->text.find("\"vendor\":\"nvidia\"") != std::string::npos);
+    REQUIRE(status->text.find("\"method\":\"acpi\"") != std::string::npos);
+    REQUIRE(status->text.find("\"power_state\":\"d3cold\"") != std::string::npos);
+    REQUIRE(status->text.find("\"acpi_path\":\"\\\\_SB_.PC00.PEG1.PEGP\"") != std::string::npos);
+    REQUIRE(status->text.find("\"functions\":[\"0000:01:00.0\",\"0000:01:00.1\"]") !=
+            std::string::npos);
+
+    const auto report =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "status", "--json"});
+    REQUIRE(report.has_value());
+    REQUIRE(report->status == 0);
+    REQUIRE(report->text.find("\"gpu\":{\"state\":\"unloaded\",\"power\":\"d3cold\"") !=
+            std::string::npos);
+
+    const auto endpoint = sysfs / "bus/pci/devices/0000:01:00.0";
+    const auto helper = env.dir.path / "bin/record-helper";
+    writeFile(helper,
+              std::format("#!/bin/sh\n"
+                          "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
+                          "rm -f \"$LAPTOP_POWERCTL_RUN_DIR/gpu-off\"\n"
+                          "mkdir -p \"{0}/firmware_node\"\n"
+                          "printf '0x10de\\n' > \"{0}/vendor\"\n"
+                          "printf '0x030000\\n' > \"{0}/class\"\n"
+                          "printf '0\\n' > \"{0}/boot_vga\"\n"
+                          "printf 'D0\\n' > \"{0}/power_state\"\n"
+                          "printf '\\\\_SB_.PC00.PEG1.PEGP\\n' > \"{0}/firmware_node/path\"\n"
+                          "exit 0\n",
+                          endpoint.string()),
+              0755);
+    env.set("LAPTOP_POWERCTL_HELPER", helper.string());
+    const auto on =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "on"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("dGPU on: D0 (method acpi)") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("gpu-on") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(record));
 }
 
 TEST_CASE("gpu run executes directly without a discrete gpu") {

@@ -157,7 +157,7 @@ std::optional<std::string> trimLine(std::string text) {
 std::expected<StatusReport, Error> collectStatus(const std::filesystem::path& sysfsRoot,
                                                  const Config& config) {
     StatusReport report;
-    GpuPaths gpuPaths;
+    GpuPaths gpuPaths = gpuPathsDefault();
     gpuPaths.sysfsRoot = sysfsRoot;
     if (const auto mains = findAcSupply(sysfsRoot))
         report.online = readOr(sysfsRoot, (*mains / "online").string());
