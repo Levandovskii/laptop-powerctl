@@ -24,6 +24,7 @@ struct Config {
     std::string acBrightness{"keep"};
     std::string batteryBrightness{"keep"};
     std::string backlight;
+    std::string chargeLimit{"keep"};
     std::string gpuOffMethod{"auto"};
     bool audioPowerSave{true};
     bool wifiPowerSave{false};

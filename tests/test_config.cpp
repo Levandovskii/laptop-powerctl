@@ -269,6 +269,49 @@ TEST_CASE("an invalid backlight name is reported") {
     REQUIRE(empty->backlight.empty());
 }
 
+TEST_CASE("the charge limit is parsed") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-charge-limit-" + std::to_string(::getpid()) + ".conf");
+    {
+        std::ofstream file{path};
+        file << "CHARGE_LIMIT = 80\n";
+    }
+    const auto config = laptop_powerctl::loadConfig({path});
+    REQUIRE(config.has_value());
+    REQUIRE(config->invalidKeys.empty());
+    REQUIRE(config->chargeLimit == "80");
+    REQUIRE(config->origins.at("CHARGE_LIMIT") == path.string());
+
+    {
+        std::ofstream file{path};
+        file << "CHARGE_LIMIT = keep\n";
+    }
+    const auto keep = laptop_powerctl::loadConfig({path});
+    std::filesystem::remove(path);
+    REQUIRE(keep.has_value());
+    REQUIRE(keep->invalidKeys.empty());
+    REQUIRE(keep->chargeLimit == "keep");
+}
+
+TEST_CASE("invalid charge limits are reported and keep the default") {
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("laptop-powerctl-charge-invalid-" + std::to_string(::getpid()) + ".conf");
+    const auto load = [&path](const std::string& text) {
+        std::ofstream file{path};
+        file << "CHARGE_LIMIT = " + text + "\n";
+        file.close();
+        return laptop_powerctl::loadConfig({path});
+    };
+    for (const std::string value : {"0", "101", "word", ""}) {
+        const auto config = load(value);
+        REQUIRE(config.has_value());
+        REQUIRE(config->invalidKeys.size() == 1);
+        REQUIRE(config->invalidKeys.at(0) == "CHARGE_LIMIT");
+        REQUIRE(config->chargeLimit == "keep");
+    }
+    std::filesystem::remove(path);
+}
+
 TEST_CASE("sample configuration is valid") {
     const auto config = laptop_powerctl::loadConfig({"etc/laptop-powerctl.conf"});
     REQUIRE(config.has_value());
@@ -283,4 +326,5 @@ TEST_CASE("sample configuration is valid") {
     REQUIRE(config->acBrightness == "keep");
     REQUIRE(config->batteryBrightness == "keep");
     REQUIRE(config->backlight.empty());
+    REQUIRE(config->chargeLimit == "keep");
 }

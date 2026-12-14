@@ -47,7 +47,7 @@ bool validProfile(std::string_view value) {
     return value == "performance" || value == "balanced" || value == "power-saver";
 }
 
-bool validBrightness(std::string_view value) {
+bool validPercentOrKeep(std::string_view value) {
     if (value == "keep")
         return true;
     const auto parsed = parseInteger(value);
@@ -83,7 +83,7 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
             return KeyResult::Invalid;
         config.trickleCharge = value;
     } else if (key == "AC_BRIGHTNESS" || key == "BATTERY_BRIGHTNESS") {
-        if (!validBrightness(value))
+        if (!validPercentOrKeep(value))
             return KeyResult::Invalid;
         if (key == "AC_BRIGHTNESS")
             config.acBrightness = value;
@@ -93,6 +93,10 @@ KeyResult applyStringKey(Config& config, std::string_view key, std::string_view 
         if (!value.empty() && !backlightNameValid(value))
             return KeyResult::Invalid;
         config.backlight = value;
+    } else if (key == "CHARGE_LIMIT") {
+        if (!validPercentOrKeep(value))
+            return KeyResult::Invalid;
+        config.chargeLimit = value;
     } else {
         return KeyResult::Unknown;
     }
@@ -161,6 +165,7 @@ std::vector<std::pair<std::string_view, std::string>> configValues(const Config&
         {"AC_BRIGHTNESS", config.acBrightness},
         {"BATTERY_BRIGHTNESS", config.batteryBrightness},
         {"BACKLIGHT", config.backlight},
+        {"CHARGE_LIMIT", config.chargeLimit},
     };
 }
 

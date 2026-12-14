@@ -12,6 +12,7 @@ const std::vector<std::string_view>& commands() {
         "policy",
         "gpu",
         "gpu-run",
+        "charge",
         "hook",
         "watch",
         "config",
@@ -83,6 +84,8 @@ std::expected<std::string, Error> completion(std::string_view shell) {
                "--dry-run\" "
                "-- \"$cur\") )\n"
                "            fi ;;\n"
+               "        charge) COMPREPLY=( $(compgen -W \"show set --json --dry-run\" -- "
+               "\"$cur\") ) ;;\n"
                "        hook) COMPREPLY=( $(compgen -W \"list run ac battery\" -- \"$cur\") ) "
                ";;\n"
                "        watch) COMPREPLY=( $(compgen -W \"status reload --once\" -- \"$cur\") ) "
@@ -105,6 +108,7 @@ _laptop_powerctl_commands() {
         'policy:show or apply the policy for a source'
         'gpu:inspect or control the discrete GPU'
         'gpu-run:run one command with the discrete GPU'
+        'charge:show or set the battery charge limit'
         'hook:list or run the hooks in hooks.d'
         'watch:follow the AC adapter in the foreground'
         'config:inspect the configuration layers'
@@ -147,6 +151,20 @@ _laptop_powerctl_gpu() {
                         _files
                     fi
                     ;;
+            esac
+            ;;
+    esac
+}
+
+_laptop_powerctl_charge() {
+    _arguments -C '1:charge command:->command' '*:: :->args'
+    case $state in
+        command) _values 'charge command' show set ;;
+        args)
+            case $words[1] in
+                show) _arguments '--json[print JSON]' ;;
+                set) _arguments '--dry-run[print the action without applying]' \
+                                '--json[print JSON]' ;;
             esac
             ;;
     esac
@@ -212,6 +230,7 @@ typeset -A opt_args
                         _files
                     fi
                     ;;
+                charge) _laptop_powerctl_charge ;;
                 watch) _laptop_powerctl_watch ;;
                 config) _laptop_powerctl_config ;;
                 hook) _laptop_powerctl_hook ;;
@@ -223,7 +242,7 @@ typeset -A opt_args
 )ZSH"};
     if (shell == "fish")
         return std::string{R"FISH(# fish completion for laptop-powerctl and its lpctl symlink
-set -l laptop_powerctl_commands status policy gpu gpu-run hook watch config completion version help
+set -l laptop_powerctl_commands status policy gpu gpu-run charge hook watch config completion version help
 
 for cmd in laptop-powerctl lpctl
     complete -c $cmd -f
@@ -240,6 +259,7 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_use_subcommand' -a policy -d 'show or apply the policy for a source'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu -d 'inspect or control the discrete GPU'
     complete -c $cmd -n '__fish_use_subcommand' -a gpu-run -d 'run one command with the discrete GPU'
+    complete -c $cmd -n '__fish_use_subcommand' -a charge -d 'show or set the battery charge limit'
     complete -c $cmd -n '__fish_use_subcommand' -a hook -d 'list or run the hooks in hooks.d'
     complete -c $cmd -n '__fish_use_subcommand' -a watch -d 'follow the AC adapter in the foreground'
     complete -c $cmd -n '__fish_use_subcommand' -a config -d 'inspect the configuration layers'
@@ -262,6 +282,11 @@ for cmd in laptop-powerctl lpctl
     complete -c $cmd -n '__fish_seen_subcommand_from gpu; and __fish_seen_subcommand_from run' -F
     complete -c $cmd -n '__fish_seen_subcommand_from gpu-run' -a '(__fish_complete_command)'
     complete -c $cmd -n '__fish_seen_subcommand_from gpu-run' -F
+
+    complete -c $cmd -n '__fish_seen_subcommand_from charge; and not __fish_seen_subcommand_from show set' -a 'show set' -d 'charge command'
+    complete -c $cmd -n '__fish_seen_subcommand_from charge; and __fish_seen_subcommand_from show' -l json -d 'print JSON'
+    complete -c $cmd -n '__fish_seen_subcommand_from charge; and __fish_seen_subcommand_from set' -l dry-run -d 'print the action without applying'
+    complete -c $cmd -n '__fish_seen_subcommand_from charge; and __fish_seen_subcommand_from set' -l json -d 'print JSON'
 
     complete -c $cmd -n '__fish_seen_subcommand_from hook; and not __fish_seen_subcommand_from list run' -a 'list run' -d 'hook command'
     complete -c $cmd -n '__fish_seen_subcommand_from hook; and __fish_seen_subcommand_from run' -a 'ac battery' -d 'hook event'

@@ -70,6 +70,7 @@ add_library(laptop-powerctl_core STATIC
     src/watch.cpp
     src/status.cpp
     src/brightness.cpp
+    src/charge.cpp
 )
 
 target_include_directories(laptop-powerctl_core PUBLIC include ${CMAKE_BINARY_DIR}/generated)
@@ -82,6 +83,7 @@ add_executable(laptop-powerctl
     src/cli/common.cpp
     src/cli/policy.cpp
     src/cli/gpu.cpp
+    src/cli/charge.cpp
     src/cli/config.cpp
     src/cli/hook.cpp
     src/cli/watch.cpp
@@ -98,6 +100,7 @@ add_library(laptop-powerctl_helper_core STATIC
     src/pm.cpp
     src/color.cpp
     src/brightness.cpp
+    src/charge.cpp
 )
 target_include_directories(laptop-powerctl_helper_core PUBLIC include)
 target_compile_options(laptop-powerctl_helper_core PRIVATE -fno-exceptions -fno-rtti)
@@ -151,6 +154,7 @@ if(BUILD_TESTING)
         test_color
         test_status
         test_brightness
+        test_charge
     )
 
     foreach(test_name IN LISTS LAPTOP_POWERCTL_TESTS)

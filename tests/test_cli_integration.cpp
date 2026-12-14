@@ -340,6 +340,7 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(policy->text.find("\"ac_brightness\":\"keep\"") != std::string::npos);
     REQUIRE(policy->text.find("\"battery_brightness\":\"keep\"") != std::string::npos);
     REQUIRE(policy->text.find("\"backlight\":\"auto\"") != std::string::npos);
+    REQUIRE(policy->text.find("\"charge_limit\":\"keep\"") != std::string::npos);
     REQUIRE(policy->text.find("hook_on_ac") == std::string::npos);
     REQUIRE(policy->text.find("hook_on_battery") == std::string::npos);
 
@@ -357,6 +358,7 @@ TEST_CASE("policy show and config show produce JSON") {
     REQUIRE(config->text.find("\"AC_BRIGHTNESS\"") != std::string::npos);
     REQUIRE(config->text.find("\"BATTERY_BRIGHTNESS\"") != std::string::npos);
     REQUIRE(config->text.find("\"BACKLIGHT\"") != std::string::npos);
+    REQUIRE(config->text.find("\"CHARGE_LIMIT\"") != std::string::npos);
     REQUIRE(config->text.find("\"GPU_ECO\"") == std::string::npos);
 }
 
@@ -374,6 +376,7 @@ TEST_CASE("policy show lists the brightness keys") {
     REQUIRE(text->text.find("ac_brightness: 40") != std::string::npos);
     REQUIRE(text->text.find("battery_brightness: keep") != std::string::npos);
     REQUIRE(text->text.find("backlight: intel_backlight") != std::string::npos);
+    REQUIRE(text->text.find("charge_limit: keep") != std::string::npos);
 
     const auto json =
         env.run({"--config", config.string(), "policy", "show", "--source", "ac", "--json"});
@@ -1665,6 +1668,149 @@ TEST_CASE("watch once applies the policy and status has no daemon") {
     const auto reload = env.run({"watch", "reload"});
     REQUIRE(reload.has_value());
     REQUIRE(reload->status == 1);
+}
+
+TEST_CASE("charge prints the device, the limit and the start threshold") {
+    const CliEnv env;
+    const auto text =
+        env.run({"--config", env.config.string(), "--root", env.sysType.string(), "charge"});
+    REQUIRE(text.has_value());
+    REQUIRE(text->status == 0);
+    REQUIRE(text->text.find("device: BAT1") != std::string::npos);
+    REQUIRE(text->text.find("limit: 100%") != std::string::npos);
+    REQUIRE(text->text.find("start: 95%") != std::string::npos);
+
+    const auto shown = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "charge", "show"});
+    REQUIRE(shown.has_value());
+    REQUIRE(shown->status == 0);
+    REQUIRE(shown->text.find("limit: 100%") != std::string::npos);
+}
+
+TEST_CASE("charge json prints the object") {
+    const CliEnv env;
+    const auto shown = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "charge", "--json"});
+    REQUIRE(shown.has_value());
+    REQUIRE(shown->status == 0);
+    REQUIRE(shown->text.find("{\"device\":\"BAT1\",\"limit\":100,\"start\":95}") !=
+            std::string::npos);
+}
+
+TEST_CASE("charge fails without the threshold attribute") {
+    const CliEnv env;
+    const auto output = env.run({"--root", "tests/fixtures/sys_gpu_unloaded", "charge"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 1);
+    REQUIRE(output->text.find("cannot read the charge limit") != std::string::npos);
+}
+
+TEST_CASE("charge set writes through the helper") {
+    const CliEnv env;
+    const auto output = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "charge", "set", "65"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("charge limit: 65%") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("charge-set BAT1 65") != std::string::npos);
+}
+
+TEST_CASE("charge set json keeps the requested limit") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "charge",
+                                 "set",
+                                 "65",
+                                 "--json"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("{\"device\":\"BAT1\",\"limit\":65,\"start\":95}") !=
+            std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("charge-set BAT1 65") != std::string::npos);
+}
+
+TEST_CASE("charge set dry run calls nothing") {
+    const CliEnv env;
+    const auto output = env.run({"--config",
+                                 env.config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "charge",
+                                 "set",
+                                 "65",
+                                 "--dry-run"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("would set charge limit 65% on BAT1") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("charge set rejects an out of range percent") {
+    const CliEnv env;
+    for (const auto* value : {"0", "101", "half"}) {
+        const auto output = env.run({"--config",
+                                     env.config.string(),
+                                     "--root",
+                                     env.sysType.string(),
+                                     "charge",
+                                     "set",
+                                     value});
+        REQUIRE(output.has_value());
+        REQUIRE(output->status == 2);
+    }
+    REQUIRE(env.log(env.helperLog).empty());
+}
+
+TEST_CASE("policy apply applies the charge limit") {
+    const CliEnv env;
+    const auto config = env.dir.path / "charge.conf";
+    writeFile(config, "CHARGE_LIMIT = 80\n");
+    const auto output = env.run({"--config",
+                                 config.string(),
+                                 "--root",
+                                 env.sysType.string(),
+                                 "policy",
+                                 "apply",
+                                 "--source",
+                                 "battery"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(env.log(env.helperLog).find("charge-set BAT1 80") != std::string::npos);
+}
+
+TEST_CASE("config show lists the charge limit") {
+    const CliEnv env;
+    const auto output = env.run({"--config", env.config.string(), "config", "show"});
+    REQUIRE(output.has_value());
+    REQUIRE(output->status == 0);
+    REQUIRE(output->text.find("CHARGE_LIMIT = keep") != std::string::npos);
+}
+
+TEST_CASE("help and completions name the charge command") {
+    const CliEnv env;
+    const auto help = env.run({"help"});
+    REQUIRE(help.has_value());
+    REQUIRE(help->status == 0);
+    REQUIRE(help->text.find("charge [--json]") != std::string::npos);
+    REQUIRE(help->text.find("charge set <percent>") != std::string::npos);
+
+    const auto zsh = env.run({"completion", "zsh"});
+    REQUIRE(zsh.has_value());
+    REQUIRE(zsh->status == 0);
+    REQUIRE(zsh->text.find("_laptop_powerctl_charge") != std::string::npos);
+
+    const auto bash = env.run({"completion", "bash"});
+    REQUIRE(bash.has_value());
+    REQUIRE(bash->status == 0);
+    REQUIRE(bash->text.find("charge) COMPREPLY=") != std::string::npos);
+
+    const auto fish = env.run({"completion", "fish"});
+    REQUIRE(fish.has_value());
+    REQUIRE(fish->status == 0);
+    REQUIRE(fish->text.find("-a charge") != std::string::npos);
 }
 
 TEST_CASE("global options are parsed before the command") {

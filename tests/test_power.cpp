@@ -536,6 +536,67 @@ TEST_CASE("a missing auto backlight passes a dry run") {
     REQUIRE(capture.text().find("would set brightness") == std::string::npos);
 }
 
+namespace {
+
+std::filesystem::path makeBatteryTree(const std::filesystem::path& root, bool endThreshold) {
+    const auto sysfs = root / "sys-charge";
+    const auto battery = sysfs / "class/power_supply/BAT1";
+    std::filesystem::create_directories(battery);
+    std::ofstream{battery / "type"} << "Battery\n";
+    if (endThreshold)
+        std::ofstream{battery / "charge_control_end_threshold"} << "100\n";
+    return sysfs;
+}
+
+}
+
+TEST_CASE("the policy applies the charge limit") {
+    const HookTree tree;
+    const auto sysfs = makeBatteryTree(tree.root, true);
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.chargeLimit = "80";
+
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(readText(tree.calls).find("charge-set BAT1 80") != std::string::npos);
+}
+
+TEST_CASE("a policy dry run prints the charge limit") {
+    const HookTree tree;
+    const auto sysfs = makeBatteryTree(tree.root, true);
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.chargeLimit = "80";
+
+    const StreamCapture capture{STDOUT_FILENO};
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, true, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(capture.text().find("would set charge limit 80% on BAT1") != std::string::npos);
+    REQUIRE(readText(tree.calls).find("charge-set") == std::string::npos);
+}
+
+TEST_CASE("a missing charge threshold only warns") {
+    const HookTree tree;
+    const auto sysfs = makeBatteryTree(tree.root, false);
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.notify = false;
+    config.chargeLimit = "80";
+
+    const StreamCapture capture{STDERR_FILENO};
+    const auto result = laptop_powerctl::applyPolicyWithUid(
+        config, sysfs, laptop_powerctl::PowerSource::Ac, false, ::getuid());
+
+    REQUIRE(result.has_value());
+    REQUIRE(capture.text().find("cannot apply the charge limit") != std::string::npos);
+    REQUIRE(readText(tree.calls).find("charge-set") == std::string::npos);
+    REQUIRE(readText(tree.calls).find("profile-set balanced") != std::string::npos);
+}
+
 TEST_CASE("the hooks run after the knobs") {
     HookTree tree;
     tree.addHook("10-test.sh", "echo hook-ran >> \"$LOGFILE\"\n");

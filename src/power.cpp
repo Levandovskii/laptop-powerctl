@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "laptop-powerctl/brightness.hpp"
+#include "laptop-powerctl/charge.hpp"
 #include "laptop-powerctl/color.hpp"
 #include "laptop-powerctl/exec.hpp"
 #include "laptop-powerctl/gpu.hpp"
@@ -216,6 +217,29 @@ bool applyBrightnessStep(const Config& config,
     return false;
 }
 
+void applyChargeStep(const Config& config, const std::filesystem::path& sysfsRoot, bool dryRun) {
+    if (config.chargeLimit == "keep")
+        return;
+    const auto device = chargeDevice(sysfsRoot);
+    if (!device) {
+        logWarn("cannot apply the charge limit: {}", describe(device.error()));
+        return;
+    }
+    int percent{};
+    const auto [pointer, error] = std::from_chars(
+        config.chargeLimit.data(), config.chargeLimit.data() + config.chargeLimit.size(), percent);
+    if (error != std::errc{} || pointer != config.chargeLimit.data() + config.chargeLimit.size())
+        return;
+    if (dryRun) {
+        std::println("would set charge limit {}% on {}", percent, device->name);
+        return;
+    }
+    const std::vector<std::string> args{
+        helperExecutable().string(), "charge-set", device->name, std::to_string(percent)};
+    if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
+        logWarn("failed to set the charge limit");
+}
+
 void notifyApplied(const Config& config, PowerSource source) {
     const std::string summary = source == PowerSource::Battery ? "Power: battery" : "Power: AC";
     const std::string body = std::format("profile={}", profileFor(config, source));
@@ -275,6 +299,8 @@ std::expected<void, Error> applyPolicyWithUid(const Config& config,
     if (const auto pmResult = pmApply(config, sysfsRoot, source, dryRun); !pmResult)
         logWarn("pm step failed: {}", describe(pmResult.error()));
 
+    applyChargeStep(config, sysfsRoot, dryRun);
+
     const bool gpuFailed = applyGpuStep(config, sysfsRoot, dryRun, source);
     applyPpdTrickle(config, dryRun);
 
@@ -304,7 +330,7 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     if (json) {
         std::println(R"({{"source":"{}","profile":"{}","gpu":"{}","ac_gpu":"{}",)"
                      R"("battery_gpu":"{}","ac_brightness":"{}","battery_brightness":"{}",)"
-                     R"("backlight":"{}","hook_timeout":{}}})",
+                     R"("backlight":"{}","charge_limit":"{}","hook_timeout":{}}})",
                      sourceName(source),
                      jsonEscape(profile),
                      gpuActionName(gpuActionFor(config, source)),
@@ -314,6 +340,7 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
                      jsonEscape(config.batteryBrightness),
                      jsonEscape(config.backlight.empty() ? std::string_view{"auto"}
                                                          : std::string_view{config.backlight}),
+                     jsonEscape(config.chargeLimit),
                      config.hookTimeout);
         return;
     }
@@ -333,6 +360,7 @@ void printPolicy(const Config& config, PowerSource source, bool json) {
     std::println("ac_brightness: {}", config.acBrightness);
     std::println("battery_brightness: {}", config.batteryBrightness);
     std::println("backlight: {}", config.backlight.empty() ? "auto" : config.backlight);
+    std::println("charge_limit: {}", config.chargeLimit);
     std::println("hook_timeout: {}", config.hookTimeout);
 }
 

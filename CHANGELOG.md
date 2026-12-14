@@ -8,6 +8,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `CHARGE_LIMIT` and the `charge` / `charge set` commands: a global battery
+  charge limit written to `charge_control_end_threshold` and applied by
+  `policy apply`. `charge_control_start_threshold` is read only.
 - A udev rule plus the `/run/laptop-powerctl/usb-autosuspend` state file: a USB
   device plugged in after the policy was applied now receives the same
   autosuspend value instead of keeping the kernel default.

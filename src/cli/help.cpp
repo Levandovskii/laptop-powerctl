@@ -54,6 +54,24 @@ const std::vector<CommandHelp>& commandTable() {
                 },
         },
         {
+            .name = "charge",
+            .synopsis = "charge [--json]\n"
+                        "charge set <percent> [--dry-run] [--json]",
+            .description =
+                "Read or set the battery charge limit. The limit is global, not per source: "
+                "CHARGE_LIMIT is keep, which leaves the firmware value alone, or a percent from 1 "
+                "to 100 written to charge_control_end_threshold. Not every laptop exposes the "
+                "attribute. charge shows the start threshold when the firmware has one; charge "
+                "set writes through laptop-powerctl-helper and is transient, so the next policy "
+                "apply restores CHARGE_LIMIT.",
+            .examples =
+                {
+                    "laptop-powerctl charge",
+                    "laptop-powerctl charge set 80",
+                    "laptop-powerctl charge --json",
+                },
+        },
+        {
             .name = "hook",
             .synopsis = "hook list\n"
                         "hook run ac|battery",
@@ -199,6 +217,8 @@ void printUsage(std::FILE* stream, std::string_view program) {
     std::println(stream, "  gpu pin on|off               prevent the dGPU from being powered off");
     std::println(stream,
                  "  gpu run <command> [args...]  run one command with the dGPU (alias: gpu-run)");
+    std::println(stream, "  charge [--json]              battery charge limit and start threshold");
+    std::println(stream, "  charge set <percent>         set the limit through the helper");
     std::println(stream, "  hook list                    hooks.d entries and their state");
     std::println(stream, "  hook run <ac|battery>        run the hooks now for one event");
     std::println(stream, "  watch [--once]               follow AC/battery in the foreground");

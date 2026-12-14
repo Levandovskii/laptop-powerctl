@@ -18,6 +18,7 @@ helper performs the privileged steps.
   (`GPU_OFF_METHOD`) settings.
 - Backlight policy with `AC_BRIGHTNESS`, `BATTERY_BRIGHTNESS` and `BACKLIGHT`;
   manual control stays with `brightnessctl`.
+- Global battery charge limit with `CHARGE_LIMIT` and `charge`.
 - Configuration layers, `config show`/`validate`, a man page and shell
   completions for bash, zsh and fish.
 
@@ -116,6 +117,8 @@ laptop-powerctl policy show
 | `gpu load\|unload [--dry-run]` | load or unload the NVIDIA modules |
 | `gpu pin on\|off` | prevent or allow power-off; does not power on |
 | `gpu run <command> [args...]` | power on, run, power off (alias: `gpu-run`) |
+| `charge [--json]` | battery charge limit and start threshold |
+| `charge set <percent>` | set the charge limit through the helper |
 | `watch [--once]`, `watch status`, `watch reload` | follow AC/battery |
 | `config show\|path\|validate` | inspect the configuration |
 | `completion bash\|zsh\|fish` | print a completion script |
@@ -159,6 +162,29 @@ A configured brightness is written through the setuid
 failure marks the policy application as failed while the remaining steps still
 run. Manual changes are left to `brightnessctl`: it is not a dependency, and
 `laptop-powerctl` writes sysfs through its helper.
+
+## Charge limit
+
+Battery care is independent of the power source, so `CHARGE_LIMIT` is a single
+global key:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `CHARGE_LIMIT` | `keep` | `keep` or a percent from 1 to 100 |
+
+`keep` leaves the firmware threshold alone. A percent is written to
+`charge_control_end_threshold` by `policy apply`, through the setuid helper.
+Not every laptop exposes the attribute, and the policy only warns when it is
+missing, so the rest of the policy still applies.
+
+```sh
+laptop-powerctl charge            # device: BAT0 / limit: 80% / start: 75%
+laptop-powerctl charge set 80     # one-off change through the helper
+laptop-powerctl charge --json     # {"device":"BAT0","limit":80,"start":75}
+```
+
+`charge set` is transient: the next `policy apply` restores `CHARGE_LIMIT`. The
+start threshold is shown but never written.
 
 ## Hooks
 

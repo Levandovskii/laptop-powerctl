@@ -20,7 +20,8 @@ laptop-powerctl \- power policy and dGPU control for laptops
 keeps the machine in a state that matches its power source.
 When the AC adapter is connected or disconnected it applies the policy for that source: the
 .BR power-profiles-daemon (1)
-profile, several sysfs power knobs, the backlight level, it powers the discrete GPU on, off or
+profile, several sysfs power knobs, the backlight level, the battery charge limit, it powers the
+discrete GPU on, off or
 leaves it alone according to
 .B AC_GPU
 and
@@ -71,7 +72,7 @@ and the resolved GPU state.
 .TP
 .B policy show [\-\-json]
 Print the resolved policy: source, profile, the GPU action for the source, the GPU power settings,
-the brightness settings and the hook timeout.
+the brightness settings, the charge limit and the hook timeout.
 .TP
 .B gpu status [\-\-json]
 Print the vendor, the resolved power method
@@ -169,6 +170,42 @@ before the compositor starts, or from a session without one.
 .B gpu-run
 is an alias. The exit status of the command is returned unchanged; when the command cannot be
 started or the GPU cannot be prepared, laptop-powerctl exits with 1.
+.TP
+.B charge [\-\-json]
+Print the battery, its charge limit and the start threshold:
+.BR device: ,
+.B limit:
+and, when the firmware exposes it,
+.BR start: .
+The limit is read from
+.I charge_control_end_threshold
+and the start threshold from
+.IR charge_control_start_threshold .
+With
+.B \-\-json
+the object carries
+.IR device ", " limit
+and
+.I start
+(null when the attribute is absent). Hardware without the attribute is reported as unsupported.
+.TP
+.BI "charge set " "percent " [\-\-dry-run] [\-\-json]"
+Set the charge limit to a percent from 1 to 100. The value is written to
+.I charge_control_end_threshold
+through
+.BR "laptop-powerctl-helper charge-set" ,
+so the helper must be installed setuid; the start threshold is never written. The write is
+transient: the next
+.B policy apply
+restores
+.BR CHARGE_LIMIT .
+With
+.B \-\-dry-run
+the action is printed and nothing is called. The confirmation is suppressed by
+.BR \-\-quiet ,
+and
+.B \-\-json
+prints the resulting object instead.
 .TP
 .B hook list
 Print the hooks directory and every entry with its state:
@@ -286,7 +323,10 @@ standard error. Field names are stable:
 .IR source ", " capacity ", " state ", " charging ", " profile ", " gpu.state ", " gpu.power ", " gpu.method ", " charge_types ", " charge_type
 .TP
 .B policy show
-.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " ac_brightness ", " battery_brightness ", " backlight ", " hook_timeout
+.IR source ", " profile ", " gpu ", " ac_gpu ", " battery_gpu ", " ac_brightness ", " battery_brightness ", " backlight ", " charge_limit ", " hook_timeout
+.TP
+.B charge
+.IR device ", " limit ", " start .
 .TP
 .B gpu status
 .IR state ", " vendor ", " method ", " runtime ", " pinned ", " busy ", " stale_nodes ", " power_state ", " acpi_path ", " functions ", " safe_to_off ", " reason ", " stuck_module .
@@ -384,6 +424,21 @@ Set the name when the automatic choice is wrong.
 .B AC_BRIGHTNESS\fR (keep), .B BATTERY_BRIGHTNESS\fR (keep)
 Brightness for that source: keep the current level, or a percent from 1 to 100. Any other value
 is invalid. The level is applied after the profile and before the sysfs knobs.
+.TP
+.B CHARGE_LIMIT\fR (keep)
+Battery charge limit for every source, independent of AC and battery:
+.B keep
+leaves the firmware threshold alone, a percent from 1 to 100 is written to
+.I charge_control_end_threshold
+by
+.B policy apply
+and any other value is invalid. Not every laptop exposes the attribute.
+.I charge_control_start_threshold
+is read and shown by
+.B charge
+but never written; use
+.B charge set
+for a one-off change, which the next policy application overwrites.
 .TP
 .B AUDIO_POWER_SAVE\fR (1)
 Set
@@ -524,6 +579,9 @@ binary, usable by the wheel or sudo group. Accepts
 .BI "usb-autosuspend " "auto|on" ,
 .BI "brightness-set " "name percent" ,
 .BR cpu-power .
+Accepts
+.BI "charge-set " "name percent"
+as well.
 The
 .B profile-set
 operation changes the PPD profile as root, which works even when polkit refuses the change.

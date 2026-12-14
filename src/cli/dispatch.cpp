@@ -22,10 +22,11 @@ namespace {
 using laptop_powerctl::cli::Globals;
 
 std::optional<std::string_view> suggestCommand(std::string_view name) {
-    static constexpr std::array<std::string_view, 9> COMMANDS{
+    static constexpr std::array<std::string_view, 10> COMMANDS{
         "status",
         "policy",
         "gpu",
+        "charge",
         "hook",
         "watch",
         "config",
@@ -157,6 +158,8 @@ int dispatch(const Invocation& invocation, std::string_view program) {
         return commandCompletion(arguments, program);
     if (invocation.command == "gpu")
         return commandGpu(invocation.globals, *config, arguments, program);
+    if (invocation.command == "charge")
+        return commandCharge(invocation.globals, *config, arguments, program);
     if (invocation.command == "gpu-run")
         return gpuRunAlias(invocation.globals, *config, arguments);
     if (invocation.command == "watch")
