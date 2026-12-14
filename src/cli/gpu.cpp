@@ -324,15 +324,21 @@ int gpuPin(const laptop_powerctl::GpuPaths& paths,
     if (!detected) {
         if (detected.error() != laptop_powerctl::Error::NotFound)
             return reportError(detected.error(), "cannot detect the dGPU");
-        if (action == "off")
-            (void)laptop_powerctl::gpuPinWrite(paths, false);
+        if (action == "off") {
+            const auto result = laptop_powerctl::gpuPinWrite(paths, false);
+            if (!result)
+                return reportError(result.error(), "cannot update the pin file");
+        }
         if (!laptop_powerctl::quiet())
             std::println("no discrete GPU");
         return 0;
     }
     if (detected->vendor == laptop_powerctl::GpuVendor::None) {
-        if (action == "off")
-            (void)laptop_powerctl::gpuPinWrite(paths, false);
+        if (action == "off") {
+            const auto result = laptop_powerctl::gpuPinWrite(paths, false);
+            if (!result)
+                return reportError(result.error(), "cannot update the pin file");
+        }
         if (!laptop_powerctl::quiet())
             std::println("no supported discrete GPU");
         return 0;

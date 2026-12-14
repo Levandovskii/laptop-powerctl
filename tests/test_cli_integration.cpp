@@ -1365,6 +1365,35 @@ TEST_CASE("gpu pin is a no-op for an unsupported vendor") {
     REQUIRE(on->status == 0);
     REQUIRE(on->text.find("no supported discrete GPU") != std::string::npos);
     REQUIRE_FALSE(std::filesystem::exists(env.dir.path / "run" / "laptop-powerctl-gpu.pin"));
+
+    const auto off =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "pin", "off"});
+    REQUIRE(off.has_value());
+    REQUIRE(off->status == 0);
+    REQUIRE(off->text.find("no supported discrete GPU") != std::string::npos);
+}
+
+TEST_CASE("gpu pin off reports a removal failure without a supported gpu") {
+    const CliEnv env;
+    const auto target = env.dir.path / "pin-target";
+    writeFile(target, "manual\n", 0600);
+    const auto pin = env.dir.path / "run/laptop-powerctl-gpu.pin";
+    std::filesystem::create_symlink(target, pin);
+
+    const auto noGpu = env.run(
+        {"--config", env.config.string(), "--root", env.sysType.string(), "gpu", "pin", "off"});
+    REQUIRE(noGpu.has_value());
+    REQUIRE(noGpu->status == 1);
+    REQUIRE(noGpu->text.find("cannot update the pin file") != std::string::npos);
+
+    const auto sysfs = makeGpuSysfs(env.dir.path / "intel-pin", "0x8086", false, false, false);
+    const auto unsupported =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "pin", "off"});
+    REQUIRE(unsupported.has_value());
+    REQUIRE(unsupported->status == 1);
+    REQUIRE(unsupported->text.find("cannot update the pin file") != std::string::npos);
+    REQUIRE(readFile(target) == "manual\n");
+    REQUIRE(std::filesystem::is_symlink(pin));
 }
 
 TEST_CASE("gpu run executes directly without a discrete gpu") {
