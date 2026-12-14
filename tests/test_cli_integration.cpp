@@ -1,10 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <cerrno>
 #include <cstdlib>
 #include <expected>
-#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -12,9 +10,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <sys/prctl.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -85,6 +81,16 @@ std::string readFile(const std::filesystem::path& path) {
     if (!file)
         return {};
     return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+}
+
+void addProcHolder(const std::filesystem::path& procRoot,
+                   pid_t pid,
+                   std::string_view name,
+                   const std::filesystem::path& device) {
+    const auto directory = procRoot / std::to_string(pid);
+    writeFile(directory / "comm", std::string{name} + "\n");
+    std::filesystem::create_directories(directory / "fd");
+    std::filesystem::create_symlink(device, directory / "fd/0");
 }
 
 std::filesystem::path makeGpuSysfs(const std::filesystem::path& root,
@@ -234,73 +240,6 @@ bool hasGpuHolders(const CliEnv& env,
     const auto status =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
     return status.has_value() && status->text.find("\"busy\":[]") == std::string::npos;
-}
-
-struct Holder {
-    pid_t pid{-1};
-    int release{-1};
-
-    Holder() = default;
-    Holder(pid_t child, int descriptor) : pid{child}, release{descriptor} {
-    }
-    Holder(const Holder&) = delete;
-    Holder& operator=(const Holder&) = delete;
-    Holder(Holder&& other) noexcept
-        : pid{std::exchange(other.pid, -1)}, release{std::exchange(other.release, -1)} {
-    }
-    Holder& operator=(Holder&& other) noexcept {
-        if (this != &other) {
-            stop();
-            pid = std::exchange(other.pid, -1);
-            release = std::exchange(other.release, -1);
-        }
-        return *this;
-    }
-    ~Holder() {
-        stop();
-    }
-
-    void stop() {
-        if (release >= 0) {
-            const char byte = 'x';
-            (void)!::write(release, &byte, 1);
-            ::close(release);
-            release = -1;
-        }
-        if (pid > 0) {
-            int status = 0;
-            while (::waitpid(pid, &status, 0) == -1 && errno == EINTR) {
-            }
-            pid = -1;
-        }
-    }
-};
-
-Holder startHolder() {
-    int ready[2]{};
-    int release[2]{};
-    REQUIRE(::pipe(ready) == 0);
-    REQUIRE(::pipe(release) == 0);
-    const pid_t child = ::fork();
-    REQUIRE(child >= 0);
-    if (child == 0) {
-        ::close(ready[0]);
-        ::close(release[1]);
-        ::prctl(PR_SET_NAME, "holder", 0, 0, 0);
-        const int descriptor = ::open("/dev/full", O_RDONLY);
-        (void)descriptor;
-        const char byte = '1';
-        (void)!::write(ready[1], &byte, 1);
-        char buffer = 0;
-        (void)!::read(release[0], &buffer, 1);
-        _exit(0);
-    }
-    ::close(ready[1]);
-    ::close(release[0]);
-    char byte = 0;
-    (void)!::read(ready[0], &byte, 1);
-    ::close(ready[0]);
-    return Holder{child, release[1]};
 }
 
 }
@@ -552,7 +491,9 @@ TEST_CASE("gpu status text omits the acpi namespace path") {
 
 TEST_CASE("gpu status reports device holders as busy") {
     CliEnv env;
-    env.set("LAPTOP_POWERCTL_PROC_ROOT", "/proc");
+    const auto procRoot = env.dir.path / "holder-proc";
+    addProcHolder(procRoot, 4242, "holder", "/dev/null");
+    env.set("LAPTOP_POWERCTL_PROC_ROOT", procRoot.string());
     const auto sysfs = makeGpuSysfs(env.dir.path / "holder", "0x1002", false, false, false);
     const auto card = sysfs / "class/drm/card1";
     writeFile(card / "dev", "1:3\n");
@@ -561,25 +502,19 @@ TEST_CASE("gpu status reports device holders as busy") {
     const auto config = env.dir.path / "holder.conf";
     writeFile(config, "GPU_OFF_METHOD = auto\n");
 
-    const int descriptor = ::open("/dev/null", O_RDONLY);
-    REQUIRE(descriptor >= 0);
     const auto status =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
-    ::close(descriptor);
     REQUIRE(status.has_value());
     REQUIRE(status->status == 0);
     REQUIRE(status->text.find("\"reason\":\"busy\"") != std::string::npos);
-    const auto field = status->text.find("\"busy\":[");
-    REQUIRE(field != std::string::npos);
-    const auto end = status->text.find(']', field);
-    REQUIRE(end != std::string::npos);
-    const auto holders = status->text.substr(field, end - field);
-    REQUIRE(holders.find(std::to_string(getpid())) != std::string::npos);
+    REQUIRE(status->text.find(R"("busy":[{"pid":4242,"name":"holder"}])") != std::string::npos);
 }
 
 TEST_CASE("gpu status names the holders of the device") {
     CliEnv env;
-    env.set("LAPTOP_POWERCTL_PROC_ROOT", "/proc");
+    const auto procRoot = env.dir.path / "holders-proc";
+    std::filesystem::create_directories(procRoot);
+    env.set("LAPTOP_POWERCTL_PROC_ROOT", procRoot.string());
     const auto sysfs = makeGpuSysfs(env.dir.path / "holders", "0x1002", false, false, false);
     const auto card = sysfs / "class/drm/card1";
     writeFile(card / "dev", "1:7\n");
@@ -598,32 +533,32 @@ TEST_CASE("gpu status names the holders of the device") {
     REQUIRE(emptyText.has_value());
     REQUIRE(emptyText->text.find("busy: no") != std::string::npos);
 
-    Holder first = startHolder();
+    addProcHolder(procRoot, 4242, "holder", "/dev/full");
     const auto one =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
     REQUIRE(one.has_value());
     REQUIRE(one->status == 0);
-    const auto firstEntry = std::format(R"("busy":[{{"pid":{},"name":"holder"}}])", first.pid);
-    REQUIRE(one->text.find(firstEntry) != std::string::npos);
+    REQUIRE(one->text.find(R"("busy":[{"pid":4242,"name":"holder"}])") != std::string::npos);
     const auto oneText =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(oneText.has_value());
     REQUIRE(oneText->text.find("busy: yes") != std::string::npos);
-    REQUIRE(oneText->text.find(std::format("pid {}: holder", first.pid)) != std::string::npos);
+    REQUIRE(oneText->text.find("pid 4242: holder") != std::string::npos);
 
-    Holder second = startHolder();
+    addProcHolder(procRoot, 5151, "holder", "/dev/full");
     const auto two =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status", "--json"});
     REQUIRE(two.has_value());
     REQUIRE(two->status == 0);
-    auto pids = std::vector<pid_t>{first.pid, second.pid};
-    std::ranges::sort(pids);
+    REQUIRE(
+        two->text.find(R"("busy":[{"pid":4242,"name":"holder"},{"pid":5151,"name":"holder"}])") !=
+        std::string::npos);
     const auto twoText =
         env.run({"--config", config.string(), "--root", sysfs.string(), "gpu", "status"});
     REQUIRE(twoText.has_value());
     REQUIRE(twoText->text.find("busy: yes") != std::string::npos);
-    REQUIRE(twoText->text.find(std::format("pid {}: holder", pids[0])) != std::string::npos);
-    REQUIRE(twoText->text.find(std::format("pid {}: holder", pids[1])) != std::string::npos);
+    REQUIRE(twoText->text.find("pid 4242: holder") != std::string::npos);
+    REQUIRE(twoText->text.find("pid 5151: holder") != std::string::npos);
 }
 
 TEST_CASE("dry run names every setting and never the helper") {
