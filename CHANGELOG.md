@@ -20,8 +20,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   device plugged in after the policy was applied now receives the same
   autosuspend value instead of keeping the kernel default.
 - A saved off record for ACPI `gpu off`: if the firmware removes the device
-  from the PCI bus, `gpu status` still sees it and `gpu on` restores it with
-  `_ON`, rescan and module load.
+  from the PCI bus, `gpu status` still sees it, `gpu on` restores the parent
+  bridge and the device with `_ON`, rescan and module load, and runtime PM or
+  an already-on `gpu on` clears a stale record.
 
 ### Changed
 
@@ -42,9 +43,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are not changed.
 - CLI commands reject irrelevant and extra arguments, and shell completions
   advertise the options actually supported for each subcommand.
-- `watch` no longer queries the PPD profile on every healthy tick and keeps a
-  manual profile choice after a failed apply; hook output is bounded while the
-  pipe is drained.
+- `watch` no longer queries the PPD profile on every healthy tick, keeps a
+  genuine manual profile choice after a failed apply, and retries the policy
+  when the profile observed at failure time has not changed; hook output is
+  bounded while the pipe is drained.
 - The boot oneshot documentation notes that root also reads its own config
   layer; the service still applies the policy only when `AC_GPU` or
   `BATTERY_GPU` is configured to `off`.
@@ -59,8 +61,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `install.sh` generates the systemd unit, OpenRC script, udev rule and man page
   at install time with the actual prefix, including `--prefix` and `DESTDIR`.
-  Uninstall derives the prefix and configuration path from the manifest, honors
-  a custom `LAPTOP_POWERCTL_SYSCONFDIR`, and removes only its own files.
+  Uninstall validates the manifest against an exact allowlist built from the
+  build cache, derives the prefix only from the installed main binary entry,
+  honors a custom `LAPTOP_POWERCTL_SYSCONFDIR`, and removes only its own files.
 - `policy apply --source auto` fails when the power source cannot be
   determined; an explicit `--config` layer must be readable; malformed
   configuration lines are reported and make `config validate` fail.
@@ -68,8 +71,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   read from the `amdgpu` hwmon node, module commands are no-ops, and
   `GPU_OFF_METHOD = acpi` is refused instead of touching NVIDIA modules.
 - `gpu off` under runtime PM confirms that the device reached `D3cold` before
-  reporting success, wakes a runtime-suspended device before the ACPI path,
-  and the already-on/off shortcut validates the method, pin and busy state.
+  reporting success, propagates detection errors and rejects a present
+  `power_state` that stays non-`D3cold`, wakes a runtime-suspended device
+  before the ACPI path, and the already-on/off shortcut validates the method,
+  pin and busy state.
 - `gpu pin` is a no-op for an unrecognized vendor and reports pin removal
   failures; removal errors from `gpuPinWrite` are no longer discarded.
 - USB autosuspend clears its recorded state when disabled, treats an absent USB
