@@ -59,6 +59,14 @@ configured_sysconfdir() {
     printf '%s\n' "${value:-/etc}"
 }
 
+configured_install_dir() {
+    key=$1
+    default=$2
+    value=$(sed -n "s/^$key:PATH=//p" \
+        "$BUILD_DIR/CMakeCache.txt" 2>/dev/null || :)
+    printf '%s\n' "${value:-$default}"
+}
+
 init_script_installed() {
     [ -f "$(configured_sysconfdir)/init.d/laptop-powerctl-boot" ]
 }
@@ -204,67 +212,85 @@ manifest_path_valid() {
     esac
     [ "$1" != "/" ] || return 1
     case "$1" in
-        *"/../"*|*"/..")
+        *"//"*|*"/../"*|*"/..")
             return 1
             ;;
     esac
     return 0
 }
 
+manifest_prefix_valid() {
+    case "$1" in
+        ''|/|*"//"*)
+            return 1
+            ;;
+        /*)
+            return 0
+            ;;
+    esac
+    return 1
+}
+
 if [ "$UNINSTALL" -eq 1 ]; then
     MANIFEST="$BUILD_DIR/install_manifest.txt"
     [ -f "$MANIFEST" ] || die "no install manifest at $MANIFEST; run the installer first"
+    BINDIR=$(configured_install_dir CMAKE_INSTALL_BINDIR bin)
+    MANDIR=$(configured_install_dir CMAKE_INSTALL_MANDIR share/man)
+    DATADIR=$(configured_install_dir CMAKE_INSTALL_DATADIR share)
+    SYSCONFDIR=$(configured_sysconfdir)
     MANIFEST_PREFIX=
     HAVE_MANIFEST_PREFIX=0
-    CONFIG_ENTRY=
     while IFS= read -r file || [ -n "$file" ]; do
         manifest_path_valid "$file" || die "unsafe path in the install manifest: $file"
         case "$file" in
-            */bin/laptop-powerctl)
+            *"/$BINDIR/laptop-powerctl")
+                candidate=${file%"/$BINDIR/laptop-powerctl"}
+                manifest_prefix_valid "$candidate" ||
+                    die "the install manifest has an invalid prefix: $candidate"
                 if [ "$HAVE_MANIFEST_PREFIX" -eq 0 ]; then
-                    MANIFEST_PREFIX=${file%/bin/laptop-powerctl}
+                    MANIFEST_PREFIX=$candidate
                     HAVE_MANIFEST_PREFIX=1
-                fi
-                ;;
-            */laptop-powerctl.conf)
-                if [ -z "$CONFIG_ENTRY" ]; then
-                    CONFIG_ENTRY=$file
+                elif [ "$MANIFEST_PREFIX" != "$candidate" ]; then
+                    die "the install manifest names more than one prefix"
                 fi
                 ;;
         esac
     done < "$MANIFEST"
-    if [ "$HAVE_MANIFEST_PREFIX" -eq 0 ]; then
-        MANIFEST_PREFIX=$PREFIX
-    fi
-    [ -n "$MANIFEST_PREFIX" ] ||
-        die "the install manifest has an empty prefix"
-    [ "$MANIFEST_PREFIX" != "/" ] ||
-        die "the install manifest has the root prefix"
-    INIT_ENTRY=
-    if [ -n "$CONFIG_ENTRY" ]; then
-        INIT_ENTRY="${CONFIG_ENTRY%/laptop-powerctl.conf}/init.d/laptop-powerctl-boot"
-    fi
-    while IFS= read -r file || [ -n "$file" ]; do
-        allowed=0
-        case "$file" in
-            "$MANIFEST_PREFIX"/*) allowed=1 ;;
+    [ "$HAVE_MANIFEST_PREFIX" -eq 1 ] ||
+        die "the install manifest has no $BINDIR/laptop-powerctl entry"
+    CONFIG_PATH="$SYSCONFDIR/laptop-powerctl.conf"
+    manifest_path_allowed() {
+        case "$1" in
+            "$MANIFEST_PREFIX/$BINDIR/laptop-powerctl"|\
+            "$MANIFEST_PREFIX/$BINDIR/laptop-powerctl-helper"|\
+            "$MANIFEST_PREFIX/$MANDIR/man1/laptop-powerctl.1"|\
+            "$MANIFEST_PREFIX/lib/systemd/system/laptop-powerctl-boot.service"|\
+            "$MANIFEST_PREFIX/lib/udev/rules.d/90-laptop-powerctl-usb.rules"|\
+            "$MANIFEST_PREFIX/$DATADIR/zsh/site-functions/_laptop-powerctl"|\
+            "$MANIFEST_PREFIX/$DATADIR/bash-completion/completions/laptop-powerctl"|\
+            "$MANIFEST_PREFIX/$DATADIR/fish/vendor_completions.d/laptop-powerctl.fish"|\
+            "$MANIFEST_PREFIX/$DATADIR/doc/laptop-powerctl/LICENSE"|\
+            "$MANIFEST_PREFIX/$DATADIR/doc/laptop-powerctl/README.md"|\
+            "$MANIFEST_PREFIX/$DATADIR/doc/laptop-powerctl/CHANGELOG.md"|\
+            "$MANIFEST_PREFIX/$DATADIR/laptop-powerctl/examples/display-niri.sh"|\
+            "$CONFIG_PATH"|\
+            "$SYSCONFDIR/init.d/laptop-powerctl-boot")
+                return 0
+                ;;
         esac
-        if [ "$allowed" -eq 0 ] && [ -n "$CONFIG_ENTRY" ] &&
-           [ "$file" = "$CONFIG_ENTRY" ]; then
-            allowed=1
-        fi
-        if [ "$allowed" -eq 0 ] && [ -n "$INIT_ENTRY" ] &&
-           [ "$file" = "$INIT_ENTRY" ]; then
-            allowed=1
-        fi
-        if [ "$allowed" -eq 0 ]; then
+        return 1
+    }
+    while IFS= read -r file || [ -n "$file" ]; do
+        manifest_path_valid "$file" || die "unsafe path in the install manifest: $file"
+        manifest_path_allowed "$file" ||
             die "refusing an unexpected path in the install manifest: $file"
-        fi
     done < "$MANIFEST"
     if [ "$DRY_RUN" -eq 0 ] && [ -z "$DESTDIR" ] && [ "$(id -u)" -ne 0 ]; then
         die "run --uninstall as root (sudo/doas) or with --destdir"
     fi
     while IFS= read -r file || [ -n "$file" ]; do
+        manifest_path_allowed "$file" ||
+            die "refusing an unexpected path in the install manifest: $file"
         target=$file
         if [ -n "$DESTDIR" ]; then
             case "$file" in
@@ -272,7 +298,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
                 /*) target="$DESTDIR$file" ;;
             esac
         fi
-        if [ -n "$CONFIG_ENTRY" ] && [ "$file" = "$CONFIG_ENTRY" ]; then
+        if [ "$file" = "$CONFIG_PATH" ]; then
             if [ "$PURGE" -eq 0 ]; then
                 echo "keeping $target (use --purge to remove it)"
             fi
@@ -286,9 +312,9 @@ if [ "$UNINSTALL" -eq 1 ]; then
     done < "$MANIFEST"
     reload_udev_rules
     for file in \
-        "$DESTDIR$MANIFEST_PREFIX/bin/lpctl" \
-        "$DESTDIR$MANIFEST_PREFIX/share/bash-completion/completions/lpctl" \
-        "$DESTDIR$MANIFEST_PREFIX/share/zsh/site-functions/_lpctl"; do
+        "$DESTDIR$MANIFEST_PREFIX/$BINDIR/lpctl" \
+        "$DESTDIR$MANIFEST_PREFIX/$DATADIR/bash-completion/completions/lpctl" \
+        "$DESTDIR$MANIFEST_PREFIX/$DATADIR/zsh/site-functions/_lpctl"; do
         if [ -e "$file" ] || [ -L "$file" ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
                 echo "would remove $file"
@@ -297,8 +323,8 @@ if [ "$UNINSTALL" -eq 1 ]; then
             fi
         fi
     done
-    if [ "$PURGE" -eq 1 ] && [ -n "$CONFIG_ENTRY" ]; then
-        CONFIG="$DESTDIR$CONFIG_ENTRY"
+    if [ "$PURGE" -eq 1 ]; then
+        CONFIG="$DESTDIR$CONFIG_PATH"
         if [ -e "$CONFIG" ] || [ -L "$CONFIG" ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
                 echo "would remove $CONFIG"

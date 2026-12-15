@@ -248,6 +248,12 @@ test -f "$STAGE3/usr/share/laptop-powerctl-foreign"
 
 CUSTOM_BUILD="$TAMPER/custom-build"
 mkdir -p "$CUSTOM_BUILD"
+cat > "$CUSTOM_BUILD/CMakeCache.txt" <<'EOF'
+CMAKE_INSTALL_BINDIR:PATH=bin
+CMAKE_INSTALL_MANDIR:PATH=share/man
+CMAKE_INSTALL_DATADIR:PATH=share
+LAPTOP_POWERCTL_SYSCONFDIR:PATH=/etc/custom
+EOF
 cat > "$CUSTOM_BUILD/install_manifest.txt" <<'EOF'
 /opt/custom/bin/laptop-powerctl
 /opt/custom/bin/laptop-powerctl-helper
@@ -282,9 +288,18 @@ tamper_case() {
     name=$1
     line=$2
     root="$TAMPER/$name"
-    mkdir -p "$root/build" "$root/stage/opt/custom/bin" "$root/outside"
+    mkdir -p "$root/build" "$root/stage/opt/custom/bin" "$root/outside" \
+        "$root/stage/etc" "$root/stage/etc/custom"
     printf 'keep\n' > "$root/outside/target"
+    printf 'keep\n' > "$root/stage/etc/passwd"
+    printf 'keep\n' > "$root/stage/etc/custom/laptop-powerctl.conf"
     printf 'keep\n' > "$root/stage/opt/custom/bin/laptop-powerctl"
+    cat > "$root/build/CMakeCache.txt" <<'EOF'
+CMAKE_INSTALL_BINDIR:PATH=bin
+CMAKE_INSTALL_MANDIR:PATH=share/man
+CMAKE_INSTALL_DATADIR:PATH=share
+LAPTOP_POWERCTL_SYSCONFDIR:PATH=/etc/custom
+EOF
     printf '%s\n' "/opt/custom/bin/laptop-powerctl" "$line" > "$root/build/install_manifest.txt"
     if sh "$SRC_DIR/install.sh" --uninstall --destdir "$root/stage" --prefix /opt/custom \
         --build-dir "$root/build" >/dev/null 2>&1; then
@@ -292,6 +307,8 @@ tamper_case() {
         exit 1
     fi
     test -f "$root/outside/target"
+    test -f "$root/stage/etc/passwd"
+    test -f "$root/stage/etc/custom/laptop-powerctl.conf"
     test -f "$root/stage/opt/custom/bin/laptop-powerctl"
 }
 
@@ -300,15 +317,70 @@ tamper_case traversal_abs '/opt/custom/../escape'
 tamper_case relative 'relative/file'
 tamper_case weird '-rf'
 tamper_case outside_prefix '/etc/custom/other.conf'
+tamper_case arbitrary_prefix '/opt/custom/share/laptop-powerctl/examples/foreign.sh'
+tamper_case arbitrary_conf '/etc/custom/evil.conf'
+tamper_case arbitrary_init '/etc/custom/init.d/evil'
+tamper_case passwd '/etc/passwd'
+tamper_case triple_slash '/opt/custom///share/laptop-powerctl/examples/display-niri.sh'
 tamper_case empty ''
 
-for root_line in '/bin/laptop-powerctl' '//bin/laptop-powerctl'; do
-    root_dir="$TAMPER/prefix-$(printf '%s' "$root_line" | tr '/' '_')"
-    mkdir -p "$root_dir/build" "$root_dir/stage"
-    printf '%s\n' "$root_line" > "$root_dir/build/install_manifest.txt"
-    if sh "$SRC_DIR/install.sh" --uninstall --destdir "$root_dir/stage" --prefix /usr/local \
-        --build-dir "$root_dir/build" >/dev/null 2>&1; then
+arbitrary_pair() {
+    name=$1
+    conf=$2
+    init=$3
+    root="$TAMPER/$name"
+    mkdir -p "$root/build" "$root/stage/opt/custom/bin" "$root/stage/etc/evil/init.d"
+    printf 'keep\n' > "$root/stage/opt/custom/bin/laptop-powerctl"
+    printf 'keep\n' > "$root/stage/etc/evil/laptop-powerctl.conf"
+    printf 'keep\n' > "$root/stage/etc/evil/init.d/laptop-powerctl-boot"
+    cat > "$root/build/CMakeCache.txt" <<'EOF'
+CMAKE_INSTALL_BINDIR:PATH=bin
+CMAKE_INSTALL_MANDIR:PATH=share/man
+CMAKE_INSTALL_DATADIR:PATH=share
+LAPTOP_POWERCTL_SYSCONFDIR:PATH=/etc/custom
+EOF
+    printf '%s\n' "/opt/custom/bin/laptop-powerctl" "$conf" "$init" \
+        > "$root/build/install_manifest.txt"
+    if sh "$SRC_DIR/install.sh" --uninstall --destdir "$root/stage" --prefix /opt/custom \
+        --build-dir "$root/build" >/dev/null 2>&1; then
+        echo "uninstall accepted an arbitrary config and init pair" >&2
+        exit 1
+    fi
+    test -f "$root/stage/etc/evil/laptop-powerctl.conf"
+    test -f "$root/stage/etc/evil/init.d/laptop-powerctl-boot"
+    test -f "$root/stage/opt/custom/bin/laptop-powerctl"
+}
+
+arbitrary_pair arbitrary_pair '/etc/evil/laptop-powerctl.conf' \
+    '/etc/evil/init.d/laptop-powerctl-boot'
+
+prefix_tamper() {
+    name=$1
+    root_line=$2
+    extra=${3:-}
+    root="$TAMPER/$name"
+    mkdir -p "$root/build" "$root/stage/etc/bin" "$root/stage/etc"
+    printf 'keep\n' > "$root/stage/etc/passwd"
+    printf 'keep\n' > "$root/stage/etc/bin/laptop-powerctl"
+    printf '%s\n' "$root_line" > "$root/build/install_manifest.txt"
+    if [ -n "$extra" ]; then
+        printf '%s\n' "$extra" >> "$root/build/install_manifest.txt"
+        mkdir -p "$root/stage/$(dirname "$extra")"
+        printf 'keep\n' > "$root/stage$extra"
+    fi
+    if sh "$SRC_DIR/install.sh" --uninstall --destdir "$root/stage" --prefix /usr/local \
+        --build-dir "$root/build" >/dev/null 2>&1; then
         echo "uninstall accepted a bad manifest prefix: $root_line" >&2
         exit 1
     fi
-done
+    test -f "$root/stage/etc/passwd"
+    test -f "$root/stage/etc/bin/laptop-powerctl"
+    if [ -n "$extra" ]; then
+        test -f "$root/stage$extra"
+    fi
+}
+
+prefix_tamper prefix_bin '/bin/laptop-powerctl'
+prefix_tamper prefix_double '//bin/laptop-powerctl'
+prefix_tamper prefix_triple '///bin/laptop-powerctl'
+prefix_tamper prefix_etc '/etc/bin/laptop-powerctl' '/etc/passwd'
