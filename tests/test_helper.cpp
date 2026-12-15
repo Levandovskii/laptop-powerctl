@@ -323,9 +323,11 @@ TEST_CASE("helper gpu off cuts power through the acpi off method") {
     const auto power = root / "bus/pci/devices/0000:01:00.0/power_state";
     writeText(call, "0x0\n");
     writeText(power, "D0\n");
+    std::atomic<bool> recordSaved{false};
     std::jthread responder{[&](std::stop_token token) {
         if (!waitForText(call, "._OFF", token))
             return;
+        recordSaved = std::filesystem::exists(paths.runDir / "gpu-off");
         writeText(power, "D3cold\n");
     }};
 
@@ -333,7 +335,37 @@ TEST_CASE("helper gpu off cuts power through the acpi off method") {
     responder.request_stop();
     REQUIRE(readText(call) == "0x0\n\\_SB_.PC00.PEG1.PEGP._OFF");
     REQUIRE(readText(power) == "D3cold\n");
+    REQUIRE(recordSaved.load());
     REQUIRE(std::filesystem::exists(root / "module/snd_hda_intel"));
+}
+
+TEST_CASE("helper gpu off aborts before the acpi call when the record cannot be saved") {
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_acpi_free", "proc_acpi");
+    const auto call = paths.procRoot / "acpi/call";
+    writeText(call, "0x0\n");
+    writeText(paths.sysfsRoot / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
+    writeText(paths.runDir, "not a directory\n");
+
+    const auto result = laptop_powerctl::helperGpuOff(paths);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Io);
+    REQUIRE(readText(call) == "0x0\n");
+}
+
+TEST_CASE("helper gpu off clears the record when the acpi call fails") {
+    const TempDir directory;
+    const auto paths = copiedFixturePaths(directory, "sys_acpi_free", "proc_acpi");
+    const auto call = paths.procRoot / "acpi/call";
+    const auto record = paths.runDir / "gpu-off";
+    writeText(call, "Error\n");
+    writeText(paths.sysfsRoot / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
+
+    const auto result = laptop_powerctl::helperGpuOff(paths);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+    REQUIRE(readText(call).contains("._OFF"));
+    REQUIRE_FALSE(std::filesystem::exists(record));
 }
 
 TEST_CASE("helper gpu off records a device removed by the firmware") {
@@ -379,6 +411,7 @@ TEST_CASE("helper gpu off reports a device that stays powered") {
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
     REQUIRE(readText(call) == "0x0\n\\_SB_.PC00.PEG1.PEGP._OFF");
+    REQUIRE_FALSE(std::filesystem::exists(paths.runDir / "gpu-off"));
 }
 
 TEST_CASE("helper refuses to unload a module that is stuck unloading") {
@@ -631,6 +664,61 @@ TEST_CASE("helper gpu on recovers a device that was removed and clears the recor
     REQUIRE(std::filesystem::exists(tree.sys / "module/nvidia_uvm"));
     REQUIRE_FALSE(std::filesystem::exists(record));
     REQUIRE(laptop_powerctl::gpuDetect(paths).has_value());
+}
+
+TEST_CASE("helper gpu on recovers a removed device through its saved bridge") {
+    PowerTree tree;
+    auto paths = tree.paths();
+    const auto devices = tree.sys / "bus/pci/devices";
+    std::error_code error;
+    std::filesystem::remove(devices / "0000:01:00.0", error);
+    std::filesystem::remove(devices / "0000:01:00.1", error);
+    std::filesystem::remove_all(tree.endpoint, error);
+    std::filesystem::remove_all(tree.bridge / "0000:01:00.1", error);
+    std::filesystem::create_directory_symlink(tree.bridge, devices / "0000:00:01.0", error);
+    REQUIRE_FALSE(error);
+    writeScript(tree.root / "modprobe",
+                std::string{"#!/bin/sh\nmkdir -p \""} + tree.sys.string() + "/module/$1\"\n");
+    paths.modprobePath = tree.root / "modprobe";
+    const auto call = tree.proc / "acpi/call";
+    writeText(call, "0x0\n");
+    const auto control = tree.bridge / "power/control";
+    const auto realState = tree.bridge / "firmware_node/real_power_state";
+    const auto record = paths.runDir / "gpu-off";
+    std::filesystem::create_directories(paths.runDir);
+    writeText(record,
+              "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\npci=0000:01:00.0\n"
+              "bridge=0000:00:01.0\nfunctions=0000:01:00.0,0000:01:00.1\n");
+
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->pciPath == tree.endpoint);
+
+    std::jthread responder{[&](std::stop_token token) {
+        if (!waitForText(control, "on", token))
+            return;
+        writeText(realState, "D0\n");
+        if (!waitForText(call, "._ON", token))
+            return;
+        std::error_code createError;
+        std::filesystem::create_directories(tree.endpoint, createError);
+        writeText(tree.endpoint / "vendor", "0x10de\n");
+        writeText(tree.endpoint / "class", "0x030000\n");
+        writeText(tree.endpoint / "boot_vga", "0\n");
+        writeText(tree.endpoint / "power_state", "D0\n");
+        writeText(tree.endpoint / "firmware_node/path", "\\_SB_.PC00.PEG1.PEGP\n");
+        std::filesystem::create_directories(tree.root / "drivers/nvidia", createError);
+        std::filesystem::create_directory_symlink(
+            tree.root / "drivers/nvidia", tree.endpoint / "driver", createError);
+    }};
+
+    REQUIRE(laptop_powerctl::helperGpuOn(paths).has_value());
+    responder.request_stop();
+    responder.join();
+    REQUIRE(readText(call).contains("._ON"));
+    REQUIRE(readText(control) == "auto");
+    REQUIRE(readText(realState) == "D0\n");
+    REQUIRE_FALSE(std::filesystem::exists(record));
 }
 
 TEST_CASE("helper gpu on keeps the record when the device cannot be resumed") {

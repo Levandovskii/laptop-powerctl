@@ -250,6 +250,12 @@ int gpuPower(const laptop_powerctl::GpuPaths& paths,
         shortcut = busy && busy->empty();
     }
     if (shortcut) {
+        if (powerOn && laptop_powerctl::gpuOffRecordExists(paths)) {
+            const auto cleared = laptop_powerctl::gpuOffRecordClearViaHelper(paths);
+            if (!cleared)
+                laptop_powerctl::logWarn("cannot clear the gpu off record: {}",
+                                         laptop_powerctl::describe(cleared.error()));
+        }
         if (json)
             std::println("{}", gpuStateJson(paths.sysfsRoot, config));
         else if (!laptop_powerctl::quiet())

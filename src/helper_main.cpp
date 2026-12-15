@@ -24,14 +24,14 @@ int exitCodeFor(laptop_powerctl::Error error) {
 }
 
 void printUsage(std::string_view program) {
-    std::println(
-        stderr,
-        "usage: {} gpu-off|gpu-on|gpu-unload|gpu-load|gpu-pm <auto|on>|pm-set <key> <value>|"
-        "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|"
-        "usb-autosuspend-device <name>|usb-autosuspend-clear|cpu-power|"
-        "brightness-set <name> <percent>|charge-set <name> <percent>|"
-        "conservation-set <name> <on|off>",
-        program);
+    std::println(stderr,
+                 "usage: {} gpu-off|gpu-on|gpu-off-clear|gpu-unload|gpu-load|gpu-pm <auto|on>|"
+                 "pm-set <key> <value>|"
+                 "profile-set <name>|ppd-action <name> <on|off>|usb-autosuspend <auto|on>|"
+                 "usb-autosuspend-device <name>|usb-autosuspend-clear|cpu-power|"
+                 "brightness-set <name> <percent>|charge-set <name> <percent>|"
+                 "conservation-set <name> <on|off>",
+                 program);
 }
 
 using Arguments = std::span<const std::string_view>;
@@ -45,6 +45,12 @@ int handleGpuOff(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
 int handleGpuOn(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
     (void)arguments;
     const auto result = laptop_powerctl::helperGpuOn(paths);
+    return result ? 0 : exitCodeFor(result.error());
+}
+
+int handleGpuOffClear(Arguments arguments, const laptop_powerctl::GpuPaths& paths) {
+    (void)arguments;
+    const auto result = laptop_powerctl::helperGpuOffClear(paths);
     return result ? 0 : exitCodeFor(result.error());
 }
 
@@ -158,6 +164,12 @@ constexpr Operation OP_GPU_ON{
     .run = handleGpuOn,
     .mutating = true,
 };
+constexpr Operation OP_GPU_OFF_CLEAR{
+    .name = "gpu-off-clear",
+    .argumentCount = 0,
+    .run = handleGpuOffClear,
+    .mutating = true,
+};
 constexpr Operation OP_GPU_UNLOAD{
     .name = "gpu-unload",
     .argumentCount = 0,
@@ -240,6 +252,7 @@ constexpr Operation OP_CONSERVATION_SET{
 constexpr std::array OPERATIONS{
     OP_GPU_OFF,
     OP_GPU_ON,
+    OP_GPU_OFF_CLEAR,
     OP_GPU_UNLOAD,
     OP_GPU_LOAD,
     OP_PM_SET,

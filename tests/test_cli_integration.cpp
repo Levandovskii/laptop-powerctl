@@ -1522,6 +1522,58 @@ TEST_CASE("gpu status shows the saved off record and gpu on clears it") {
     REQUIRE_FALSE(std::filesystem::exists(record));
 }
 
+TEST_CASE("gpu on already on clears a stale off record") {
+    CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "staleon", "0x10de", true, true, false);
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
+    const auto record = env.dir.path / "run/gpu-off";
+    writeFile(record,
+              "acpi=\\_SB_.PC00.PEG1.PEGP\n"
+              "vendor=nvidia\n"
+              "pci=0000:01:00.0\n"
+              "functions=0000:01:00.0,0000:01:00.1\n",
+              0644);
+    const auto helper = env.dir.path / "bin/clear-helper";
+    writeFile(helper,
+              std::format("#!/bin/sh\n"
+                          "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
+                          "if [ \"$1\" = gpu-off-clear ]; then rm -f \"{0}\"; fi\n"
+                          "exit 0\n",
+                          record.string()),
+              0755);
+    env.set("LAPTOP_POWERCTL_HELPER", helper.string());
+
+    const auto on =
+        env.run({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "on"});
+    REQUIRE(on.has_value());
+    REQUIRE(on->status == 0);
+    REQUIRE(on->text.find("dGPU is already on (D0)") != std::string::npos);
+    REQUIRE(env.log(env.helperLog).find("gpu-off-clear") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(record));
+}
+
+TEST_CASE("gpu on already on warns when the stale record cannot be cleared") {
+    CliEnv env;
+    const auto sysfs = makeGpuSysfs(env.dir.path / "staleonfail", "0x10de", true, true, false);
+    writeFile(sysfs / "bus/pci/devices/0000:01:00.0/power_state", "D0\n");
+    const auto record = env.dir.path / "run/gpu-off";
+    writeFile(record, "stale\n", 0644);
+    const auto helper = env.dir.path / "bin/failing-helper";
+    writeFile(helper,
+              "#!/bin/sh\n"
+              "printf '%s\\n' \"$*\" >> \"$FAKE_HELPER_LOG\"\n"
+              "exit 1\n",
+              0755);
+    env.set("LAPTOP_POWERCTL_HELPER", helper.string());
+
+    const auto on =
+        env.runSeparated({"--config", env.config.string(), "--root", sysfs.string(), "gpu", "on"});
+    REQUIRE(on.status == 0);
+    REQUIRE(on.out.find("dGPU is already on (D0)") != std::string::npos);
+    REQUIRE(on.err.find("cannot clear the gpu off record") != std::string::npos);
+    REQUIRE(std::filesystem::exists(record));
+}
+
 TEST_CASE("gpu run executes directly without a discrete gpu") {
     const CliEnv env;
     const auto output = env.run({"--config",

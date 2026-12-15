@@ -43,6 +43,7 @@ helperLockAcquire(const std::filesystem::path& runDir,
                   std::chrono::milliseconds timeout = std::chrono::milliseconds{10000});
 std::expected<void, Error> helperGpuOff(const GpuPaths& paths);
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths);
+std::expected<void, Error> helperGpuOffClear(const GpuPaths& paths);
 std::expected<void, Error> helperGpuUnload(const GpuPaths& paths);
 std::expected<void, Error> helperGpuLoad(const GpuPaths& paths);
 std::expected<double, Error> helperCpuPower(const GpuPaths& paths);

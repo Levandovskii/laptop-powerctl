@@ -407,6 +407,31 @@ TEST_CASE("helper runtime pm writes the pci control file") {
     REQUIRE(*value == "on");
 }
 
+TEST_CASE("helper runtime pm clears a stale gpu off record") {
+    const TempDir dir;
+    const auto root = dir.path / "sys";
+    const auto device = root / "bus/pci/devices/0000:01:00.0";
+    std::filesystem::create_directories(device / "power");
+    writeFile(device / "vendor", "0x10de\n");
+    writeFile(device / "class", "0x030000\n");
+    writeFile(device / "boot_vga", "0\n");
+    writeFile(device / "power/control", "auto\n");
+    laptop_powerctl::GpuPaths paths;
+    paths.sysfsRoot = root;
+    paths.runDir = dir.path / "run";
+    const auto record = paths.runDir / "gpu-off";
+    writeFile(record, "stale\n");
+
+    REQUIRE(laptop_powerctl::helperGpuRuntimePm(paths, false).has_value());
+    REQUIRE(readFile(device / "power/control") == "on");
+    REQUIRE_FALSE(std::filesystem::exists(record));
+
+    writeFile(record, "stale\n");
+    REQUIRE(laptop_powerctl::helperGpuRuntimePm(paths, true).has_value());
+    REQUIRE(readFile(device / "power/control") == "auto");
+    REQUIRE_FALSE(std::filesystem::exists(record));
+}
+
 TEST_CASE("gpu wake resumes a runtime-suspended device") {
     const TempDir dir;
     const auto root = dir.path / "sys";

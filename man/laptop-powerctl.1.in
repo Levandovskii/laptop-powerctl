@@ -617,6 +617,7 @@ Setuid root helper, installed next to the
 binary, usable by the wheel or sudo group. Accepts
 .BR gpu-on ,
 .BR gpu-off ,
+.BR gpu-off-clear ,
 .BR gpu-unload ,
 .BR gpu-load ,
 .BI "gpu-pm " "auto|on" ,

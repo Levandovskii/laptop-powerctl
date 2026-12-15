@@ -611,6 +611,56 @@ struct GpuTree {
 
 }
 
+TEST_CASE("runtime pm off succeeds when power_state is absent") {
+    GpuTree tree;
+    tree.addGpu("0000:01:00.0", "0x1002");
+    const auto paths = tree.paths();
+    auto config = laptop_powerctl::Config{};
+    REQUIRE(laptop_powerctl::gpuUnload(paths, config, false).has_value());
+}
+
+TEST_CASE("runtime pm off rejects an unknown power_state attribute") {
+    GpuTree tree;
+    const auto device = tree.addGpu("0000:01:00.0", "0x1002");
+    tree.setPowerState(device, "D4");
+    const auto paths = tree.paths();
+    auto config = laptop_powerctl::Config{};
+    const auto result = laptop_powerctl::gpuUnload(paths, config, false);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Unsupported);
+}
+
+TEST_CASE("runtime pm off propagates a detection error after the helper runs") {
+    GpuTree tree;
+    tree.addGpu("0000:01:00.0", "0x1002");
+    const auto helper = tree.root / "helper";
+    {
+        std::ofstream file{helper};
+        file << "#!/bin/sh\n"
+                "mkdir -p \""
+             << (tree.sysfs / "bus/pci/devices/0000:02:00.0").string()
+             << "\"\n"
+                "printf '0x1002\\n' > \""
+             << (tree.sysfs / "bus/pci/devices/0000:02:00.0/vendor").string()
+             << "\"\n"
+                "printf '0x030000\\n' > \""
+             << (tree.sysfs / "bus/pci/devices/0000:02:00.0/class").string()
+             << "\"\n"
+                "printf '0\\n' > \""
+             << (tree.sysfs / "bus/pci/devices/0000:02:00.0/boot_vga").string() << "\"\n";
+    }
+    std::filesystem::permissions(helper,
+                                 std::filesystem::perms::owner_exec |
+                                     std::filesystem::perms::owner_read |
+                                     std::filesystem::perms::owner_write);
+    auto paths = tree.paths();
+    paths.helperPath = helper;
+    auto config = laptop_powerctl::Config{};
+    const auto result = laptop_powerctl::gpuUnload(paths, config, false);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error() == laptop_powerctl::Error::Ambiguous);
+}
+
 TEST_CASE("nvidia device is detected through pci and drm links") {
     GpuTree tree;
     const auto device = tree.addGpu("0000:01:00.0", "0x10de");
@@ -769,7 +819,12 @@ TEST_CASE("gpu detect honours the saved off record when the device is gone") {
                                  "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\n"
                                  "pci=0000:01:00.0\nfunctions=0000:02:00.0\n",
                                  "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\n"
-                                 "pci=0000:01:00.0\nfunctions=0000:01:00.0\nunknown=1\n"}) {
+                                 "pci=0000:01:00.0\nfunctions=0000:01:00.0\nunknown=1\n",
+                                 "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\n"
+                                 "pci=0000:01:00.0\nbridge=../x\nfunctions=0000:01:00.0\n",
+                                 "acpi=\\_SB_.PC00.PEG1.PEGP\nvendor=nvidia\n"
+                                 "pci=0000:01:00.0\nbridge=0000:01:00.0\n"
+                                 "functions=0000:01:00.0\n"}) {
         {
             std::ofstream file{record, std::ios::trunc};
             file << tampered;
@@ -802,6 +857,42 @@ TEST_CASE("the saved off record is written and cleared") {
     REQUIRE(laptop_powerctl::gpuOffRecordClear(paths).has_value());
     REQUIRE_FALSE(std::filesystem::exists(record));
     REQUIRE(laptop_powerctl::gpuOffRecordClear(paths).has_value());
+}
+
+TEST_CASE("the saved off record keeps the parent bridge") {
+    GpuTree tree;
+    const auto paths = tree.paths();
+    laptop_powerctl::GpuDevice device;
+    device.vendor = laptop_powerctl::GpuVendor::Nvidia;
+    device.acpiPath = "\\_SB_.PC00.PEG1.PEGP";
+    device.pciPath = tree.sysfs / "bus/pci/devices/0000:00:01.0/0000:01:00.0";
+    device.functions = {device.pciPath, tree.sysfs / "bus/pci/devices/0000:01:00.1"};
+
+    REQUIRE(laptop_powerctl::gpuOffRecordSave(paths, device).has_value());
+    const auto loaded = laptop_powerctl::gpuOffRecordLoad(paths);
+    REQUIRE(loaded.has_value());
+    REQUIRE(loaded->bridgeName == "0000:00:01.0");
+    REQUIRE(loaded->pciName == "0000:01:00.0");
+    REQUIRE(loaded->functionNames == std::vector<std::string>{"0000:01:00.0", "0000:01:00.1"});
+}
+
+TEST_CASE("gpu detect places a synthetic device under its saved bridge") {
+    GpuTree tree;
+    const auto paths = tree.paths();
+    std::filesystem::create_directories(paths.runDir);
+    const auto record = paths.runDir / "gpu-off";
+    {
+        std::ofstream file{record};
+        file << "acpi=\\_SB_.PC00.PEG1.PEGP\n"
+                "vendor=nvidia\n"
+                "pci=0000:01:00.0\n"
+                "bridge=0000:00:01.0\n"
+                "functions=0000:01:00.0\n";
+    }
+
+    const auto detected = laptop_powerctl::gpuDetect(paths);
+    REQUIRE(detected.has_value());
+    REQUIRE(detected->pciPath == tree.sysfs / "bus/pci/devices/0000:00:01.0/0000:01:00.0");
 }
 
 TEST_CASE("power state is mapped from sysfs") {

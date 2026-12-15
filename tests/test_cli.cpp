@@ -442,6 +442,7 @@ TEST_CASE("man page lists every helper operation") {
     const std::string text{std::istreambuf_iterator<char>{man}, std::istreambuf_iterator<char>{}};
     for (const auto* operation : {"gpu-on",
                                   "gpu-off",
+                                  "gpu-off-clear",
                                   "gpu-unload",
                                   "gpu-load",
                                   "gpu-pm",

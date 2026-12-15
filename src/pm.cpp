@@ -259,7 +259,12 @@ std::expected<void, Error> helperGpuRuntimePm(const GpuPaths& paths, bool automa
     if (device->pciPath.empty())
         return std::unexpected(Error::NotFound);
     const auto control = device->pciPath / "power/control";
-    return writeSysfs(paths.sysfsRoot, control.string(), automatic ? "auto" : "on");
+    const auto written = writeSysfs(paths.sysfsRoot, control.string(), automatic ? "auto" : "on");
+    if (!written)
+        return written;
+    if (const auto cleared = gpuOffRecordClear(paths); !cleared)
+        logWarn("cannot clear the gpu off record: {}", describe(cleared.error()));
+    return {};
 }
 
 std::expected<void, Error> helperPpdAction(std::string_view name, bool enable) {
@@ -515,18 +520,29 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         std::println(stderr, "dGPU busy, pids: {}", pidListText(*recheck));
         return std::unexpected(Error::Busy);
     }
+    if (const auto saved = gpuOffRecordSave(paths, device); !saved) {
+        std::println(stderr, "cannot save the gpu off record: {}", describe(saved.error()));
+        return std::unexpected(saved.error());
+    }
     const auto called = acpiCall(paths, device.acpiPath, "._OFF");
-    if (!called)
+    if (!called) {
+        if (const auto cleared = gpuOffRecordClear(paths); !cleared)
+            logWarn("cannot clear the gpu off record: {}", describe(cleared.error()));
         return called;
+    }
     if (!waitFor(POWER_TIMEOUT,
                  [&device] { return powerStateIs(device, "D3cold") || deviceGone(device); })) {
+        if (const auto cleared = gpuOffRecordClear(paths); !cleared)
+            logWarn("cannot clear the gpu off record: {}", describe(cleared.error()));
         std::println(stderr, "firmware accepted _OFF but the device stayed powered");
         return std::unexpected(Error::Unsupported);
     }
-    if (const auto saved = gpuOffRecordSave(paths, device); !saved)
-        logWarn("cannot save the gpu off record: {}", describe(saved.error()));
     cleanupStaleNvidiaNodes(paths);
     return {};
+}
+
+std::expected<void, Error> helperGpuOffClear(const GpuPaths& paths) {
+    return gpuOffRecordClear(paths);
 }
 
 std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {

@@ -347,6 +347,7 @@ std::optional<GpuOffRecord> parseGpuOffRecord(std::string_view text) {
     bool haveAcpi{false};
     bool haveVendor{false};
     bool havePci{false};
+    bool haveBridge{false};
     bool haveFunctions{false};
     std::size_t offset{0};
     while (offset < text.size()) {
@@ -381,6 +382,11 @@ std::optional<GpuOffRecord> parseGpuOffRecord(std::string_view text) {
                 return std::nullopt;
             record.pciName = std::string{value};
             havePci = true;
+        } else if (key == "bridge") {
+            if (haveBridge || (!value.empty() && !pciNameValid(value)))
+                return std::nullopt;
+            record.bridgeName = std::string{value};
+            haveBridge = true;
         } else if (key == "functions") {
             if (haveFunctions || value.empty())
                 return std::nullopt;
@@ -405,6 +411,8 @@ std::optional<GpuOffRecord> parseGpuOffRecord(std::string_view text) {
         }
     }
     if (!haveAcpi || !haveVendor || !havePci || !haveFunctions)
+        return std::nullopt;
+    if (!record.bridgeName.empty() && record.bridgeName == record.pciName)
         return std::nullopt;
     const auto dot = record.pciName.rfind('.');
     const auto prefix = record.pciName.substr(0, dot + 1);
@@ -519,7 +527,10 @@ std::expected<GpuDevice, Error> gpuDetect(const GpuPaths& paths) {
         device.vendor = record->vendor;
         device.power = GpuPowerState::D3cold;
         const auto devices = paths.sysfsRoot / "bus/pci/devices";
-        device.pciPath = canonicalDevicePath(devices / record->pciName);
+        if (record->bridgeName.empty())
+            device.pciPath = canonicalDevicePath(devices / record->pciName);
+        else
+            device.pciPath = canonicalDevicePath(devices / record->bridgeName / record->pciName);
         device.functions.reserve(record->functionNames.size());
         for (const auto& name : record->functionNames)
             device.functions.push_back(devices / name);
@@ -549,11 +560,14 @@ std::expected<void, Error> gpuOffRecordSave(const GpuPaths& paths, const GpuDevi
             functions += ',';
         functions += name;
     }
-    const auto text = std::format("acpi={}\nvendor={}\npci={}\nfunctions={}\n",
-                                  device.acpiPath,
-                                  gpuVendorName(device.vendor),
-                                  pciName,
-                                  functions);
+    const auto parentName = device.pciPath.parent_path().filename().string();
+    const std::string bridgeName =
+        pciNameValid(parentName) && parentName != pciName ? parentName : std::string{};
+    std::string text = std::format(
+        "acpi={}\nvendor={}\npci={}\n", device.acpiPath, gpuVendorName(device.vendor), pciName);
+    if (!bridgeName.empty())
+        text += std::format("bridge={}\n", bridgeName);
+    text += std::format("functions={}\n", functions);
     if (!parseGpuOffRecord(text))
         return std::unexpected(Error::Invalid);
     return writeRecordText(paths, text);
@@ -566,12 +580,22 @@ std::optional<GpuOffRecord> gpuOffRecordLoad(const GpuPaths& paths) {
     return parseGpuOffRecord(*text);
 }
 
+bool gpuOffRecordExists(const GpuPaths& paths) {
+    struct stat info{};
+    return ::lstat(gpuOffRecordPath(paths).c_str(), &info) == 0;
+}
+
 std::expected<void, Error> gpuOffRecordClear(const GpuPaths& paths) {
     std::error_code error;
     std::filesystem::remove(gpuOffRecordPath(paths), error);
     if (error && error != std::errc::no_such_file_or_directory)
         return std::unexpected(Error::Io);
     return {};
+}
+
+std::expected<void, Error> gpuOffRecordClearViaHelper(const GpuPaths& paths) {
+    return callHelper(
+        paths, std::array<std::string, 1>{"gpu-off-clear"}, false, "clear the gpu off record");
 }
 
 namespace {
@@ -1124,9 +1148,19 @@ gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ign
     const auto deadline = std::chrono::steady_clock::now() + POWER_TIMEOUT;
     while (true) {
         const auto after = gpuDetect(paths);
-        if (!after || after->power == GpuPowerState::D3cold ||
-            after->power == GpuPowerState::Unknown)
+        if (!after) {
+            if (after.error() == Error::NotFound)
+                return {};
+            return std::unexpected(after.error());
+        }
+        if (after->power == GpuPowerState::D3cold)
             return {};
+        const auto powerState = readSysfs(after->pciPath, "power_state");
+        if (!powerState) {
+            if (powerState.error() == Error::NotFound)
+                return {};
+            return std::unexpected(powerState.error());
+        }
         if (std::chrono::steady_clock::now() >= deadline) {
             logWarn("cannot power off the dGPU: still in {}", gpuPowerStateName(after->power));
             return std::unexpected(Error::Unsupported);
