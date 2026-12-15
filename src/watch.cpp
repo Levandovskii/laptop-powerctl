@@ -58,6 +58,7 @@ enum class Action : std::uint8_t { Skip, Apply };
 struct WatchState {
     PowerSource previous{PowerSource::Unknown};
     std::string overrideValue;
+    std::optional<std::string> failureProfile;
     int failures{0};
     bool started{false};
 };
@@ -69,6 +70,8 @@ Action decideAction(
     const std::string desired{profileFor(config, source)};
     if (!state.started || source != state.previous) {
         state.overrideValue.clear();
+        state.failures = 0;
+        state.failureProfile.reset();
         return Action::Apply;
     }
     if (!watchIo.readProfile)
@@ -85,9 +88,20 @@ Action decideAction(
     }
     if (!state.overrideValue.empty() && *current == state.overrideValue)
         return Action::Skip;
+    if (state.failures > 0) {
+        if (state.failureProfile && *current != *state.failureProfile) {
+            state.overrideValue = *current;
+            state.failures = 0;
+            state.failureProfile.reset();
+            logInfo("keeping manually selected profile {} until the power source changes",
+                    *current);
+            return Action::Skip;
+        }
+        return tick % DRIFT_RETRY_TICKS == 0 ? Action::Apply : Action::Skip;
+    }
     if (state.overrideValue.empty()) {
         state.overrideValue = *current;
-        state.failures = 0;
+        state.failureProfile.reset();
         logInfo("keeping manually selected profile {} until the power source changes", *current);
         return Action::Skip;
     }
@@ -162,6 +176,7 @@ void reloadIfRequested(Config& config, WatchIo& watchIo, WatchState& state) {
     }
     state.started = false;
     state.failures = 0;
+    state.failureProfile.reset();
     state.overrideValue.clear();
 }
 
@@ -182,8 +197,15 @@ std::expected<void, Error> watchRun(Config config, WatchIo& watchIo, int maxTick
                 if (watchIo.failFast)
                     return std::unexpected(applied.error());
                 ++state.failures;
+                state.failureProfile.reset();
+                if (watchIo.readProfile) {
+                    const auto current = watchIo.readProfile();
+                    if (current)
+                        state.failureProfile = *current;
+                }
             } else {
                 state.failures = 0;
+                state.failureProfile.reset();
             }
         }
         state.previous = source;

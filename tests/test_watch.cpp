@@ -27,6 +27,7 @@ struct FakeState {
     std::size_t profileIndex{0};
     int readProfileCount{0};
     bool failApply{false};
+    int failApplyLimit{-1};
     bool reloadAfterFirstApply{false};
     bool hasReloadConfig{false};
     laptop_powerctl::Config reloadConfig;
@@ -63,7 +64,8 @@ laptop_powerctl::WatchIo makeIo(FakeState& state) {
             ++state.applyCount;
             if (state.reloadAfterFirstApply && state.applyCount == 1)
                 state.reload = 1;
-            if (state.failApply)
+            if (state.failApply &&
+                (state.failApplyLimit < 0 || state.applyCount <= state.failApplyLimit))
                 return std::unexpected(laptop_powerctl::Error::Spawn);
             state.appliedProfiles.emplace_back(laptop_powerctl::profileFor(config, source));
             state.current = state.appliedProfiles.back();
@@ -192,13 +194,27 @@ TEST_CASE("manual profile changed after a failure is kept") {
     const auto config = laptop_powerctl::loadConfig({}).value();
     FakeState state;
     state.sources.assign(31, laptop_powerctl::PowerSource::Ac);
-    state.scripted = "performance";
-    state.hasScripted = true;
+    state.profileScript = {"balanced", "performance"};
     state.failApply = true;
     auto io = makeIo(state);
     REQUIRE(laptop_powerctl::watchRun(config, io, 31).has_value());
     REQUIRE(state.applyCount == 1);
     REQUIRE(state.current == "performance");
+}
+
+TEST_CASE("failed apply retries a different current profile until the policy applies") {
+    auto config = laptop_powerctl::loadConfig({}).value();
+    config.acProfile = "performance";
+    FakeState state;
+    state.sources.assign(16, laptop_powerctl::PowerSource::Ac);
+    state.current = "balanced";
+    state.failApply = true;
+    state.failApplyLimit = 1;
+    auto io = makeIo(state);
+    REQUIRE(laptop_powerctl::watchRun(config, io, 16).has_value());
+    REQUIRE(state.applyCount == 2);
+    REQUIRE(state.current == "performance");
+    REQUIRE(state.appliedProfiles == std::vector<std::string>{"performance"});
 }
 
 TEST_CASE("a late failure with a matching profile keeps a manual change") {
@@ -243,7 +259,7 @@ TEST_CASE("profile reads are sampled while healthy and per tick after failures")
         auto io = makeIo(state);
         REQUIRE(laptop_powerctl::watchRun(config, io, 6).has_value());
         REQUIRE(state.applyCount == 1);
-        REQUIRE(state.readProfileCount == 5);
+        REQUIRE(state.readProfileCount == 6);
     }
 }
 
