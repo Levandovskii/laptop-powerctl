@@ -123,7 +123,7 @@ jobs:
             [ -x "$binary" ] || continue
             echo "::group::valgrind $binary"
             valgrind --quiet --leak-check=full --show-leak-kinds=all \
-              --errors-for-leak-kinds=definite,indirect,possible --error-exitcode=99 \
+              --errors-for-leak-kinds=all --error-exitcode=99 \
               "$binary"
             echo "::endgroup::"
           done
@@ -133,7 +133,7 @@ jobs:
             "policy show --root tests/fixtures/sys_type" \
             "config show --config tests/fixtures/system.conf"; do
             valgrind --quiet --leak-check=full --show-leak-kinds=all \
-              --errors-for-leak-kinds=definite,indirect,possible --error-exitcode=99 \
+              --errors-for-leak-kinds=all --error-exitcode=99 \
               ./build/laptop-powerctl $args
           done
 
