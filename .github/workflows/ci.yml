@@ -23,21 +23,24 @@ jobs:
       matrix:
         include:
           - compiler: gcc
-            cc: gcc
-            cxx: g++
+            cc: gcc-14
+            cxx: g++-14
+            cxxflags: ""
           - compiler: clang
-            cc: clang
-            cxx: clang++
+            cc: clang-20
+            cxx: clang++-20
+            cxxflags: "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14"
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build catch2 clang
+          sudo apt-get install -y ninja-build catch2 g++-14 clang-20
       - name: Configure
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
+          CXXFLAGS: ${{ matrix.cxxflags }}
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
@@ -81,8 +84,11 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build catch2
+          sudo apt-get install -y ninja-build catch2 g++-14
       - name: Configure
+        env:
+          CC: gcc-14
+          CXX: g++-14
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
@@ -106,8 +112,11 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build catch2 valgrind
+          sudo apt-get install -y ninja-build catch2 valgrind g++-14
       - name: Configure
+        env:
+          CC: gcc-14
+          CXX: g++-14
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -146,8 +155,8 @@ jobs:
       - name: Install clang-format
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-format
+          sudo apt-get install -y clang-format-20
       - name: Check formatting
         run: |
           git ls-files -- '*.cpp' '*.hpp' '*.h' |
-            xargs clang-format --dry-run --Werror
+            xargs clang-format-20 --dry-run --Werror
