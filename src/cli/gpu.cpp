@@ -141,6 +141,23 @@ std::string lowerCase(std::string_view text) {
     return result;
 }
 
+void printGpuBusy(const laptop_powerctl::GpuPaths& paths, const std::vector<pid_t>& busy) {
+    if (busy.empty()) {
+        std::println("busy: no");
+        return;
+    }
+    std::println("busy: {}", laptop_powerctl::paintOut("yes", laptop_powerctl::COLOR_YELLOW));
+    const auto sorted = sortedPids(busy);
+    for (std::size_t index = 0; index < sorted.size(); ++index) {
+        const bool last = index + 1 == sorted.size();
+        const auto name = processName(paths, sorted[index]);
+        if (name)
+            std::println("  {} pid {}: {}", last ? "└──" : "├──", sorted[index], *name);
+        else
+            std::println("  {} pid {}", last ? "└──" : "├──", sorted[index]);
+    }
+}
+
 void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                    const laptop_powerctl::GpuDevice& device,
                    const std::vector<pid_t>& busy,
@@ -168,20 +185,7 @@ void printGpuHuman(const laptop_powerctl::GpuPaths& paths,
                  laptop_powerctl::paintOut(pinned ? "yes" : "no",
                                            pinned ? laptop_powerctl::COLOR_YELLOW
                                                   : laptop_powerctl::COLOR_DIM));
-    if (busy.empty()) {
-        std::println("busy: no");
-    } else {
-        std::println("busy: {}", laptop_powerctl::paintOut("yes", laptop_powerctl::COLOR_YELLOW));
-        const auto sorted = sortedPids(busy);
-        for (std::size_t index = 0; index < sorted.size(); ++index) {
-            const bool last = index + 1 == sorted.size();
-            const auto name = processName(paths, sorted[index]);
-            if (name)
-                std::println("  {} pid {}: {}", last ? "└──" : "├──", sorted[index], *name);
-            else
-                std::println("  {} pid {}", last ? "└──" : "├──", sorted[index]);
-        }
-    }
+    printGpuBusy(paths, busy);
     if (staleNodes > 0)
         std::println(
             "stale nodes: {}",
@@ -215,53 +219,71 @@ int gpuStatus(const laptop_powerctl::GpuPaths& paths,
     return 0;
 }
 
+int reportNoDiscreteGpu(const laptop_powerctl::GpuPaths& paths,
+                        const laptop_powerctl::Config& config,
+                        bool json) {
+    if (json)
+        return gpuStatus(paths, config, true);
+    if (!laptop_powerctl::quiet())
+        std::println("no discrete GPU");
+    return 0;
+}
+
+bool gpuCanShortcutPower(const laptop_powerctl::GpuPaths& paths,
+                         const laptop_powerctl::GpuDevice& device,
+                         laptop_powerctl::GpuOffMethod method,
+                         bool powerOn,
+                         bool dryRun) {
+    const auto driverState = laptop_powerctl::gpuStateOf(paths);
+    const bool settled = method == laptop_powerctl::GpuOffMethod::RuntimePm ||
+                         (powerOn ? driverState == laptop_powerctl::GpuState::Loaded
+                                  : driverState == laptop_powerctl::GpuState::Unloaded);
+    const auto target =
+        powerOn ? laptop_powerctl::GpuPowerState::D0 : laptop_powerctl::GpuPowerState::D3cold;
+    bool shortcut = !dryRun && device.power == target && settled &&
+                    method != laptop_powerctl::GpuOffMethod::None &&
+                    !laptop_powerctl::gpuPinned(paths);
+    if (shortcut && !powerOn) {
+        const auto busy = laptop_powerctl::gpuBusyPids(paths);
+        shortcut = busy && busy->empty();
+    }
+    return shortcut;
+}
+
+int reportGpuPowerShortcut(const laptop_powerctl::GpuPaths& paths,
+                           const laptop_powerctl::Config& config,
+                           bool powerOn,
+                           bool json) {
+    if (powerOn && laptop_powerctl::gpuOffRecordExists(paths)) {
+        const auto cleared = laptop_powerctl::gpuOffRecordClearViaHelper(paths);
+        if (!cleared)
+            laptop_powerctl::logWarn("cannot clear the gpu off record: {}",
+                                     laptop_powerctl::describe(cleared.error()));
+    }
+    if (json)
+        std::println("{}", gpuStateJson(paths.sysfsRoot, config));
+    else if (!laptop_powerctl::quiet())
+        std::println("dGPU is already {}", powerOn ? "on (D0)" : "off (D3cold)");
+    return 0;
+}
+
 int gpuPower(const laptop_powerctl::GpuPaths& paths,
              const laptop_powerctl::Config& config,
              std::string_view action,
              bool dryRun,
              bool json) {
     const bool powerOn = action == "on";
-    const auto target =
-        powerOn ? laptop_powerctl::GpuPowerState::D0 : laptop_powerctl::GpuPowerState::D3cold;
     const auto detected = laptop_powerctl::gpuDetect(paths);
     if (!detected) {
         if (detected.error() != laptop_powerctl::Error::NotFound)
             return reportError(detected.error(), "cannot detect the dGPU");
-        if (json)
-            return gpuStatus(paths, config, true);
-        if (!laptop_powerctl::quiet())
-            std::println("no discrete GPU");
-        return 0;
+        return reportNoDiscreteGpu(paths, config, json);
     }
     laptop_powerctl::GpuOffMethod method{laptop_powerctl::GpuOffMethod::None};
-    bool methodValid{false};
-    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config)) {
+    if (const auto resolved = laptop_powerctl::gpuResolveMethod(paths, config))
         method = *resolved;
-        methodValid = *resolved != laptop_powerctl::GpuOffMethod::None;
-    }
-    const auto driverState = laptop_powerctl::gpuStateOf(paths);
-    const bool settled = method == laptop_powerctl::GpuOffMethod::RuntimePm ||
-                         (powerOn ? driverState == laptop_powerctl::GpuState::Loaded
-                                  : driverState == laptop_powerctl::GpuState::Unloaded);
-    bool shortcut = !dryRun && detected->power == target && settled && methodValid &&
-                    !laptop_powerctl::gpuPinned(paths);
-    if (shortcut && !powerOn) {
-        const auto busy = laptop_powerctl::gpuBusyPids(paths);
-        shortcut = busy && busy->empty();
-    }
-    if (shortcut) {
-        if (powerOn && laptop_powerctl::gpuOffRecordExists(paths)) {
-            const auto cleared = laptop_powerctl::gpuOffRecordClearViaHelper(paths);
-            if (!cleared)
-                laptop_powerctl::logWarn("cannot clear the gpu off record: {}",
-                                         laptop_powerctl::describe(cleared.error()));
-        }
-        if (json)
-            std::println("{}", gpuStateJson(paths.sysfsRoot, config));
-        else if (!laptop_powerctl::quiet())
-            std::println("dGPU is already {}", powerOn ? "on (D0)" : "off (D3cold)");
-        return 0;
-    }
+    if (gpuCanShortcutPower(paths, *detected, method, powerOn, dryRun))
+        return reportGpuPowerShortcut(paths, config, powerOn, json);
     const auto result = powerOn ? laptop_powerctl::gpuLoad(paths, config, dryRun)
                                 : laptop_powerctl::gpuUnload(paths, config, dryRun);
     if (!result)
@@ -291,11 +313,7 @@ int gpuModules(const laptop_powerctl::GpuPaths& paths,
     if (!detected) {
         if (detected.error() != laptop_powerctl::Error::NotFound)
             return reportError(detected.error(), "cannot detect the dGPU");
-        if (json)
-            return gpuStatus(paths, config, true);
-        if (!laptop_powerctl::quiet())
-            std::println("no discrete GPU");
-        return 0;
+        return reportNoDiscreteGpu(paths, config, json);
     }
     const bool load = action == "load";
     if (detected->vendor != laptop_powerctl::GpuVendor::Nvidia) {
