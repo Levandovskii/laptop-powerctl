@@ -55,7 +55,7 @@ void recordChild(pid_t pid, bool ownGroup) {
     gChildGroup = ownGroup ? 1 : 0;
 }
 
-void clearChild(pid_t, bool) {
+void clearChild([[maybe_unused]] pid_t pid, [[maybe_unused]] bool ownGroup) {
     sigset_t blocked{};
     sigemptyset(&blocked);
     sigaddset(&blocked, SIGINT);
@@ -315,7 +315,7 @@ std::optional<std::string> readRecordText(const GpuPaths& paths) {
         return std::nullopt;
     struct stat info{};
     if (::fstat(descriptor, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0 ||
-        static_cast<std::uintmax_t>(info.st_size) > RECORD_LIMIT) {
+        std::cmp_greater(info.st_size, RECORD_LIMIT)) {
         ::close(descriptor);
         return std::nullopt;
     }
@@ -342,84 +342,129 @@ std::optional<std::string> readRecordText(const GpuPaths& paths) {
     return text;
 }
 
+struct GpuOffRecordFields {
+    bool acpi{false};
+    bool vendor{false};
+    bool pci{false};
+    bool bridge{false};
+    bool functions{false};
+};
+
+bool parseFunctionList(std::string_view value, std::vector<std::string>& functionNames) {
+    if (value.empty())
+        return false;
+    std::size_t start{0};
+    while (start <= value.size()) {
+        const auto comma = value.find(',', start);
+        const auto name = value.substr(
+            start, comma == std::string_view::npos ? value.size() - start : comma - start);
+        if (!pciNameValid(name) || functionNames.size() >= FUNCTION_LIMIT)
+            return false;
+        if (std::ranges::find(functionNames, std::string{name}) != functionNames.end())
+            return false;
+        functionNames.emplace_back(name);
+        if (comma == std::string_view::npos)
+            break;
+        start = comma + 1;
+    }
+    return true;
+}
+
+bool parseRecordVendor(GpuOffRecord& record, GpuOffRecordFields& fields, std::string_view value) {
+    if (fields.vendor)
+        return false;
+    if (value == "nvidia")
+        record.vendor = GpuVendor::Nvidia;
+    else if (value == "amd")
+        record.vendor = GpuVendor::Amd;
+    else
+        return false;
+    fields.vendor = true;
+    return true;
+}
+
+bool parseRecordPci(GpuOffRecord& record, GpuOffRecordFields& fields, std::string_view value) {
+    if (fields.pci || !pciNameValid(value))
+        return false;
+    record.pciName = std::string{value};
+    fields.pci = true;
+    return true;
+}
+
+bool parseRecordBridge(GpuOffRecord& record, GpuOffRecordFields& fields, std::string_view value) {
+    if (fields.bridge || (!value.empty() && !pciNameValid(value)))
+        return false;
+    record.bridgeName = std::string{value};
+    fields.bridge = true;
+    return true;
+}
+
+bool parseRecordFunctions(GpuOffRecord& record,
+                          GpuOffRecordFields& fields,
+                          std::string_view value) {
+    if (fields.functions || !parseFunctionList(value, record.functionNames))
+        return false;
+    fields.functions = true;
+    return true;
+}
+
+bool parseRecordField(GpuOffRecord& record,
+                      GpuOffRecordFields& fields,
+                      std::string_view key,
+                      std::string_view value) {
+    if (key == "acpi") {
+        if (fields.acpi || !acpiPathValid(value))
+            return false;
+        record.acpiPath = std::string{value};
+        fields.acpi = true;
+        return true;
+    }
+    if (key == "vendor")
+        return parseRecordVendor(record, fields, value);
+    if (key == "pci")
+        return parseRecordPci(record, fields, value);
+    if (key == "bridge")
+        return parseRecordBridge(record, fields, value);
+    if (key == "functions")
+        return parseRecordFunctions(record, fields, value);
+    return false;
+}
+
+bool parseRecordLine(GpuOffRecord& record, GpuOffRecordFields& fields, std::string_view line) {
+    if (line.empty() || line.back() == '\r')
+        return false;
+    const auto equals = line.find('=');
+    if (equals == std::string_view::npos)
+        return false;
+    return parseRecordField(record, fields, line.substr(0, equals), line.substr(equals + 1));
+}
+
+bool validRecordFunctions(const GpuOffRecord& record) {
+    if (!record.bridgeName.empty() && record.bridgeName == record.pciName)
+        return false;
+    const auto dot = record.pciName.rfind('.');
+    const auto prefix = record.pciName.substr(0, dot + 1);
+    return std::ranges::all_of(record.functionNames, [&](const auto& name) {
+        return name == record.pciName || name.starts_with(prefix);
+    });
+}
+
 std::optional<GpuOffRecord> parseGpuOffRecord(std::string_view text) {
     GpuOffRecord record;
-    bool haveAcpi{false};
-    bool haveVendor{false};
-    bool havePci{false};
-    bool haveBridge{false};
-    bool haveFunctions{false};
+    GpuOffRecordFields fields;
     std::size_t offset{0};
     while (offset < text.size()) {
         const auto end = text.find('\n', offset);
         const auto line = text.substr(
             offset, end == std::string_view::npos ? text.size() - offset : end - offset);
         offset = end == std::string_view::npos ? text.size() : end + 1;
-        if (line.empty() || line.back() == '\r')
-            return std::nullopt;
-        const auto equals = line.find('=');
-        if (equals == std::string_view::npos)
-            return std::nullopt;
-        const auto key = line.substr(0, equals);
-        const auto value = line.substr(equals + 1);
-        if (key == "acpi") {
-            if (haveAcpi || !acpiPathValid(value))
-                return std::nullopt;
-            record.acpiPath = std::string{value};
-            haveAcpi = true;
-        } else if (key == "vendor") {
-            if (haveVendor)
-                return std::nullopt;
-            if (value == "nvidia")
-                record.vendor = GpuVendor::Nvidia;
-            else if (value == "amd")
-                record.vendor = GpuVendor::Amd;
-            else
-                return std::nullopt;
-            haveVendor = true;
-        } else if (key == "pci") {
-            if (havePci || !pciNameValid(value))
-                return std::nullopt;
-            record.pciName = std::string{value};
-            havePci = true;
-        } else if (key == "bridge") {
-            if (haveBridge || (!value.empty() && !pciNameValid(value)))
-                return std::nullopt;
-            record.bridgeName = std::string{value};
-            haveBridge = true;
-        } else if (key == "functions") {
-            if (haveFunctions || value.empty())
-                return std::nullopt;
-            std::size_t start{0};
-            while (start <= value.size()) {
-                const auto comma = value.find(',', start);
-                const auto name = value.substr(
-                    start, comma == std::string_view::npos ? value.size() - start : comma - start);
-                if (!pciNameValid(name) || record.functionNames.size() >= FUNCTION_LIMIT)
-                    return std::nullopt;
-                if (std::ranges::find(record.functionNames, std::string{name}) !=
-                    record.functionNames.end())
-                    return std::nullopt;
-                record.functionNames.emplace_back(name);
-                if (comma == std::string_view::npos)
-                    break;
-                start = comma + 1;
-            }
-            haveFunctions = true;
-        } else {
-            return std::nullopt;
-        }
-    }
-    if (!haveAcpi || !haveVendor || !havePci || !haveFunctions)
-        return std::nullopt;
-    if (!record.bridgeName.empty() && record.bridgeName == record.pciName)
-        return std::nullopt;
-    const auto dot = record.pciName.rfind('.');
-    const auto prefix = record.pciName.substr(0, dot + 1);
-    for (const auto& name : record.functionNames) {
-        if (name != record.pciName && !name.starts_with(prefix))
+        if (!parseRecordLine(record, fields, line))
             return std::nullopt;
     }
+    if (!fields.acpi || !fields.vendor || !fields.pci || !fields.functions)
+        return std::nullopt;
+    if (!validRecordFunctions(record))
+        return std::nullopt;
     return record;
 }
 
@@ -624,7 +669,7 @@ std::expected<GpuOffMethod, Error> resolveMethod(const Config& config, const Gpu
     return GpuOffMethod::None;
 }
 
-std::string offUnavailableReason(const Config& config, const GpuDevice& device) {
+std::string_view offUnavailableReason(const Config& config, const GpuDevice& device) {
     if (config.gpuOffMethod == "none")
         return "method-none";
     if (config.gpuOffMethod == "acpi" && device.vendor == GpuVendor::Amd)
@@ -863,9 +908,11 @@ GpuDraw gpuDrawOf(const GpuPaths& paths) {
                             sysfsExists(paths.sysfsRoot, "module/nvidia_drm");
         if (!draw.moduleLoaded)
             return draw;
-        const std::array<std::string, 3> command{paths.nvidiaSmiPath.string(),
-                                                 "--query-gpu=power.draw",
-                                                 "--format=csv,noheader,nounits"};
+        const std::array<std::string, 3> command{
+            paths.nvidiaSmiPath.string(),
+            "--query-gpu=power.draw",
+            "--format=csv,noheader,nounits",
+        };
         const auto captured = runCaptured(command, DRAW_TIMEOUT);
         if (!captured || captured->status != 0)
             return draw;
@@ -1109,42 +1156,7 @@ std::string pinWarning(const GpuPaths& paths) {
            "exits";
 }
 
-std::expected<void, Error>
-gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ignorePin) {
-    const auto detected = gpuDetect(paths);
-    if (!detected) {
-        if (detected.error() == Error::NotFound)
-            return {};
-        return std::unexpected(detected.error());
-    }
-    if (!ignorePin && gpuPinned(paths)) {
-        logWarn("{}", pinWarning(paths));
-        return std::unexpected(Error::Busy);
-    }
-    const GpuDevice device = *detected;
-    if (device.vendor == GpuVendor::None)
-        return std::unexpected(Error::Unsupported);
-    const auto method = resolveMethod(config, device);
-    if (!method || *method == GpuOffMethod::None) {
-        logWarn("cannot power off the dGPU: {}", offUnavailableReason(config, device));
-        return std::unexpected(Error::Unsupported);
-    }
-    const auto busy = gpuBusyPids(paths);
-    if (!busy)
-        return std::unexpected(busy.error());
-    if (!busy->empty()) {
-        logWarn("dGPU is busy, pids: {}", pidListText(*busy));
-        return std::unexpected(Error::Busy);
-    }
-    if (*method == GpuOffMethod::Acpi)
-        return callHelper(
-            paths, std::array<std::string, 1>{"gpu-off"}, dryRun, "power off the dGPU (acpi)");
-    const auto called = callHelper(paths,
-                                   std::array<std::string, 2>{"gpu-pm", "auto"},
-                                   dryRun,
-                                   "power off the dGPU (runtime-pm)");
-    if (!called || dryRun)
-        return called;
+std::expected<void, Error> waitForGpuCold(const GpuPaths& paths) {
     const auto deadline = std::chrono::steady_clock::now() + POWER_TIMEOUT;
     while (true) {
         const auto after = gpuDetect(paths);
@@ -1170,6 +1182,45 @@ gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ign
 }
 
 std::expected<void, Error>
+gpuUnloadImpl(const GpuPaths& paths, const Config& config, bool dryRun, bool ignorePin) {
+    const auto detected = gpuDetect(paths);
+    if (!detected) {
+        if (detected.error() == Error::NotFound)
+            return {};
+        return std::unexpected(detected.error());
+    }
+    if (!ignorePin && gpuPinned(paths)) {
+        logWarn("{}", pinWarning(paths));
+        return std::unexpected(Error::Busy);
+    }
+    const GpuDevice& device = *detected;
+    if (device.vendor == GpuVendor::None)
+        return std::unexpected(Error::Unsupported);
+    const auto method = resolveMethod(config, device);
+    if (!method || *method == GpuOffMethod::None) {
+        logWarn("cannot power off the dGPU: {}", offUnavailableReason(config, device));
+        return std::unexpected(Error::Unsupported);
+    }
+    const auto busy = gpuBusyPids(paths);
+    if (!busy)
+        return std::unexpected(busy.error());
+    if (!busy->empty()) {
+        logWarn("dGPU is busy, pids: {}", pidListText(*busy));
+        return std::unexpected(Error::Busy);
+    }
+    if (*method == GpuOffMethod::Acpi)
+        return callHelper(
+            paths, std::array<std::string, 1>{"gpu-off"}, dryRun, "power off the dGPU (acpi)");
+    const auto called = callHelper(paths,
+                                   std::array<std::string, 2>{"gpu-pm", "auto"},
+                                   dryRun,
+                                   "power off the dGPU (runtime-pm)");
+    if (!called || dryRun)
+        return called;
+    return waitForGpuCold(paths);
+}
+
+std::expected<void, Error>
 gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
     const auto detected = gpuDetect(paths);
     if (!detected) {
@@ -1183,7 +1234,7 @@ gpuUnloadModulesImpl(const GpuPaths& paths, bool dryRun, bool ignorePin) {
         logWarn("{}", pinWarning(paths));
         return std::unexpected(Error::Busy);
     }
-    const GpuDevice device = *detected;
+    const GpuDevice& device = *detected;
     if (device.vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
     if (device.vendor == GpuVendor::Nvidia && gpuStateOf(paths) == GpuState::Unloaded)
@@ -1212,7 +1263,7 @@ std::expected<void, Error> gpuLoad(const GpuPaths& paths, const Config& config, 
             return {};
         return std::unexpected(detected.error());
     }
-    const GpuDevice device = *detected;
+    const GpuDevice& device = *detected;
     if (device.vendor == GpuVendor::None)
         return std::unexpected(Error::Unsupported);
     const auto method = resolveMethod(config, device);
