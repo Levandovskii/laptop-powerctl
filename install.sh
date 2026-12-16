@@ -116,20 +116,66 @@ config_missing_keys() {
     sample=$1
     config=$2
     [ -f "$sample" ] && [ -f "$config" ] || return 1
-    awk '
-        function key(line,   k) {
-            if (line ~ /^[[:space:]]*#/) return ""
-            if (index(line, "=") == 0) return ""
-            k = substr(line, 1, index(line, "=") - 1)
-            gsub(/[[:space:]]/, "", k)
-            return k
-        }
-        FNR == NR { if ((k = key($0)) != "") expected[k] = 1; next }
-        { if ((k = key($0)) != "") delete expected[k] }
-        END { for (k in expected) print k }
-    ' "$sample" "$config" | sort -u
+    while IFS= read -r line || [ -n "$line" ]; do
+        value=$line
+        while [ -n "$value" ]; do
+            case "$value" in
+                [[:space:]]*) value=${value#?} ;;
+                *[[:space:]]) value=${value%?} ;;
+                *) break ;;
+            esac
+        done
+        case "$value" in
+            ''|'#'*) continue ;;
+        esac
+        case "$value" in
+            *=*) ;;
+            *) continue ;;
+        esac
+        key=${value%%=*}
+        while [ -n "$key" ]; do
+            case "$key" in
+                [[:space:]]*) key=${key#?} ;;
+                *[[:space:]]) key=${key%?} ;;
+                *) break ;;
+            esac
+        done
+        [ -n "$key" ] || continue
+        found=0
+        while IFS= read -r configLine || [ -n "$configLine" ]; do
+            configValue=$configLine
+            while [ -n "$configValue" ]; do
+                case "$configValue" in
+                    [[:space:]]*) configValue=${configValue#?} ;;
+                    *[[:space:]]) configValue=${configValue%?} ;;
+                    *) break ;;
+                esac
+            done
+            case "$configValue" in
+                ''|'#'*) continue ;;
+            esac
+            case "$configValue" in
+                *=*) ;;
+                *) continue ;;
+            esac
+            configKey=${configValue%%=*}
+            while [ -n "$configKey" ]; do
+                case "$configKey" in
+                    [[:space:]]*) configKey=${configKey#?} ;;
+                    *[[:space:]]) configKey=${configKey%?} ;;
+                    *) break ;;
+                esac
+            done
+            if [ "$configKey" = "$key" ]; then
+                found=1
+                break
+            fi
+        done < "$config"
+        if [ "$found" -eq 0 ]; then
+            printf '%s\n' "$key"
+        fi
+    done < "$sample" | sort -u
 }
-
 report_config_gaps() {
     config=$(configured_sysconfdir)/laptop-powerctl.conf
     sample=$SRC_DIR/etc/laptop-powerctl.conf
