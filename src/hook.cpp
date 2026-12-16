@@ -61,9 +61,8 @@ std::vector<HookEntry> listHooks(const std::filesystem::path& directory) {
         hook.state = entryState(entry);
         entries.push_back(std::move(hook));
     }
-    std::sort(entries.begin(), entries.end(), [](const auto& left, const auto& right) {
-        return left.name < right.name;
-    });
+    std::ranges::sort(entries,
+                      [](const auto& left, const auto& right) { return left.name < right.name; });
     return entries;
 }
 

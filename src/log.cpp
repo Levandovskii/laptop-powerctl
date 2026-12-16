@@ -8,7 +8,8 @@ namespace {
 bool gVerbose{false};
 bool gQuiet{false};
 bool gPlanToStderr{false};
-std::string gProgramName{"laptop-powerctl"};
+std::string gProgramName;
+bool gProgramNameSet{false};
 
 }
 
@@ -38,10 +39,11 @@ bool planToStderr() {
 
 void setProgramName(std::string_view name) {
     gProgramName = std::string{name};
+    gProgramNameSet = true;
 }
 
 std::string_view programName() {
-    return gProgramName;
+    return gProgramNameSet ? std::string_view{gProgramName} : "laptop-powerctl";
 }
 
 }

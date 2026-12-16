@@ -241,7 +241,11 @@ void applyChargeLimitStep(const Config& config,
         return;
     }
     const std::vector<std::string> args{
-        helperExecutable().string(), "charge-set", device->name, std::to_string(percent)};
+        helperExecutable().string(),
+        "charge-set",
+        device->name,
+        std::to_string(percent),
+    };
     if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
         logWarn("failed to set the charge limit");
 }
@@ -262,7 +266,11 @@ void applyConservationStep(const Config& config,
         return;
     }
     const std::vector<std::string> args{
-        helperExecutable().string(), "conservation-set", device->name, enable ? "on" : "off"};
+        helperExecutable().string(),
+        "conservation-set",
+        device->name,
+        enable ? "on" : "off",
+    };
     if (runCommandInherit(args, std::chrono::milliseconds{10000}) != 0)
         logWarn("failed to set the conservation mode");
 }

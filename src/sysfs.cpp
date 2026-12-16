@@ -95,8 +95,7 @@ bool sysfsNameValid(std::string_view name, std::string_view extraChars) {
         return false;
     return std::ranges::all_of(name, [extraChars](char symbol) {
         return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') ||
-               (symbol >= '0' && symbol <= '9') ||
-               extraChars.find(symbol) != std::string_view::npos;
+               (symbol >= '0' && symbol <= '9') || extraChars.contains(symbol);
     });
 }
 
