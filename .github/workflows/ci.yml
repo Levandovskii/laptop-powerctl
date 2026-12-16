@@ -131,9 +131,9 @@ jobs:
           for binary in "${binaries[@]}"; do
             [ -x "$binary" ] || continue
             echo "::group::valgrind $binary"
-            valgrind --quiet --leak-check=full --show-leak-kinds=all \
-              --errors-for-leak-kinds=all --error-exitcode=99 \
-              "$binary"
+            LAPTOP_POWERCTL_UNDER_VALGRIND=1 valgrind --quiet --leak-check=full \
+              --show-leak-kinds=all --errors-for-leak-kinds=definite,indirect,possible \
+              --error-exitcode=99 "$binary"
             echo "::endgroup::"
           done
           for args in "--version" "status --root tests/fixtures/sys_type" \

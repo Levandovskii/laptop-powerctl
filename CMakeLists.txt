@@ -157,7 +157,8 @@ if(BUILD_TESTING)
                 LAPTOP_POWERCTL_HELPER_BINARY="${CMAKE_BINARY_DIR}/laptop-powerctl-helper"
             )
         endif()
-        catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        catch_discover_tests(${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            PROPERTIES SKIP_RETURN_CODE 4)
     endforeach()
 
     add_test(NAME install_staging

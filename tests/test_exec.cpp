@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <thread>
@@ -217,6 +218,8 @@ TEST_CASE("finished callback runs after a timed out child is killed") {
 }
 
 TEST_CASE("failed status spawn restores the signal mask") {
+    if (std::getenv("LAPTOP_POWERCTL_UNDER_VALGRIND") != nullptr)
+        SKIP("posix_spawnp behavior differs under valgrind");
     sigset_t empty{};
     sigemptyset(&empty);
     sigset_t previousMask{};
