@@ -69,6 +69,8 @@ TEST_CASE("signaled command reports 128 plus the signal") {
 }
 
 TEST_CASE("missing binary returns minus one") {
+    if (std::getenv("LAPTOP_POWERCTL_UNDER_VALGRIND") != nullptr)
+        SKIP("posix_spawnp missing-binary behavior differs under valgrind");
     REQUIRE(run({"laptop-powerctl-definitely-missing"}, std::chrono::seconds{2}) == -1);
 }
 

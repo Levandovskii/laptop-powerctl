@@ -59,7 +59,7 @@ jobs:
         if: matrix.compiler == 'gcc'
         run: |
           mkdir -p "$RUNNER_TEMP/home"
-          env -i PATH=/usr/bin:/bin TMPDIR=/tmp HOME="$RUNNER_TEMP/home" \
+          env -i PATH=/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp HOME="$RUNNER_TEMP/home" \
             XDG_CONFIG_HOME= XDG_RUNTIME_DIR= \
             LAPTOP_POWERCTL_SYSTEM_CONFIG=/nonexistent/laptop-powerctl.conf \
             ctest --test-dir build --output-on-failure -j4
@@ -67,7 +67,7 @@ jobs:
         if: matrix.compiler == 'gcc'
         run: |
           if unshare --user --map-root-user true 2>/dev/null; then
-            unshare --user --map-root-user env -i PATH=/usr/bin:/bin TMPDIR=/tmp \
+            unshare --user --map-root-user env -i PATH=/usr/local/bin:/usr/bin:/bin TMPDIR=/tmp \
               HOME="$RUNNER_TEMP/home" XDG_CONFIG_HOME= XDG_RUNTIME_DIR= \
               LAPTOP_POWERCTL_SYSTEM_CONFIG=/nonexistent/laptop-powerctl.conf \
               ctest --test-dir build --output-on-failure -j4
