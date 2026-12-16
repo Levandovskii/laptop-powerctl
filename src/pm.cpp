@@ -119,49 +119,71 @@ bool pmKnobAvailable(const std::filesystem::path& sysfsRoot, std::string_view ke
     return false;
 }
 
+void printPmPlan(std::string_view key, std::string_view value) {
+    if (key == KEY_AUDIO)
+        printPlan("would set audio power saving {}", value == "1" ? "on" : "off");
+    else if (key == KEY_WIFI)
+        printPlan("would set wifi power saving {}", value == "Y" ? "on" : "off");
+    else
+        printPlan("would set usb charging {}", value == "1" ? "on" : "off");
+}
+
+void applyPmKnob(const std::string& helper,
+                 const Config& config,
+                 const std::filesystem::path& sysfsRoot,
+                 const PmKnob& knob,
+                 PowerSource source,
+                 bool dryRun) {
+    const auto value = pmValueFor(knob.key, config, source);
+    if (!value)
+        return;
+    if (!pmKnobAvailable(sysfsRoot, knob.key)) {
+        logInfo("skipping {}: sysfs path is absent", knob.key);
+        return;
+    }
+    const std::vector<std::string> args{helper, "pm-set", std::string{knob.key}, *value};
+    if (dryRun) {
+        printPmPlan(knob.key, *value);
+        return;
+    }
+    if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
+        logWarn("failed to set {}={}", knob.key, *value);
+}
+
+void applyUsbAutosuspend(const std::string& helper,
+                         const Config& config,
+                         const std::filesystem::path& sysfsRoot,
+                         PowerSource source,
+                         bool dryRun) {
+    const auto value = pmValueFor(KEY_USB_AUTOSUSPEND, config, source);
+    if (value && pmKnobAvailable(sysfsRoot, KEY_USB_AUTOSUSPEND)) {
+        const std::vector<std::string> args{helper, "usb-autosuspend", *value};
+        if (dryRun) {
+            printPlan("would set usb autosuspend {}", *value);
+        } else if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0) {
+            logWarn("failed to set usb autosuspend={}", *value);
+        }
+        return;
+    }
+    if (value || dryRun)
+        return;
+    const auto statePath = gpuPathsDefault().runDir / "usb-autosuspend";
+    std::error_code error;
+    if (!std::filesystem::exists(statePath, error))
+        return;
+    const std::vector<std::string> args{helper, "usb-autosuspend-clear"};
+    if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
+        logWarn("failed to clear the usb autosuspend state");
+}
+
 std::expected<void, Error> pmApply(const Config& config,
                                    const std::filesystem::path& sysfsRoot,
                                    PowerSource source,
                                    bool dryRun) {
     const std::string helper = helperExecutable().string();
-    for (const auto& knob : KNOBS) {
-        const auto value = pmValueFor(knob.key, config, source);
-        if (!value)
-            continue;
-        if (!pmKnobAvailable(sysfsRoot, knob.key)) {
-            logInfo("skipping {}: sysfs path is absent", knob.key);
-            continue;
-        }
-        const std::vector<std::string> args{helper, "pm-set", std::string{knob.key}, *value};
-        if (dryRun) {
-            if (knob.key == KEY_AUDIO)
-                printPlan("would set audio power saving {}", *value == "1" ? "on" : "off");
-            else if (knob.key == KEY_WIFI)
-                printPlan("would set wifi power saving {}", *value == "Y" ? "on" : "off");
-            else
-                printPlan("would set usb charging {}", *value == "1" ? "on" : "off");
-            continue;
-        }
-        if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
-            logWarn("failed to set {}={}", knob.key, *value);
-    }
-    const auto usbValue = pmValueFor(KEY_USB_AUTOSUSPEND, config, source);
-    if (usbValue && pmKnobAvailable(sysfsRoot, KEY_USB_AUTOSUSPEND)) {
-        const std::vector<std::string> args{helper, "usb-autosuspend", *usbValue};
-        if (dryRun) {
-            printPlan("would set usb autosuspend {}", *usbValue);
-        } else if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0) {
-            logWarn("failed to set usb autosuspend={}", *usbValue);
-        }
-    } else if (!usbValue && !dryRun) {
-        const auto statePath = gpuPathsDefault().runDir / "usb-autosuspend";
-        std::error_code error;
-        if (std::filesystem::exists(statePath, error)) {
-            const std::vector<std::string> args{helper, "usb-autosuspend-clear"};
-            if (runCommandInherit(args, DEFAULT_TIMEOUT) != 0)
-                logWarn("failed to clear the usb autosuspend state");
-        }
-    }
+    for (const auto& knob : KNOBS)
+        applyPmKnob(helper, config, sysfsRoot, knob, source, dryRun);
+    applyUsbAutosuspend(helper, config, sysfsRoot, source, dryRun);
     return {};
 }
 
@@ -407,9 +429,9 @@ bool deviceGone(const GpuDevice& device) {
 }
 
 std::optional<std::filesystem::path> parentBridge(const GpuDevice& device) {
-    const auto parent = device.pciPath.parent_path();
+    auto parent = device.pciPath.parent_path();
     const auto name = parent.filename().string();
-    if (name.find(':') == std::string::npos || name.find('.') == std::string::npos)
+    if (!name.contains(':') || !name.contains('.'))
         return std::nullopt;
     return parent;
 }
@@ -456,28 +478,25 @@ std::expected<void, Error> gpuWakeToD0(const GpuPaths& paths, const GpuDevice& d
     return std::unexpected(Error::Unsupported);
 }
 
-std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
-    const auto detected = gpuDetect(paths);
-    if (!detected)
-        return std::unexpected(detected.error());
-    const GpuDevice& device = *detected;
-    if (device.vendor == GpuVendor::Amd)
-        return std::unexpected(Error::Unsupported);
-    if (device.power == GpuPowerState::D3cold) {
-        if (gpuStateOf(paths) == GpuState::Unloaded) {
-            cleanupStaleNvidiaNodes(paths);
-            return {};
-        }
-        if (const auto woken = gpuWakeToD0(paths, device); !woken) {
-            std::println(stderr,
-                         "the dGPU is powered off and the driver did not resume; reboot required");
-            return std::unexpected(woken.error());
-        }
+enum class GpuOffPreparation : std::uint8_t { Continue, Done };
+
+std::expected<GpuOffPreparation, Error> prepareGpuOff(const GpuPaths& paths,
+                                                      const GpuDevice& device) {
+    if (device.power != GpuPowerState::D3cold)
+        return GpuOffPreparation::Continue;
+    if (gpuStateOf(paths) == GpuState::Unloaded) {
+        cleanupStaleNvidiaNodes(paths);
+        return GpuOffPreparation::Done;
     }
-    if (!acpiPathValid(device.acpiPath))
-        return std::unexpected(Error::Unsupported);
-    if (const auto ensured = acpiCallEnsure(paths); !ensured)
-        return ensured;
+    if (const auto woken = gpuWakeToD0(paths, device); !woken) {
+        std::println(stderr,
+                     "the dGPU is powered off and the driver did not resume; reboot required");
+        return std::unexpected(woken.error());
+    }
+    return GpuOffPreparation::Continue;
+}
+
+std::expected<void, Error> ensureGpuIdle(const GpuPaths& paths) {
     const auto busy = gpuBusyPids(paths);
     if (!busy)
         return std::unexpected(busy.error());
@@ -485,19 +504,26 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         std::println(stderr, "dGPU busy, pids: {}", pidListText(*busy));
         return std::unexpected(Error::Busy);
     }
+    return {};
+}
+
+std::expected<void, Error> unloadGpuModules(const GpuPaths& paths) {
     std::vector<std::string> failures;
     for (const auto& name : unloadOrder()) {
         if (auto failure = removeModule(paths, name))
             failures.push_back(*failure);
     }
-    if (!failures.empty()) {
-        for (const auto& failure : failures)
-            std::println(stderr, "cannot unload {}", failure);
-        std::println(stderr,
-                     "hint: check `laptop-powerctl gpu status` for holders; the driver is stuck "
-                     "and a reboot is required");
-        return std::unexpected(Error::Busy);
-    }
+    if (failures.empty())
+        return {};
+    for (const auto& failure : failures)
+        std::println(stderr, "cannot unload {}", failure);
+    std::println(stderr,
+                 "hint: check `laptop-powerctl gpu status` for holders; the driver is stuck "
+                 "and a reboot is required");
+    return std::unexpected(Error::Busy);
+}
+
+std::expected<void, Error> unbindGpuDrivers(const GpuPaths& paths, const GpuDevice& device) {
     for (const auto& function : device.functions) {
         const auto driver = boundDriver(function);
         if (!driver)
@@ -513,13 +539,10 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         std::println(stderr, "devices are still bound before the acpi call");
         return std::unexpected(Error::Busy);
     }
-    const auto recheck = gpuBusyPids(paths);
-    if (!recheck)
-        return std::unexpected(Error::Busy);
-    if (!recheck->empty()) {
-        std::println(stderr, "dGPU busy, pids: {}", pidListText(*recheck));
-        return std::unexpected(Error::Busy);
-    }
+    return {};
+}
+
+std::expected<void, Error> acpiGpuOff(const GpuPaths& paths, const GpuDevice& device) {
     if (const auto saved = gpuOffRecordSave(paths, device); !saved) {
         std::println(stderr, "cannot save the gpu off record: {}", describe(saved.error()));
         return std::unexpected(saved.error());
@@ -537,61 +560,87 @@ std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
         std::println(stderr, "firmware accepted _OFF but the device stayed powered");
         return std::unexpected(Error::Unsupported);
     }
-    cleanupStaleNvidiaNodes(paths);
     return {};
 }
 
-std::expected<void, Error> helperGpuOffClear(const GpuPaths& paths) {
-    return gpuOffRecordClear(paths);
-}
-
-std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
+std::expected<void, Error> helperGpuOff(const GpuPaths& paths) {
     const auto detected = gpuDetect(paths);
     if (!detected)
         return std::unexpected(detected.error());
     const GpuDevice& device = *detected;
     if (device.vendor == GpuVendor::Amd)
         return std::unexpected(Error::Unsupported);
-    if (device.power == GpuPowerState::D3cold) {
-        if (!acpiPathValid(device.acpiPath))
+    const auto preparation = prepareGpuOff(paths, device);
+    if (!preparation)
+        return std::unexpected(preparation.error());
+    if (*preparation == GpuOffPreparation::Done)
+        return {};
+    if (!acpiPathValid(device.acpiPath))
+        return std::unexpected(Error::Unsupported);
+    if (const auto ensured = acpiCallEnsure(paths); !ensured)
+        return ensured;
+    if (const auto idle = ensureGpuIdle(paths); !idle)
+        return idle;
+    if (const auto unloaded = unloadGpuModules(paths); !unloaded)
+        return unloaded;
+    if (const auto unbound = unbindGpuDrivers(paths, device); !unbound)
+        return unbound;
+    const auto recheck = gpuBusyPids(paths);
+    if (!recheck)
+        return std::unexpected(Error::Busy);
+    if (!recheck->empty()) {
+        std::println(stderr, "dGPU busy, pids: {}", pidListText(*recheck));
+        return std::unexpected(Error::Busy);
+    }
+    if (const auto off = acpiGpuOff(paths, device); !off)
+        return off;
+    cleanupStaleNvidiaNodes(paths);
+    return {};
+}
+std::expected<void, Error> helperGpuOffClear(const GpuPaths& paths) {
+    return gpuOffRecordClear(paths);
+}
+
+std::expected<void, Error> acpiGpuOn(const GpuPaths& paths, const GpuDevice& device) {
+    if (!acpiPathValid(device.acpiPath))
+        return std::unexpected(Error::Unsupported);
+    if (const auto ensured = acpiCallEnsure(paths); !ensured)
+        return ensured;
+
+    std::filesystem::path bridgeControl;
+    if (const auto bridge = parentBridge(device))
+        bridgeControl = *bridge / "power/control";
+    if (!bridgeControl.empty() && !writeSysfs(paths.sysfsRoot, bridgeControl.string(), "on"))
+        return std::unexpected(Error::Io);
+    struct Restore {
+        const std::filesystem::path& root;
+        std::filesystem::path control;
+
+        ~Restore() {
+            if (!control.empty())
+                std::ignore = writeSysfs(root, control.string(), "auto");
+        }
+    } restore{.root = paths.sysfsRoot, .control = bridgeControl};
+
+    if (!bridgeControl.empty()) {
+        const auto realPath =
+            bridgeControl.parent_path().parent_path() / "firmware_node/real_power_state";
+        if (!waitFor(BRIDGE_TIMEOUT, [&] {
+                const auto text = readSysfs(paths.sysfsRoot, realPath.string());
+                return text.has_value() && *text == "D0";
+            })) {
+            std::println(stderr, "the parent bridge did not reach D0");
             return std::unexpected(Error::Unsupported);
-        if (const auto ensured = acpiCallEnsure(paths); !ensured)
-            return ensured;
-
-        std::filesystem::path bridgeControl;
-        if (const auto bridge = parentBridge(device))
-            bridgeControl = *bridge / "power/control";
-        if (!bridgeControl.empty()) {
-            if (!writeSysfs(paths.sysfsRoot, bridgeControl.string(), "on"))
-                return std::unexpected(Error::Io);
         }
-        struct Restore {
-            const std::filesystem::path& root;
-            std::filesystem::path control;
-
-            ~Restore() {
-                if (!control.empty())
-                    std::ignore = writeSysfs(root, control.string(), "auto");
-            }
-        } restore{paths.sysfsRoot, bridgeControl};
-
-        if (!bridgeControl.empty()) {
-            const auto realPath =
-                bridgeControl.parent_path().parent_path() / "firmware_node/real_power_state";
-            if (!waitFor(BRIDGE_TIMEOUT, [&] {
-                    const auto text = readSysfs(paths.sysfsRoot, realPath.string());
-                    return text.has_value() && *text == "D0";
-                })) {
-                std::println(stderr, "the parent bridge did not reach D0");
-                return std::unexpected(Error::Unsupported);
-            }
-        }
-
-        const auto called = acpiCall(paths, device.acpiPath, "._ON");
-        if (!called)
-            return called;
     }
 
+    const auto called = acpiCall(paths, device.acpiPath, "._ON");
+    if (!called)
+        return called;
+    return {};
+}
+
+std::expected<void, Error> rescanAndLoadGpu(const GpuPaths& paths, const GpuDevice& device) {
     if (const auto rescanned = writeSysfs(paths.sysfsRoot, "bus/pci/rescan", "1");
         !rescanned && rescanned.error() != Error::NotFound) {
         return std::unexpected(rescanned.error());
@@ -615,11 +664,26 @@ std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
         std::println(stderr, "the device did not return to D0 with a driver bound");
         return std::unexpected(Error::Io);
     }
+    return {};
+}
+
+std::expected<void, Error> helperGpuOn(const GpuPaths& paths) {
+    const auto detected = gpuDetect(paths);
+    if (!detected)
+        return std::unexpected(detected.error());
+    const GpuDevice& device = *detected;
+    if (device.vendor == GpuVendor::Amd)
+        return std::unexpected(Error::Unsupported);
+    if (device.power == GpuPowerState::D3cold) {
+        if (const auto powered = acpiGpuOn(paths, device); !powered)
+            return powered;
+    }
+    if (const auto loaded = rescanAndLoadGpu(paths, device); !loaded)
+        return loaded;
     if (const auto cleared = gpuOffRecordClear(paths); !cleared)
         logWarn("cannot clear the gpu off record: {}", describe(cleared.error()));
     return {};
 }
-
 std::expected<void, Error> helperGpuUnload(const GpuPaths& paths) {
     const auto detected = gpuDetect(paths);
     if (!detected)
