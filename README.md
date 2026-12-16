@@ -1,5 +1,11 @@
 # laptop-powerctl
 
+[![CI](https://github.com/Levandovskii/laptop-powerctl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Levandovskii/laptop-powerctl/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Levandovskii/laptop-powerctl)](https://github.com/Levandovskii/laptop-powerctl/releases)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg)](https://en.cppreference.com/w/cpp/23)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey.svg)]
+
 Power policy and discrete GPU control for laptops.
 
 `laptop-powerctl` follows the AC adapter and applies one policy per power
@@ -99,7 +105,7 @@ Build as your user, install as root:
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build
-doas ./install.sh
+sudo ./install.sh
 ```
 
 `install.sh` accepts `--prefix`, `--destdir`, `--build-dir`, `--uninstall`,
@@ -161,8 +167,8 @@ then restart niri so it reads the configuration.
 ### Uninstall
 
 ```sh
-doas ./install.sh --uninstall
-doas ./install.sh --uninstall --purge   # also remove /etc/laptop-powerctl.conf
+sudo ./install.sh --uninstall
+sudo ./install.sh --uninstall --purge   # also remove /etc/laptop-powerctl.conf
 ```
 
 The manifest removes the installed files. `--purge` additionally removes the
