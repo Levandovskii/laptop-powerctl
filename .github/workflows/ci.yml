@@ -1,0 +1,153 @@
+name: CI
+
+on:
+  push:
+    branches: [main, next]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.compiler }} release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build catch2 clang
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+          -DLAPTOP_POWERCTL_WERROR=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test (parallel)
+        run: ctest --test-dir build --output-on-failure -j4
+      - name: Test (serial)
+        if: matrix.compiler == 'gcc'
+        run: ctest --test-dir build --output-on-failure
+      - name: Install staging
+        run: sh tests/test_install.sh build
+      - name: Clean environment
+        if: matrix.compiler == 'gcc'
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          env -i PATH=/usr/bin:/bin TMPDIR=/tmp HOME="$RUNNER_TEMP/home" \
+            XDG_CONFIG_HOME= XDG_RUNTIME_DIR= \
+            LAPTOP_POWERCTL_SYSTEM_CONFIG=/nonexistent/laptop-powerctl.conf \
+            ctest --test-dir build --output-on-failure -j4
+      - name: Fake-root namespace
+        if: matrix.compiler == 'gcc'
+        run: |
+          if unshare --user --map-root-user true 2>/dev/null; then
+            unshare --user --map-root-user env -i PATH=/usr/bin:/bin TMPDIR=/tmp \
+              HOME="$RUNNER_TEMP/home" XDG_CONFIG_HOME= XDG_RUNTIME_DIR= \
+              LAPTOP_POWERCTL_SYSTEM_CONFIG=/nonexistent/laptop-powerctl.conf \
+              ctest --test-dir build --output-on-failure -j4
+          else
+            echo "unprivileged user namespaces unavailable; skipping"
+          fi
+
+  sanitizers:
+    name: asan+ubsan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build catch2
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DBUILD_TESTING=ON
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --test-dir build --output-on-failure -j4
+
+  valgrind:
+    name: valgrind
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build catch2 valgrind
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Check every test and CLI command
+        run: |
+          shopt -s nullglob
+          binaries=(build/test_*)
+          [ "${#binaries[@]}" -gt 0 ] || { echo "no test binaries"; exit 1; }
+          for binary in "${binaries[@]}"; do
+            [ -x "$binary" ] || continue
+            echo "::group::valgrind $binary"
+            valgrind --quiet --leak-check=full --show-leak-kinds=all \
+              --errors-for-leak-kinds=definite,indirect,possible --error-exitcode=99 \
+              "$binary"
+            echo "::endgroup::"
+          done
+          for args in "--version" "status --root tests/fixtures/sys_type" \
+            "gpu status --root tests/fixtures/sys_gpu_unloaded" \
+            "charge --root tests/fixtures/sys_type" \
+            "policy show --root tests/fixtures/sys_type" \
+            "config show --config tests/fixtures/system.conf"; do
+            valgrind --quiet --leak-check=full --show-leak-kinds=all \
+              --errors-for-leak-kinds=definite,indirect,possible --error-exitcode=99 \
+              ./build/laptop-powerctl $args
+          done
+
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format
+      - name: Check formatting
+        run: |
+          git ls-files -- '*.cpp' '*.hpp' '*.h' |
+            xargs clang-format --dry-run --Werror
