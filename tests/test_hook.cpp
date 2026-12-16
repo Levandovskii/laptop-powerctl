@@ -242,6 +242,8 @@ TEST_CASE("hooks do not run as root") {
 }
 
 TEST_CASE("a hook with a missing interpreter reports a spawn failure") {
+    if (std::getenv("LAPTOP_POWERCTL_UNDER_VALGRIND") != nullptr)
+        SKIP("valgrind aborts execve with a missing interpreter");
     const TempDir directory;
     const auto path = directory.path / "bad-shebang.sh";
     {
