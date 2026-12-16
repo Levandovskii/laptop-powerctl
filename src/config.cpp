@@ -52,57 +52,60 @@ bool validPercentOrKeep(std::string_view value) {
     return parsed && *parsed >= 1 && *parsed <= 100;
 }
 
-KeyResult applyStringKey(Config& config, std::string_view key, std::string_view value) {
-    if (key == "AC_PROFILE") {
-        if (!validProfile(value))
-            return KeyResult::Invalid;
-        config.acProfile = value;
-    } else if (key == "BATTERY_PROFILE") {
-        if (!validProfile(value))
-            return KeyResult::Invalid;
-        config.batteryProfile = value;
-    } else if (key == "COLOR") {
-        if (!parseColorMode(value))
-            return KeyResult::Invalid;
-        config.color = value;
-    } else if (key == "AC_GPU" || key == "BATTERY_GPU") {
-        if (value != "on" && value != "off" && value != "keep")
-            return KeyResult::Invalid;
-        if (key == "AC_GPU")
-            config.acGpu = value;
-        else
-            config.batteryGpu = value;
-    } else if (key == "GPU_OFF_METHOD") {
-        if (value != "auto" && value != "runtime-pm" && value != "acpi" && value != "none")
-            return KeyResult::Invalid;
-        config.gpuOffMethod = value;
-    } else if (key == "TRICKLE_CHARGE") {
-        if (value != "auto" && value != "on" && value != "off")
-            return KeyResult::Invalid;
-        config.trickleCharge = value;
-    } else if (key == "AC_BRIGHTNESS" || key == "BATTERY_BRIGHTNESS") {
-        if (!validPercentOrKeep(value))
-            return KeyResult::Invalid;
-        if (key == "AC_BRIGHTNESS")
-            config.acBrightness = value;
-        else
-            config.batteryBrightness = value;
-    } else if (key == "BACKLIGHT") {
-        if (!value.empty() && !backlightNameValid(value))
-            return KeyResult::Invalid;
-        config.backlight = value;
-    } else if (key == "CHARGE_LIMIT") {
-        if (!validPercentOrKeep(value))
-            return KeyResult::Invalid;
-        config.chargeLimit = value;
-    } else if (key == "CONSERVATION_MODE") {
-        if (value != "auto" && value != "on" && value != "off")
-            return KeyResult::Invalid;
-        config.conservationMode = value;
-    } else {
-        return KeyResult::Unknown;
-    }
+bool validGpuSetting(std::string_view value) {
+    return value == "on" || value == "off" || value == "keep";
+}
+
+bool validGpuOffMethod(std::string_view value) {
+    return value == "auto" || value == "runtime-pm" || value == "acpi" || value == "none";
+}
+
+bool validTrickleCharge(std::string_view value) {
+    return value == "auto" || value == "on" || value == "off";
+}
+
+bool validConservationMode(std::string_view value) {
+    return value == "auto" || value == "on" || value == "off";
+}
+
+template <typename Validator>
+KeyResult assignString(std::string& target, std::string_view value, Validator valid) {
+    if (!valid(value))
+        return KeyResult::Invalid;
+    target = value;
     return KeyResult::Applied;
+}
+
+KeyResult applyStringKey(Config& config, std::string_view key, std::string_view value) {
+    if (key == "AC_PROFILE")
+        return assignString(config.acProfile, value, validProfile);
+    if (key == "BATTERY_PROFILE")
+        return assignString(config.batteryProfile, value, validProfile);
+    if (key == "COLOR")
+        return assignString(config.color, value, [](std::string_view text) {
+            return parseColorMode(text).has_value();
+        });
+    if (key == "AC_GPU")
+        return assignString(config.acGpu, value, validGpuSetting);
+    if (key == "BATTERY_GPU")
+        return assignString(config.batteryGpu, value, validGpuSetting);
+    if (key == "GPU_OFF_METHOD")
+        return assignString(config.gpuOffMethod, value, validGpuOffMethod);
+    if (key == "TRICKLE_CHARGE")
+        return assignString(config.trickleCharge, value, validTrickleCharge);
+    if (key == "AC_BRIGHTNESS")
+        return assignString(config.acBrightness, value, validPercentOrKeep);
+    if (key == "BATTERY_BRIGHTNESS")
+        return assignString(config.batteryBrightness, value, validPercentOrKeep);
+    if (key == "BACKLIGHT")
+        return assignString(config.backlight, value, [](std::string_view text) {
+            return text.empty() || backlightNameValid(text);
+        });
+    if (key == "CHARGE_LIMIT")
+        return assignString(config.chargeLimit, value, validPercentOrKeep);
+    if (key == "CONSERVATION_MODE")
+        return assignString(config.conservationMode, value, validConservationMode);
+    return KeyResult::Unknown;
 }
 
 KeyResult applyFlagKey(Config& config, std::string_view key, std::string_view value) {
@@ -193,6 +196,36 @@ std::filesystem::path userConfigPath() {
     return configHome / "laptop-powerctl" / "config";
 }
 
+void applyConfigLine(Config& config, const std::filesystem::path& layer, std::string_view trimmed) {
+    if (trimmed.empty() || trimmed.starts_with('#'))
+        return;
+    const auto separator = trimmed.find('=');
+    if (separator == std::string_view::npos) {
+        logWarn("malformed config line \"{}\" in {}", trimmed, layer.string());
+        config.invalidKeys.emplace_back(trimmed);
+        return;
+    }
+    const auto key = trimView(trimmed.substr(0, separator));
+    const auto value = trimView(trimmed.substr(separator + 1));
+    if (key.empty()) {
+        logWarn("malformed config line \"{}\" in {}", trimmed, layer.string());
+        config.invalidKeys.emplace_back(trimmed);
+        return;
+    }
+    const auto result = applyKey(config, key, value);
+    if (result == KeyResult::Unknown) {
+        logWarn("unknown config key \"{}\" in {}", key, layer.string());
+        config.unknownKeys.emplace_back(key);
+        return;
+    }
+    if (result == KeyResult::Invalid) {
+        logWarn("invalid value \"{}\" for {} in {}", value, key, layer.string());
+        config.invalidKeys.emplace_back(key);
+        return;
+    }
+    config.origins[std::string{key}] = layer.string();
+}
+
 std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>& layers) {
     Config config;
     for (const auto& layer : layers) {
@@ -202,36 +235,8 @@ std::expected<Config, Error> loadConfig(const std::vector<std::filesystem::path>
         if (!file)
             continue;
         std::string line;
-        while (std::getline(file, line)) {
-            const auto trimmed = trimView(line);
-            if (trimmed.empty() || trimmed.starts_with('#'))
-                continue;
-            const auto separator = trimmed.find('=');
-            if (separator == std::string_view::npos) {
-                logWarn("malformed config line \"{}\" in {}", trimmed, layer.string());
-                config.invalidKeys.emplace_back(trimmed);
-                continue;
-            }
-            const auto key = trimView(trimmed.substr(0, separator));
-            const auto value = trimView(trimmed.substr(separator + 1));
-            if (key.empty()) {
-                logWarn("malformed config line \"{}\" in {}", trimmed, layer.string());
-                config.invalidKeys.emplace_back(trimmed);
-                continue;
-            }
-            const auto result = applyKey(config, key, value);
-            if (result == KeyResult::Unknown) {
-                logWarn("unknown config key \"{}\" in {}", key, layer.string());
-                config.unknownKeys.emplace_back(key);
-                continue;
-            }
-            if (result == KeyResult::Invalid) {
-                logWarn("invalid value \"{}\" for {} in {}", value, key, layer.string());
-                config.invalidKeys.emplace_back(key);
-                continue;
-            }
-            config.origins[std::string{key}] = layer.string();
-        }
+        while (std::getline(file, line))
+            applyConfigLine(config, layer, trimView(line));
     }
     if (config.pollIntervalMs < Config::MIN_POLL_INTERVAL_MS) {
         config.pollIntervalMs = Config::MIN_POLL_INTERVAL_MS;

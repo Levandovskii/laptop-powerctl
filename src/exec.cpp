@@ -38,11 +38,12 @@ mergedEnvironment(const std::vector<std::pair<std::string, std::string>>& overri
     for (char** current = environ; current != nullptr && *current != nullptr; ++current)
         entries.emplace_back(*current);
     for (const auto& [key, value] : overrides) {
-        const std::string entry = key + "=" + value;
+        std::string entry = key;
+        entry += '=';
+        entry += value;
         const std::string prefix = key + "=";
-        const auto existing = std::find_if(entries.begin(), entries.end(), [&](const auto& text) {
-            return text.starts_with(prefix);
-        });
+        const auto existing = std::ranges::find_if(
+            entries, [&](const auto& text) { return text.starts_with(prefix); });
         if (existing == entries.end())
             entries.push_back(entry);
         else
@@ -69,13 +70,13 @@ int spawnChild(pid_t& pid,
     auto argv = toArgv(args);
     posix_spawnattr_t attributes;
     posix_spawnattr_init(&attributes);
-    short flags = 0;
+    unsigned short flags = 0;
     if (ownGroup)
         flags |= POSIX_SPAWN_SETPGROUP;
     if (childMask != nullptr)
         flags |= POSIX_SPAWN_SETSIGMASK;
     if (flags != 0)
-        posix_spawnattr_setflags(&attributes, flags);
+        posix_spawnattr_setflags(&attributes, static_cast<short>(flags));
     if (ownGroup)
         posix_spawnattr_setpgroup(&attributes, 0);
     if (childMask != nullptr)
@@ -222,6 +223,36 @@ void terminateChild(pid_t pid, bool group) {
     waitpid(pid, nullptr, 0);
 }
 
+std::expected<int, Error> pollSlice(std::chrono::steady_clock::time_point deadline, bool endless) {
+    if (endless)
+        return -1;
+    const auto remaining = deadline - std::chrono::steady_clock::now();
+    if (remaining <= std::chrono::milliseconds::zero())
+        return std::unexpected(Error::Timeout);
+    const auto wait =
+        std::min(std::chrono::duration_cast<std::chrono::milliseconds>(remaining), POLL_SLICE);
+    const int slice = static_cast<int>(wait.count());
+    return slice <= 0 ? 1 : slice;
+}
+
+void appendOutput(std::string& text,
+                  std::string_view chunk,
+                  std::size_t maxOutputBytes,
+                  bool& truncated) {
+    if (maxOutputBytes == 0) {
+        text.append(chunk);
+        return;
+    }
+    if (text.size() >= maxOutputBytes) {
+        truncated = true;
+        return;
+    }
+    const auto take = std::min(maxOutputBytes - text.size(), chunk.size());
+    text.append(chunk.substr(0, take));
+    if (take < chunk.size())
+        truncated = true;
+}
+
 std::expected<ReadOutput, Error> readAll(int fileDescriptor,
                                          pid_t pid,
                                          std::chrono::milliseconds timeout,
@@ -233,23 +264,15 @@ std::expected<ReadOutput, Error> readAll(int fileDescriptor,
     const bool endless = timeout.count() <= 0;
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (true) {
-        int slice{-1};
-        if (!endless) {
-            const auto remaining = deadline - std::chrono::steady_clock::now();
-            if (remaining <= std::chrono::milliseconds::zero()) {
-                terminateChild(pid, group);
-                return std::unexpected(Error::Timeout);
-            }
-            const auto wait = std::min(
-                std::chrono::duration_cast<std::chrono::milliseconds>(remaining), POLL_SLICE);
-            slice = static_cast<int>(wait.count());
-            if (slice <= 0)
-                slice = 1;
+        const auto slice = pollSlice(deadline, endless);
+        if (!slice) {
+            terminateChild(pid, group);
+            return std::unexpected(slice.error());
         }
         pollfd descriptor{};
         descriptor.fd = fileDescriptor;
         descriptor.events = POLLIN;
-        const int ready = poll(&descriptor, 1, slice);
+        const int ready = poll(&descriptor, 1, *slice);
         if (ready < 0) {
             if (errno == EINTR)
                 continue;
@@ -260,21 +283,14 @@ std::expected<ReadOutput, Error> readAll(int fileDescriptor,
             continue;
         const ssize_t length = read(descriptor.fd, buffer.data(), buffer.size());
         if (length > 0) {
-            const auto count = static_cast<std::size_t>(length);
-            if (maxOutputBytes == 0) {
-                text.append(buffer.data(), count);
-            } else if (text.size() < maxOutputBytes) {
-                const auto take = std::min(maxOutputBytes - text.size(), count);
-                text.append(buffer.data(), take);
-                if (take < count)
-                    truncated = true;
-            } else {
-                truncated = true;
-            }
+            appendOutput(text,
+                         std::string_view{buffer.data(), static_cast<std::size_t>(length)},
+                         maxOutputBytes,
+                         truncated);
             continue;
         }
         if (length == 0)
-            return ReadOutput{std::move(text), truncated};
+            return ReadOutput{.text = std::move(text), .truncated = truncated};
         if (errno == EINTR || errno == EAGAIN)
             continue;
         terminateChild(pid, group);

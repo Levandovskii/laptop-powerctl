@@ -180,6 +180,29 @@ void reloadIfRequested(Config& config, WatchIo& watchIo, WatchState& state) {
     state.overrideValue.clear();
 }
 
+namespace {
+
+std::expected<void, Error>
+recordApplyResult(WatchState& state, WatchIo& watchIo, const std::expected<void, Error>& applied) {
+    if (applied) {
+        state.failures = 0;
+        state.failureProfile.reset();
+        return {};
+    }
+    if (watchIo.failFast)
+        return std::unexpected(applied.error());
+    ++state.failures;
+    state.failureProfile.reset();
+    if (watchIo.readProfile) {
+        const auto current = watchIo.readProfile();
+        if (current)
+            state.failureProfile = *current;
+    }
+    return {};
+}
+
+}
+
 std::expected<void, Error> watchRun(Config config, WatchIo& watchIo, int maxTicks) {
     WatchState state;
     for (int tick = 0; maxTicks < 0 || tick < maxTicks; ++tick) {
@@ -192,21 +215,10 @@ std::expected<void, Error> watchRun(Config config, WatchIo& watchIo, int maxTick
             continue;
         }
         if (decideAction(config, watchIo, source, tick, state) == Action::Apply) {
-            const auto applied = watchIo.apply(source, config);
-            if (!applied) {
-                if (watchIo.failFast)
-                    return std::unexpected(applied.error());
-                ++state.failures;
-                state.failureProfile.reset();
-                if (watchIo.readProfile) {
-                    const auto current = watchIo.readProfile();
-                    if (current)
-                        state.failureProfile = *current;
-                }
-            } else {
-                state.failures = 0;
-                state.failureProfile.reset();
-            }
+            if (const auto applied =
+                    recordApplyResult(state, watchIo, watchIo.apply(source, config));
+                !applied)
+                return applied;
         }
         state.previous = source;
         state.started = true;
